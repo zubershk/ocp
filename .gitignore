@@ -82,3 +82,9 @@ evolution-go/*.exe
 .agents/
 skills-lock.json
 AGENTS.md
+
+# Desktop app build artifacts
+frontend/dist-electron/
+frontend/electron/resources/bot/bot-ocp*
+frontend/electron/resources/evolution-go/evolution-go*
+build-output.txt
