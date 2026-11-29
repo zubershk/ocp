@@ -12,7 +12,7 @@
 [![Docker](https://img.shields.io/badge/Docker-ready-blue.svg)](docker-compose.yml)
 [![Load test](https://img.shields.io/badge/load%20test-13.7k%20RPS-brightgreen.svg)](docs/LOAD_TEST.md)
 
-**[Quick Start](#quick-start)** · **[Deployment](#deploy-to-cloud)** · **[Screenshots](#customer-site-pages)** · **[Contributing](#contributing)**
+**[Quick Start](#quick-start)** · **[Deployment](#deploy-to-cloud)** · **[Screenshots](#customer-site-pages)** · **[Desktop App](#desktop-app)** · **[Contributing](#contributing)**
 
 ![OCP storefront home page showing categories and popular items](docs/screenshots/storefront-home.png)
 
@@ -1205,6 +1205,34 @@ recorded in [CHANGELOG.md](CHANGELOG.md).
 ₹), payment gateways, outbound webhooks, a versioned public API, hosted demo,
 and the self-serve onboarding flow. Pick an area, open an issue to discuss, then
 send a PR. We are happy to mentor first-time contributors.
+
+## Desktop App
+
+OCP is available as a native desktop application for Windows, macOS, and Linux. The desktop app bundles the Go backend and runs entirely on your machine — no server or cloud hosting required.
+
+### Download
+
+Get the latest release from [GitHub Releases](https://github.com/zubershk/ocp/releases):
+
+| Platform | Download | Notes |
+|----------|----------|-------|
+| Windows | [OCP-Desktop-Windows.zip](https://github.com/zubershk/ocp/releases/latest/download/OCP-Desktop-Windows.zip) | Extract and run `Orange Cheese Pizza.exe` |
+| macOS | [OCP-Desktop-macOS.zip](https://github.com/zubershk/ocp/releases/latest/download/OCP-Desktop-macOS.zip) | Extract and run `Orange Cheese Pizza.app` |
+| Linux | [OCP-Desktop-Linux.tar.gz](https://github.com/zubershk/ocp/releases/latest/download/OCP-Desktop-Linux.tar.gz) | Extract and run `Orange Cheese Pizza` |
+
+### Requirements
+- **PostgreSQL 16+** must be installed and running on localhost:5432
+- Database: `ocp` with user `ocp` and password `ocp`
+- The app checks for PostgreSQL on startup and shows setup instructions if missing
+
+### Build from source
+```bash
+# Windows
+.\Deploy-Desktop.ps1
+
+# Linux/macOS
+bash scripts/build-desktop.sh
+```
 
 ## License
 
