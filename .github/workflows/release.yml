@@ -64,9 +64,105 @@ jobs:
           provenance: true
           sbom: true
 
+  # ── Desktop App ──
+  desktop:
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.4"
+
+      # Build Go backend
+      - name: Build bot (Windows)
+        if: runner.os == 'Windows'
+        working-directory: bot
+        run: |
+          $env:CGO_ENABLED = "0"
+          go build -ldflags="-s -w" -o ../frontend/electron/resources/bot/bot-ocp.exe .
+
+      - name: Build bot (macOS/Linux)
+        if: runner.os != 'Windows'
+        working-directory: bot
+        run: |
+          CGO_ENABLED=0 go build -ldflags="-s -w" -o ../frontend/electron/resources/bot/bot-ocp .
+
+      # Build Evolution GO
+      - name: Build Evolution GO (Windows)
+        if: runner.os == 'Windows'
+        working-directory: evolution-go
+        run: |
+          $env:CGO_ENABLED = "0"
+          go build -ldflags="-s -w" -o ../frontend/electron/resources/evolution-go/evolution-go.exe ./cmd/evolution-go/
+
+      - name: Build Evolution GO (macOS/Linux)
+        if: runner.os != 'Windows'
+        working-directory: evolution-go
+        run: |
+          CGO_ENABLED=0 go build -ldflags="-s -w" -o ../frontend/electron/resources/evolution-go/evolution-go ./cmd/evolution-go/
+
+      # Build frontend + Electron
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci --ignore-scripts
+
+      - name: Build and package (Windows)
+        if: runner.os == 'Windows'
+        working-directory: frontend
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npm run build && npx electron-builder --win --dir
+
+      - name: Build and package (macOS)
+        if: runner.os == 'macOS'
+        working-directory: frontend
+        run: npm run build && npx electron-builder --mac --dir
+
+      - name: Build and package (Linux)
+        if: runner.os == 'Linux'
+        working-directory: frontend
+        run: npm run build && npx electron-builder --linux --dir
+
+      # Zip the output for distribution
+      - name: Zip (Windows)
+        if: runner.os == 'Windows'
+        working-directory: frontend/dist-electron
+        run: |
+          Compress-Archive -Path "win-unpacked/*" -DestinationPath "OCP-Desktop-Windows.zip" -Force
+
+      - name: Zip (macOS)
+        if: runner.os == 'macOS'
+        working-directory: frontend/dist-electron
+        run: |
+          cd mac && zip -r ../OCP-Desktop-macOS.zip . && cd ..
+
+      - name: Zip (Linux)
+        if: runner.os == 'Linux'
+        working-directory: frontend/dist-electron
+        run: |
+          cd linux-unpacked && tar -czf ../OCP-Desktop-Linux.tar.gz . && cd ..
+
+      # Upload to release
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            frontend/dist-electron/*.zip
+            frontend/dist-electron/*.tar.gz
+
   # ── GitHub Release ──
   release:
-    needs: build-and-push
+    needs: [build-and-push, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
