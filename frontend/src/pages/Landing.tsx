@@ -131,9 +131,12 @@ const stats = [
 ];
 
 const navLinks = [
-  ['Features', '#features'], ['Built for you', '#use-cases'], ['Screenshots', '#screenshots'],
+  ['Features', '#features'], ['Built for you', '#use-cases'], ['Desktop App', '#desktop'],
   ['Get started', '#steps'], ['Pricing', '#pricing'], ['FAQ', '#faq'],
 ];
+
+const desktopDownloadUrl = 'https://github.com/zubershk/ocp/releases/latest/download/OCP-Desktop-Setup-v1.0.4.exe';
+const desktopReleaseUrl = 'https://github.com/zubershk/ocp/releases/latest';
 
 const steps = [
   { num: '1', title: 'Clone and configure', desc: 'setup.sh generates the secrets and writes .env. It prints your admin key once.' },
@@ -660,6 +663,57 @@ export default function Landing() {
             ))}
           </div>
           <Reveal className="mt-8 text-center text-sm text-[#616161]">All 21 screenshots are in the <a className="text-[#212121] underline underline-offset-2" href="https://github.com/zubershk/ocp#readme" target="_blank" rel="noopener noreferrer">README</a></Reveal>
+        </div>
+      </section>
+
+      {/* Desktop App — download */}
+      <section id="desktop" className="border-b border-[#e5e7eb] bg-[#faf7f4] py-20 lg:py-24">
+        <div className="mx-auto max-w-6xl px-5">
+          <div className="grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
+            <Reveal>
+              <p className="eyebrow text-[#c2410c]">Desktop app</p>
+              <h2 className="mt-4 font-heading text-[#212121]">Run the whole platform on your machine</h2>
+              <p className="mt-4 text-base leading-relaxed text-[#616161]">
+                Storefront, admin, POS and campaigns as a native app. No server, no PostgreSQL setup — everything runs locally with an embedded database that stays yours.
+              </p>
+              <ul className="mt-8 space-y-4">
+                {[
+                  'One installer. Double-click and start taking orders.',
+                  'Your data lives in your user profile — never on our servers.',
+                  'Auto-updates straight from GitHub Releases.',
+                ].map((text) => (
+                  <li key={text} className="flex gap-3">
+                    <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-[#c2410c]" />
+                    <span className="text-sm text-[#616161]">{text}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-9 flex flex-wrap gap-3">
+                <MagneticLink href={desktopDownloadUrl} external className="inline-flex items-center gap-2 rounded bg-[#c2410c] px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-[#f97316]">
+                  Download for Windows <ArrowRight size={15} />
+                </MagneticLink>
+                <MagneticLink href={desktopReleaseUrl} external className="inline-flex items-center gap-2 rounded border border-[#d8cdc4] px-5 py-3 text-sm font-medium text-[#212121] transition-colors hover:bg-white">
+                  All releases <ArrowRight size={15} />
+                </MagneticLink>
+              </div>
+            </Reveal>
+            <Reveal delay={0.1}>
+              <div className="overflow-hidden rounded-lg border border-[#e5e7eb] bg-[#1a0f08] shadow-lg">
+                <div className="flex items-center gap-2 border-b border-white/10 px-5 py-3">
+                  <span className="h-2 w-2 rounded-full bg-[#fb923c]" />
+                  <span className="h-2 w-2 rounded-full bg-white/30" />
+                  <span className="h-2 w-2 rounded-full bg-white/30" />
+                  <span className="caption-mono ml-2 text-white/70">Orange Cheese Pizza — Desktop</span>
+                </div>
+                <div className="space-y-2 px-5 py-6 font-mono text-xs leading-6 text-white/80 sm:text-sm">
+                  <p><span className="text-[#8fd3b6]">✓</span> embedded SQLite — no setup</p>
+                  <p><span className="text-[#8fd3b6]">✓</span> 54 migrations applied automatically</p>
+                  <p><span className="text-[#8fd3b6]">✓</span> storefront + admin + POS running at localhost:8090</p>
+                  <p><span className="text-[#8fd3b6]">✓</span> data saved in your user profile</p>
+                </div>
+              </div>
+            </Reveal>
+          </div>
         </div>
       </section>
 
