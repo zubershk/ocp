@@ -12,6 +12,8 @@
 [![Docker](https://img.shields.io/badge/Docker-ready-blue.svg)](docker-compose.yml)
 [![Load test](https://img.shields.io/badge/load%20test-13.7k%20RPS-brightgreen.svg)](docs/LOAD_TEST.md)
 
+<iframe src="https://github.com/sponsors/zubershk/button" title="Sponsor zubershk" height="32" width="114" style="border: 0; border-radius: 6px;"></iframe>
+
 **[Quick Start](#quick-start)** · **[Deployment](#deploy-to-cloud)** · **[Screenshots](#customer-site-pages)** · **[Desktop App](#desktop-app)** · **[Contributing](#contributing)**
 
 ![OCP storefront home page showing categories and popular items](docs/screenshots/storefront-home.png)

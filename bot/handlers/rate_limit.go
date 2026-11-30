@@ -15,6 +15,10 @@ import (
 // rateLimitBackend: "local" (per-process) or "postgres" (shared across
 // replicas). Default postgres so limits cannot be bypassed by DNS round-robin.
 func rateLimitBackend() string {
+	// Embedded SQLite desktop mode is single-instance; use the local limiter.
+	if os.Getenv("DESKTOP_MODE") == "true" || os.Getenv("DESKTOP_MODE") == "1" {
+		return "local"
+	}
 	v := strings.ToLower(strings.TrimSpace(os.Getenv("RATE_LIMIT_BACKEND")))
 	if v == "local" {
 		return "local"

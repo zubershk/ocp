@@ -3,6 +3,8 @@ package database
 import (
 	"database/sql"
 	"fmt"
+	"os"
+	"strings"
 	"time"
 
 	_ "github.com/lib/pq"
@@ -11,13 +13,35 @@ import (
 
 var DB *sql.DB
 
+// UseSQLite reports whether the app is running in embedded-SQLite desktop mode.
+func UseSQLite() bool {
+	desk := os.Getenv("DESKTOP_MODE")
+	return strings.EqualFold(desk, "true") || desk == "1"
+}
+
 func Init(cfg *config.Config) error {
 	var err error
-	DB, err = sql.Open("postgres", cfg.BotDatabaseURL)
+	if UseSQLite() {
+		// Embedded SQLite (pure Go, no CGO) with a SQL translation layer.
+		dsn := cfg.BotDatabaseURL
+		// Accept sqlite:///path or file:path forms; normalize to a plain path.
+		dsn = strings.TrimPrefix(dsn, "sqlite://")
+		dsn = strings.TrimPrefix(dsn, "sqlite:")
+		if dsn == "" {
+			return fmt.Errorf("BOT_DATABASE_URL must be set for SQLite (e.g. sqlite://<path>/ocp.db)")
+		}
+		// Normalize Windows path (sqlite:///C:/... -> C:/...) and enable WAL.
+		dsn = strings.TrimLeft(dsn, "/")
+		conn := "file:" + dsn + "?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
+		DB, err = sql.Open("ocpsqlite", conn)
+		DB.SetMaxOpenConns(1) // embedded SQLite: one connection, busy_timeout handles contention
+	} else {
+		DB, err = sql.Open("postgres", cfg.BotDatabaseURL)
+		DB.SetMaxOpenConns(cfg.MaxOpenConns)
+	}
 	if err != nil {
 		return fmt.Errorf("failed to open database: %w", err)
 	}
-	DB.SetMaxOpenConns(cfg.MaxOpenConns)
 	DB.SetMaxIdleConns(cfg.MaxIdleConns)
 	DB.SetConnMaxLifetime(time.Duration(cfg.ConnMaxLifetimeSecs) * time.Second)
 	DB.SetConnMaxIdleTime(time.Duration(cfg.ConnMaxIdleTimeSecs) * time.Second)

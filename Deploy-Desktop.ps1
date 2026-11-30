@@ -6,7 +6,7 @@ $BotDir = Join-Path $RepoRoot "bot"
 $ResourcesDir = Join-Path $FrontendDir "electron\resources\bot"
 $EvoResourcesDir = Join-Path $FrontendDir "electron\resources\evolution-go"
 
-Write-Host "=== Building Go backend ===" -ForegroundColor Cyan
+Write-Host "=== Building Go backend (embedded SQLite — no external DB needed) ===" -ForegroundColor Cyan
 Push-Location $BotDir
 $env:CGO_ENABLED = "0"
 $env:GOOS = "windows"

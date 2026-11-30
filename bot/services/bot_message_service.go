@@ -75,16 +75,23 @@ func syncDefaultsFor(restaurantID int) {
 }
 func (s *BotMessageService) syncDefaults() {
 	rows, err := database.DB.Query(`SELECT id FROM restaurants`)
-	if err != nil {
-		syncDefaultsFor(ResolveRestaurant(0))
-	} else {
-		defer rows.Close()
+	var restIDs []int
+	if err == nil {
 		for rows.Next() {
 			var rid int
-			if err := rows.Scan(&rid); err == nil {
-				syncDefaultsFor(rid)
+			if scanErr := rows.Scan(&rid); scanErr == nil {
+				restIDs = append(restIDs, rid)
 			}
 		}
+		rows.Close()
+	}
+	if len(restIDs) == 0 {
+		restIDs = []int{ResolveRestaurant(0)}
+	}
+	// Close the read cursor before any writes (embedded SQLite desktop mode
+	// uses a single connection; an open cursor would block inserts).
+	for _, rid := range restIDs {
+		syncDefaultsFor(rid)
 	}
 	syncTemplateUpgrades()
 }
