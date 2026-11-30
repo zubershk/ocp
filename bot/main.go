@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -470,7 +471,8 @@ func main() {
 		adminGroup.PUT("/pos/customer-fields", adminHandler.RequireRole("owner", "manager"), adminHandler.UpsertCustomerField)
 	}
 
-	// NoRoute handler for CORS preflight and 404s
+	// NoRoute handler for CORS preflight, 404s, and (in desktop mode) SPA fallback.
+	desktopFrontendDir := os.Getenv("OCP_DESKTOP_FRONTEND_DIR")
 	router.NoRoute(func(c *gin.Context) {
 		if c.Request.Method == http.MethodOptions {
 			c.Header("Access-Control-Allow-Origin", "*")
@@ -478,6 +480,20 @@ func main() {
 			c.Header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Admin-Key, X-Customer-Token, X-Outlet-ID, Idempotency-Key, X-Order-Token, X-Request-ID")
 			c.AbortWithStatus(http.StatusNoContent)
 			return
+		}
+		if desktopFrontendDir != "" {
+			// Serve a real static file when it exists (assets, images, etc.).
+			requested := filepath.Join(desktopFrontendDir, filepath.Clean(c.Request.URL.Path))
+			if info, err := os.Stat(requested); err == nil && !info.IsDir() {
+				c.File(requested)
+				return
+			}
+			// SPA fallback: index.html for client-side routes.
+			index := filepath.Join(desktopFrontendDir, "index.html")
+			if _, err := os.Stat(index); err == nil {
+				c.File(index)
+				return
+			}
 		}
 		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 	})
