@@ -87,4 +87,9 @@ AGENTS.md
 frontend/dist-electron/
 frontend/electron/resources/bot/bot-ocp*
 frontend/electron/resources/evolution-go/evolution-go*
+frontend/electron/resources/postgres/
 build-output.txt
+*.db
+*.db-shm
+*.db-wal
+*.log

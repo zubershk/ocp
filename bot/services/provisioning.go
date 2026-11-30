@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"os"
 	"regexp"
 	"strings"
 
@@ -39,7 +40,10 @@ func ProvisionRestaurant(orgName, restName, slug, ownerName, ownerKeyHash string
 		}
 	}()
 	// advisory lock keyed to slug to serialize concurrent same-slug signups
-	_, _ = tx.Exec(`SELECT pg_advisory_xact_lock(hashtext($1))`, slug)
+	// (not available in embedded SQLite desktop mode — single instance there).
+	if os.Getenv("DESKTOP_MODE") != "true" && os.Getenv("DESKTOP_MODE") != "1" {
+		_, _ = tx.Exec(`SELECT pg_advisory_xact_lock(hashtext($1))`, slug)
+	}
 	// org — fail closed on slug taken, never update existing
 	err = tx.QueryRow(`INSERT INTO organizations (name, slug) VALUES ($1,$2) ON CONFLICT (slug) DO NOTHING RETURNING id`, orgName, slug).Scan(&orgID)
 	if err == sql.ErrNoRows {

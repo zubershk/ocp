@@ -277,7 +277,8 @@ func (h *AdminHandler) RequireAdminKey() gin.HandlerFunc {
 		// Invalid key: consume one failed-attempt token. Shared PG counter when
 		// RATE_LIMIT_BACKEND=postgres, so brute-force can't hop between replicas.
 		allowed := h.failedAuth.record(ip)
-		if allowed && strings.EqualFold(strings.TrimSpace(os.Getenv("RATE_LIMIT_BACKEND")), "local") == false {
+		desktopMode := os.Getenv("DESKTOP_MODE") == "true" || os.Getenv("DESKTOP_MODE") == "1"
+		if allowed && !desktopMode && strings.EqualFold(strings.TrimSpace(os.Getenv("RATE_LIMIT_BACKEND")), "local") == false {
 			allowed = pgFailedAuthAllow("admin_auth|" + ip)
 		}
 		if !allowed {

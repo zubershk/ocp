@@ -19,7 +19,7 @@ EVO_RESOURCES_DIR="$FRONTEND_DIR/electron/resources/evolution-go"
 if [ -d "$EVO_DIR" ]; then
   mkdir -p "$EVO_RESOURCES_DIR"
   cd "$EVO_DIR"
-  CGO_ENABLED=0 go build -ldflags="-s -w" -o "$EVO_RESOURCES_DIR/evolution-go" ./cmd/evolution-go/ 2>/dev/null || echo "Evolution GO build skipped (may need different build command)"
+  CGO_ENABLED=0 go build -ldflags="-s -w" -o "$EVO_RESOURCES_DIR/evolution-go" ./cmd/evolution-go/ 2>/dev/null || echo "Evolution GO build skipped"
   echo "Evolution GO built"
 else
   echo "Evolution GO directory not found, skipping"

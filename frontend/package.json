@@ -75,11 +75,15 @@
       {
         "from": "electron/resources/evolution-go",
         "to": "evolution-go"
+      },
+      {
+        "from": "dist",
+        "to": "frontend-dist"
       }
     ],
     "win": {
-      "target": "portable",
-      "icon": "electron/icon.ico",
+      "target": "nsis",
+      "signAndEditExecutable": false,
       "sign": false
     },
     "mac": {

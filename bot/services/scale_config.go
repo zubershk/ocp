@@ -51,7 +51,13 @@ func orderStreamResyncInterval() time.Duration { return envDurationSecs("ORDER_S
 func tenantCacheTTL() time.Duration { return envDurationSecs("TENANT_CACHE_TTL_SECS", 300) }
 
 // Cross-replica fan-out via PostgreSQL LISTEN/NOTIFY (no extra infra needed).
-func pgPubSubEnabled() bool { return envBool("PG_PUBSUB_ENABLED", true) }
+func pgPubSubEnabled() bool {
+	// Embedded SQLite desktop mode has no PostgreSQL LISTEN/NOTIFY.
+	if os.Getenv("DESKTOP_MODE") == "true" || os.Getenv("DESKTOP_MODE") == "1" {
+		return false
+	}
+	return envBool("PG_PUBSUB_ENABLED", true)
+}
 func pgNotifyChannel() string {
 	if v := os.Getenv("PG_NOTIFY_CHANNEL"); v != "" {
 		return v
@@ -60,7 +66,13 @@ func pgNotifyChannel() string {
 }
 
 // Cross-replica per-customer serialisation via PostgreSQL advisory locks.
-func pgPhoneLocksEnabled() bool { return envBool("PG_PHONE_LOCKS_ENABLED", true) }
+func pgPhoneLocksEnabled() bool {
+	// Embedded SQLite desktop mode has no PostgreSQL advisory locks.
+	if os.Getenv("DESKTOP_MODE") == "true" || os.Getenv("DESKTOP_MODE") == "1" {
+		return false
+	}
+	return envBool("PG_PHONE_LOCKS_ENABLED", true)
+}
 
 // Async broadcast queue (202 + durable job). Disable for legacy sync behaviour.
 func broadcastAsyncEnabled() bool { return envBool("BROADCAST_ASYNC", true) }
