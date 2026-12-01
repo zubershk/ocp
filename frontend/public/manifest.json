@@ -1,7 +1,7 @@
 {
-  "name": "Orange Cheese Pizza",
-  "short_name": "OCP Pizza",
-  "description": "Order authentic cheesy pizzas online. Free delivery 11 AM – 4 AM.",
+  "name": "OCP",
+  "short_name": "OCP",
+  "description": "Self-hosted ordering platform for food businesses — web storefront, WhatsApp ordering, live admin, POS and campaigns. No commissions. No vendor lock-in.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#fefcf8",
@@ -15,7 +15,7 @@
       "purpose": "any maskable"
     }
   ],
-  "categories": ["food", "restaurants"],
+  "categories": ["business", "productivity", "food"],
   "lang": "en",
   "dir": "ltr"
 }
