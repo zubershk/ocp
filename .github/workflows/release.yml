@@ -127,21 +127,21 @@ jobs:
         working-directory: frontend
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: npm run build && npx electron-builder --win
+        run: npm run build && npx electron-builder --win --publish never
 
       - name: Build installer (macOS)
         if: runner.os == 'macOS'
         working-directory: frontend
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: npm run build && npx electron-builder --mac
+        run: npm run build && npx electron-builder --mac --publish never
 
       - name: Build installer (Linux)
         if: runner.os == 'Linux'
         working-directory: frontend
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: npm run build && npx electron-builder --linux
+        run: npm run build && npx electron-builder --linux --publish never
 
       # Keep only shippable artifacts (installer + update metadata + blockmaps).
       - name: Collect artifacts (Windows)
