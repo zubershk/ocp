@@ -73,10 +73,6 @@
         "to": "bot"
       },
       {
-        "from": "electron/resources/evolution-go",
-        "to": "evolution-go"
-      },
-      {
         "from": "dist",
         "to": "frontend-dist"
       }
