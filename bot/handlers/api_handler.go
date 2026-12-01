@@ -4,6 +4,8 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os"
+	"strings"
 
 	"orangecheesepizza/bot/database"
 	"orangecheesepizza/bot/models"
@@ -96,10 +98,26 @@ func SecurityHeaders() gin.HandlerFunc {
 		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
 		c.Header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		c.Header("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
-		// CSP is page-level; for API we keep restrictive but allow JSON
-		c.Header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		// CSP is page-level. API responses stay strict; in desktop mode the same
+		// origin also serves the React app, so allow its own assets (scripts,
+		// styles, images, fonts, manifest) plus the APIs it calls.
+		if isDesktopMode() && !strings.HasPrefix(c.Request.URL.Path, "/api/") &&
+			!strings.HasPrefix(c.Request.URL.Path, "/admin/") &&
+			c.Request.URL.Path != "/health" && c.Request.URL.Path != "/ready" {
+			c.Header("Content-Security-Policy",
+				"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "+
+					"img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https:; "+
+					"manifest-src 'self'; frame-ancestors 'none'")
+		} else {
+			c.Header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		}
 		c.Next()
 	}
+}
+
+func isDesktopMode() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("DESKTOP_MODE")))
+	return v == "true" || v == "1"
 }
 
 type menuResponse struct {
