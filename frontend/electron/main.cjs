@@ -209,6 +209,8 @@ function createTray() {
   const contextMenu = Menu.buildFromTemplate([
     { label: 'Show', click: () => { mainWindow?.show(); mainWindow?.focus(); } },
     { type: 'separator' },
+    { label: 'Check for Updates', click: () => checkForUpdates(true) },
+    { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
   ]);
   tray.setToolTip('Orange Cheese Pizza');
@@ -216,23 +218,74 @@ function createTray() {
   tray.on('click', () => { mainWindow?.show(); mainWindow?.focus(); });
 }
 
-// ── Auto-updates ──
+// ── Auto-updates (with user permission) ──
 
-autoUpdater.autoDownload = true;
-autoUpdater.autoInstallOnAppQuit = true;
+// Never download or install without explicit user consent.
+autoUpdater.autoDownload = false;
+autoUpdater.autoInstallOnAppQuit = false;
 
-autoUpdater.on('update-available', (info) => console.log('Update available:', info.version));
-autoUpdater.on('update-downloaded', (info) => {
+let updateDownloaded = false;
+
+function checkForUpdates(manual = false) {
+  if (!app.isPackaged) {
+    if (manual) dialog.showMessageBox(mainWindow, { type: 'info', title: 'Updates', message: 'Updates are only available in the installed app.' });
+    return;
+  }
+  autoUpdater.checkForUpdates().catch((err) => {
+    if (manual) dialog.showMessageBox(mainWindow, { type: 'error', title: 'Update check failed', message: err.message });
+    console.error('Update check failed:', err);
+  });
+}
+
+autoUpdater.on('update-available', (info) => {
+  console.log('Update available:', info.version);
   dialog.showMessageBox(mainWindow, {
-    type: 'info',
-    title: 'Update Ready',
-    message: `Version ${info.version} has been downloaded. Restart to apply?`,
-    buttons: ['Restart Now', 'Later'],
+    type: 'question',
+    title: 'Update Available',
+    message: `Version ${info.version} is available. Download it now?`,
+    detail: 'The download runs in the background. You will be asked again before installing.',
+    buttons: ['Download', 'Not Now'],
+    defaultId: 0,
+    cancelId: 1,
   }).then((result) => {
-    if (result.response === 0) autoUpdater.quitAndInstall();
+    if (result.response === 0) {
+      autoUpdater.downloadUpdate().catch((err) => console.error('Download failed:', err));
+    }
   });
 });
-autoUpdater.on('error', (err) => console.error('Auto-update error:', err));
+
+autoUpdater.on('update-not-available', (info) => {
+  console.log('No update available (current version up to date).');
+});
+
+autoUpdater.on('download-progress', (progress) => {
+  if (mainWindow) {
+    mainWindow.setTitle(`Downloading update ${Math.round(progress.percent)}% — Orange Cheese Pizza`);
+  }
+});
+
+autoUpdater.on('update-downloaded', (info) => {
+  updateDownloaded = true;
+  if (mainWindow) mainWindow.setTitle('Orange Cheese Pizza — Hot. Cheesy. Made for You.');
+  dialog.showMessageBox(mainWindow, {
+    type: 'question',
+    title: 'Update Ready',
+    message: `Version ${info.version} has been downloaded. Install and restart now?`,
+    buttons: ['Install & Restart', 'Later'],
+    defaultId: 0,
+    cancelId: 1,
+  }).then((result) => {
+    if (result.response === 0) {
+      stopBackend();
+      autoUpdater.quitAndInstall(false, true);
+    }
+  });
+});
+
+autoUpdater.on('error', (err) => {
+  console.error('Auto-update error:', err);
+  if (mainWindow) mainWindow.setTitle('Orange Cheese Pizza — Hot. Cheesy. Made for You.');
+});
 
 // ── App lifecycle ──
 
@@ -245,11 +298,8 @@ app.whenReady().then(async () => {
     await startBackend();
     createWindow();
     createTray();
-    // Auto-updates only when a feed URL is explicitly configured.
-    if (!isDev && process.env.OCP_UPDATE_URL) {
-      autoUpdater.setFeedURL({ url: process.env.OCP_UPDATE_URL });
-      autoUpdater.checkForUpdatesAndNotify();
-    }
+    // Check for updates on startup (asks user permission before downloading).
+    checkForUpdates();
   } catch (err) {
     dialog.showErrorBox('Startup Error', `Failed to start: ${err.message}`);
     app.quit();
