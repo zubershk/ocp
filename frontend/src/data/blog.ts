@@ -6,7 +6,7 @@ export const blogPosts: BlogPost[] = [
     slug: 'real-mozzarella-difference',
     title: 'Why 100% Real Mozzarella Makes All the Difference',
     excerpt: 'How we use only 100% real mozzarella cheese and what that means for taste, texture, and your pizza experience.',
-    content: `At Orange Cheese Pizza, we proudly use 100% real mozzarella cheese...
+    content: `At OCP, we proudly use 100% real mozzarella cheese...
 
 Our cheese is sourced fresh daily and melts perfectly...`,
     coverImage: '/uploads/94a2c1d2cd873119.jpg',
