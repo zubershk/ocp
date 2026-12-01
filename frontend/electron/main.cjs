@@ -176,7 +176,7 @@ function createWindow() {
     height: 800,
     minWidth: 900,
     minHeight: 600,
-    title: 'Orange Cheese Pizza',
+    title: 'OCP',
     icon: fs.existsSync(iconPath) ? iconPath : undefined,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -213,7 +213,7 @@ function createTray() {
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
   ]);
-  tray.setToolTip('Orange Cheese Pizza');
+  tray.setToolTip('OCP');
   tray.setContextMenu(contextMenu);
   tray.on('click', () => { mainWindow?.show(); mainWindow?.focus(); });
 }
@@ -260,13 +260,13 @@ autoUpdater.on('update-not-available', (info) => {
 
 autoUpdater.on('download-progress', (progress) => {
   if (mainWindow) {
-    mainWindow.setTitle(`Downloading update ${Math.round(progress.percent)}% — Orange Cheese Pizza`);
+    mainWindow.setTitle(`Downloading update ${Math.round(progress.percent)}% - OCP`);
   }
 });
 
 autoUpdater.on('update-downloaded', (info) => {
   updateDownloaded = true;
-  if (mainWindow) mainWindow.setTitle('Orange Cheese Pizza — Hot. Cheesy. Made for You.');
+  if (mainWindow) mainWindow.setTitle('OCP');
   dialog.showMessageBox(mainWindow, {
     type: 'question',
     title: 'Update Ready',
@@ -284,7 +284,7 @@ autoUpdater.on('update-downloaded', (info) => {
 
 autoUpdater.on('error', (err) => {
   console.error('Auto-update error:', err);
-  if (mainWindow) mainWindow.setTitle('Orange Cheese Pizza — Hot. Cheesy. Made for You.');
+  if (mainWindow) mainWindow.setTitle('OCP');
 });
 
 // ── App lifecycle ──
