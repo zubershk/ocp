@@ -223,7 +223,7 @@ function LiveOrderFlow() {
           <div className="-mx-4 -mt-4 mb-4 flex items-center gap-3 rounded-t border-b border-white/5 bg-[#1f2c34] px-4 py-3">
             <img src="/brand-avatar.svg" alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" />
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-white">Orange Cheese Pizza</p>
+              <p className="truncate text-sm font-medium text-white">OCP</p>
               <p className="text-xs text-[#8696a0]">online</p>
             </div>
           </div>
@@ -703,7 +703,7 @@ export default function Landing() {
                   <span className="h-2 w-2 rounded-full bg-[#fb923c]" />
                   <span className="h-2 w-2 rounded-full bg-white/30" />
                   <span className="h-2 w-2 rounded-full bg-white/30" />
-                  <span className="caption-mono ml-2 text-white/70">Orange Cheese Pizza — Desktop</span>
+                  <span className="caption-mono ml-2 text-white/70">OCP — Desktop</span>
                 </div>
                 <div className="space-y-2 px-5 py-6 font-mono text-xs leading-6 text-white/80 sm:text-sm">
                   <p><span className="text-[#8fd3b6]">✓</span> embedded SQLite — no setup</p>
