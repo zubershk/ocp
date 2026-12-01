@@ -13,7 +13,6 @@ import (
 	"orangecheesepizza/bot/models"
 
 	"github.com/skip2/go-qrcode"
-	"github.com/tarm/serial"
 )
 
 // ------------------------------------------------------------------
@@ -810,19 +809,9 @@ func sendTCP(data []byte, addr string) error {
 	return nil
 }
 
-func sendSerial(data []byte, port string) error {
-	c := &serial.Config{Name: port, Baud: 9600}
-	s, err := serial.OpenPort(c)
-	if err != nil {
-		return fmt.Errorf("failed to open serial port %s: %w", port, err)
-	}
-	defer s.Close()
-	_, err = s.Write(data)
-	if err != nil {
-		return fmt.Errorf("failed to write to serial port %s: %w", port, err)
-	}
-	return nil
-}
+// sendSerial is implemented in pos_printer_serial_windows.go on Windows and
+// pos_printer_serial_other.go elsewhere (the tarm/serial library only builds
+// on Windows).
 
 // ------------------------------------------------------------------
 // Persistence helpers (site_settings key 'printer_config')
