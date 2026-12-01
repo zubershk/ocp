@@ -1,4 +1,4 @@
-name: Docker Release
+name: Release
 
 on:
   push:
@@ -64,14 +64,23 @@ jobs:
           provenance: true
           sbom: true
 
-  # ── Desktop App ──
+  # ── Desktop App ── builds real installers (NSIS/DMG/AppImage) with auto-update
+  # metadata (latest.yml / latest-mac.yml / latest-linux.yml + blockmaps).
   desktop:
     strategy:
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        include:
+          - os: windows-latest
+            target: win
+          - os: macos-latest
+            target: mac
+          - os: ubuntu-latest
+            target: linux
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -83,7 +92,13 @@ jobs:
         with:
           go-version: "1.27.4"
 
-      # Build Go backend
+      # Set the app version from the git tag so auto-updater version comparison works.
+      - name: Set version from tag
+        working-directory: frontend
+        shell: bash
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+
+      # Build Go backend (with embedded migrations).
       - name: Build bot (Windows)
         if: runner.os == 'Windows'
         working-directory: bot
@@ -97,7 +112,7 @@ jobs:
         run: |
           CGO_ENABLED=0 go build -ldflags="-s -w" -o ../frontend/electron/resources/bot/bot-ocp .
 
-      # Build Evolution GO
+      # Evolution GO (optional WhatsApp gateway).
       - name: Build Evolution GO (Windows)
         if: runner.os == 'Windows'
         working-directory: evolution-go
@@ -111,65 +126,74 @@ jobs:
         run: |
           CGO_ENABLED=0 go build -ldflags="-s -w" -o ../frontend/electron/resources/evolution-go/evolution-go ./cmd/evolution-go/
 
-      # Build frontend + Electron
       - name: Install frontend deps
         working-directory: frontend
         run: npm ci --ignore-scripts
 
-      - name: Build and package (Windows)
+      # Build real installers (NOT --dir) so electron-builder emits latest.yml etc.
+      - name: Build installer (Windows)
         if: runner.os == 'Windows'
         working-directory: frontend
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: npm run build && npx electron-builder --win --dir
+        run: npm run build && npx electron-builder --win
 
-      - name: Build and package (macOS)
+      - name: Build installer (macOS)
         if: runner.os == 'macOS'
         working-directory: frontend
-        run: npm run build && npx electron-builder --mac --dir
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npm run build && npx electron-builder --mac
 
-      - name: Build and package (Linux)
+      - name: Build installer (Linux)
         if: runner.os == 'Linux'
         working-directory: frontend
-        run: npm run build && npx electron-builder --linux --dir
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npm run build && npx electron-builder --linux
 
-      # Zip the output for distribution
-      - name: Zip (Windows)
+      # Keep only shippable artifacts (installer + update metadata + blockmaps).
+      - name: Collect artifacts (Windows)
         if: runner.os == 'Windows'
         working-directory: frontend/dist-electron
+        shell: bash
         run: |
-          Compress-Archive -Path "win-unpacked/*" -DestinationPath "OCP-Desktop-Windows.zip" -Force
+          mkdir -p ../../release-assets
+          cp *Setup*.exe ../../release-assets/ 2>/dev/null || true
+          cp *.blockmap ../../release-assets/ 2>/dev/null || true
+          cp latest.yml ../../release-assets/ 2>/dev/null || true
 
-      - name: Zip (macOS)
-        if: runner.os == 'macOS'
+      - name: Collect artifacts (macOS/Linux)
+        if: runner.os != 'Windows'
         working-directory: frontend/dist-electron
+        shell: bash
         run: |
-          cd mac && zip -r ../OCP-Desktop-macOS.zip . && cd ..
+          mkdir -p ../../release-assets
+          cp *.dmg *.AppImage *.zip *.tar.gz ../../release-assets/ 2>/dev/null || true
+          cp *.blockmap ../../release-assets/ 2>/dev/null || true
+          cp latest-*.yml ../../release-assets/ 2>/dev/null || true
 
-      - name: Zip (Linux)
-        if: runner.os == 'Linux'
-        working-directory: frontend/dist-electron
-        run: |
-          cd linux-unpacked && tar -czf ../OCP-Desktop-Linux.tar.gz . && cd ..
-
-      # Upload to release
-      - name: Upload to GitHub Release
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          files: |
-            frontend/dist-electron/*.zip
-            frontend/dist-electron/*.tar.gz
+          name: desktop-${{ matrix.target }}
+          path: release-assets/*
 
-  # ── GitHub Release ──
+  # ── GitHub Release ── creates the release and attaches all desktop assets.
   release:
     needs: [build-and-push, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      - uses: actions/download-artifact@v4
         with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create release with desktop assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
           generate_release_notes: true
           draft: false
           prerelease: false
