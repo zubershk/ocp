@@ -1,10 +1,8 @@
-Built by [Zuber Shaikh](https://www.zubershaikh.dev). Read the [full case study](https://www.zubershaikh.dev/projects/orange-cheese-pizza/) for the decisions and trade-offs.
-
 <div align="center">
 
 # Orange Cheese Pizza
 
-**An open-source, self-hostable ordering platform for food businesses ΓÇö web storefront, WhatsApp ordering, live admin, POS and campaigns. No commissions. No vendor lock-in.**
+**An open-source, self-hostable ordering platform for food businesses ╬ô├ç├╢ web storefront, WhatsApp ordering, live admin, POS and campaigns. No commissions. No vendor lock-in.**
 
 [![CI](https://github.com/zubershk/ocp/actions/workflows/ci.yml/badge.svg)](https://github.com/zubershk/ocp/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/zubershk/ocp)](https://github.com/zubershk/ocp/releases)
@@ -16,7 +14,7 @@ Built by [Zuber Shaikh](https://www.zubershaikh.dev). Read the [full case study]
 
 [![Sponsor zubershk](https://img.shields.io/badge/Sponsor-%E2%99%A5-ff69b4?style=flat)](https://github.com/sponsors/zubershk)
 
-**[Quick Start](#quick-start)** ┬╖ **[Deployment](#deploy-to-cloud)** ┬╖ **[Screenshots](#customer-site-pages)** ┬╖ **[Desktop App](#desktop-app)** ┬╖ **[Contributing](#contributing)**
+**[Quick Start](#quick-start)** Γö¼Γòû **[Deployment](#deploy-to-cloud)** Γö¼Γòû **[Screenshots](#customer-site-pages)** Γö¼Γòû **[Desktop App](#desktop-app)** Γö¼Γòû **[Contributing](#contributing)**
 
 ![OCP storefront home page showing categories and popular items](docs/screenshots/storefront-home.png)
 
@@ -29,8 +27,8 @@ self-hosted by small food businesses that want an online presence without
 paying third-party marketplace commissions.
 
 > **Why open source?** Ordering platforms lock businesses into fees and data
-> silos. OCP gives you the whole stack ΓÇö source, schema, deployment configs and
-> your data ΓÇö under a permissive license. Use it as-is, white-label it, or
+> silos. OCP gives you the whole stack ╬ô├ç├╢ source, schema, deployment configs and
+> your data ╬ô├ç├╢ under a permissive license. Use it as-is, white-label it, or
 > contribute a feature your business needs.
 
 ### Architecture at a glance
@@ -147,11 +145,11 @@ class node_customer,node_whatsapp toneIndigo
 1. **Customer** opens the PWA on the React storefront (Vercel/nginx). Browses menu, places orders, tracks status via Server-Sent Events (push, no polling).
 2. **Admin / POS** logs in with `BOT_ADMIN_KEY`, manages menu/orders/team from the same React dashboard.
 3. **WhatsApp** messages arrive at Evolution GO, which forwards verified webhooks to the Go bot API. The bot sends order notifications, OTPs, and campaign messages back through Evolution GO.
-4. **Go bot API** is the single backend. All shared state ΓÇö SSE fan-out, phone locks, rate-limit counters, broadcast queue ΓÇö lives in PostgreSQL via `LISTEN/NOTIFY`, so replicas need no sticky sessions.
+4. **Go bot API** is the single backend. All shared state ╬ô├ç├╢ SSE fan-out, phone locks, rate-limit counters, broadcast queue ╬ô├ç├╢ lives in PostgreSQL via `LISTEN/NOTIFY`, so replicas need no sticky sessions.
 5. **Campaign runner** schedules and sends bulk WhatsApp campaigns through the bot API, with per-recipient progress tracking.
 6. **PgBouncer** sits in front of Postgres so bot replicas can scale without exhausting connections.
 
-All cross-replica coordination is database-driven ΓÇö no Redis, no extra cache service, no vendor lock-in.
+All cross-replica coordination is database-driven ╬ô├ç├╢ no Redis, no extra cache service, no vendor lock-in.
 
 ### Quick Start
 
@@ -172,19 +170,19 @@ in [Quick Start (Docker)](#quick-start-docker) and
 
 ### Deploy to Cloud
 
-OCP needs always-on processes with persistent Postgres connections ΓÇö PostgreSQL `LISTEN/NOTIFY` SSE fan-out, advisory phone locks, and background broadcast workers cannot run in a pure serverless frontend deploy. Three production paths are supported; pick the one that suits you:
+OCP needs always-on processes with persistent Postgres connections ╬ô├ç├╢ PostgreSQL `LISTEN/NOTIFY` SSE fan-out, advisory phone locks, and background broadcast workers cannot run in a pure serverless frontend deploy. Three production paths are supported; pick the one that suits you:
 
 | Option | Best for | Cost at low traffic | Guide |
 |--------|----------|---------------------|-------|
-| **Northflank free Sandbox (recommended)** ΓÇö bot + Evolution GO + managed Postgres; frontend on Vercel; campaign runner omitted | Free, managed, zero-ops, WhatsApp included | ~$17.37/mo of resources under the $20 Sandbox cap; frontend free on Vercel | [northflank/README.md](northflank/README.md) ┬╖ [DEPLOYMENT.md ┬º Option 0](docs/DEPLOYMENT.md) |
-| **Hybrid** ΓÇö Vercel frontend + Fly.io backend + Neon/Supabase + R2 (Fly backend is *legacy*) | Managed infra / global edge | Vercel/Neon/R2 free tiers; Fly has no free tier | [DEPLOYMENT.md ┬º Option 1](docs/DEPLOYMENT.md) |
-| **Single VPS** ΓÇö Docker Compose + Caddy with automatic TLS | Full control, one box | $0 on Oracle always-free ARM, else ~$5ΓÇô10/mo | [DEPLOYMENT.md ┬º Option 2](docs/DEPLOYMENT.md) ┬╖ [deploy/vps/](deploy/vps/) |
+| **Northflank free Sandbox (recommended)** ╬ô├ç├╢ bot + Evolution GO + managed Postgres; frontend on Vercel; campaign runner omitted | Free, managed, zero-ops, WhatsApp included | ~$17.37/mo of resources under the $20 Sandbox cap; frontend free on Vercel | [northflank/README.md](northflank/README.md) Γö¼Γòû [DEPLOYMENT.md Γö¼┬║ Option 0](docs/DEPLOYMENT.md) |
+| **Hybrid** ╬ô├ç├╢ Vercel frontend + Fly.io backend + Neon/Supabase + R2 (Fly backend is *legacy*) | Managed infra / global edge | Vercel/Neon/R2 free tiers; Fly has no free tier | [DEPLOYMENT.md Γö¼┬║ Option 1](docs/DEPLOYMENT.md) |
+| **Single VPS** ╬ô├ç├╢ Docker Compose + Caddy with automatic TLS | Full control, one box | $0 on Oracle always-free ARM, else ~$5╬ô├ç├┤10/mo | [DEPLOYMENT.md Γö¼┬║ Option 2](docs/DEPLOYMENT.md) Γö¼Γòû [deploy/vps/](deploy/vps/) |
 
 [![Deploy to Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/zubershk/ocp&env=VITE_API_BASE_URL)
 
-The frontend deploys to Vercel for Options 0 and 1. Import the repository at the **root** (the root `vercel.json` builds `frontend/`) and set `VITE_API_BASE_URL` in the Vercel project *before* the build ΓÇö Vite inlines it at build time.
+The frontend deploys to Vercel for Options 0 and 1. Import the repository at the **root** (the root `vercel.json` builds `frontend/`) and set `VITE_API_BASE_URL` in the Vercel project *before* the build ╬ô├ç├╢ Vite inlines it at build time.
 
-**CI deploys are opt-in:** the `Deploy frontend to Vercel` and `Deploy backend to Fly.io` workflows are skipped unless `DEPLOY_VERCEL_ENABLED` / `DEPLOY_FLY_ENABLED` are set to `true` (with the matching `VERCEL_*` / `FLY_API_TOKEN` secrets), so a push never fails just because deploy credentials are absent. Northflank is the exception ΓÇö it auto-deploys on push to `master` via native Git integration.
+**CI deploys are opt-in:** the `Deploy frontend to Vercel` and `Deploy backend to Fly.io` workflows are skipped unless `DEPLOY_VERCEL_ENABLED` / `DEPLOY_FLY_ENABLED` are set to `true` (with the matching `VERCEL_*` / `FLY_API_TOKEN` secrets), so a push never fails just because deploy credentials are absent. Northflank is the exception ╬ô├ç├╢ it auto-deploys on push to `master` via native Git integration.
 
 Before go-live, work through the [production checklist](docs/PRODUCTION_CHECKLIST.md), run the [1000-user load test](docs/LOAD_TEST.md), and review the [infrastructure validator](#infrastructure-validation).
 
@@ -199,23 +197,23 @@ The open-source landing page (`/`):
 **For customers:**
 - Browse the full menu with real product photos, prices, and dietary info
 - Filter by category, spice level, budget, or family packs
-- Search with autocomplete ΓÇö recent searches saved, popular items highlighted, keyboard navigation
+- Search with autocomplete ╬ô├ç├╢ recent searches saved, popular items highlighted, keyboard navigation
 - Customise pizzas (size, crust, toppings) and see price updates live
 - Place orders with address autocomplete (Nominatim-powered) and delivery radius check
 - Pay by cash or UPI on arrival
 - Track order status in real-time via Server-Sent Events (push, no polling) with a visual timeline and per-step timestamps
 - Rate delivered orders with overall + per-item stars (verified purchase, moderated before going public)
 - Browse verified customer reviews with live rating aggregates on every product
-- WhatsApp OTP login ΓÇö no passwords, just a 6-digit code
+- WhatsApp OTP login ╬ô├ç├╢ no passwords, just a 6-digit code
 - View order history and reorder past orders
-- PWA support ΓÇö works offline, installs to home screen, push notification ready
+- PWA support ╬ô├ç├╢ works offline, installs to home screen, push notification ready
 
 **For the restaurant:**
 - Real-time order dashboard with an SSE event stream and sound alerts
-- Menu management ΓÇö add/edit/delete items, upload product photos, manage categories and crust variants
-- Order lifecycle: New ΓåÆ Confirmed ΓåÆ Preparing ΓåÆ Ready ΓåÆ Out for Delivery ΓåÆ Delivered (with cancel)
+- Menu management ╬ô├ç├╢ add/edit/delete items, upload product photos, manage categories and crust variants
+- Order lifecycle: New ╬ô├Ñ├å Confirmed ╬ô├Ñ├å Preparing ╬ô├Ñ├å Ready ╬ô├Ñ├å Out for Delivery ╬ô├Ñ├å Delivered (with cancel)
 - WhatsApp notifications sent automatically on every status change
-- Customer chat via WhatsApp ΓÇö reads incoming messages, persists conversation history, send replies from admin
+- Customer chat via WhatsApp ╬ô├ç├╢ reads incoming messages, persists conversation history, send replies from admin
 - Team management with role-based access (owner, manager, kitchen, viewer)
 - Analytics dashboard with daily/weekly/monthly sales and order stats
 - Restaurant settings (name, hours, delivery fee, tax) editable from admin
@@ -223,22 +221,22 @@ The open-source landing page (`/`):
 - Rate limiting on auth and order endpoints to prevent abuse
 - Broadcast messages to customers (max 200 recipients per batch, 4096 char limit)
 
-**Fully configurable ΓÇö every detail is editable from the admin dashboard:**
+**Fully configurable ╬ô├ç├╢ every detail is editable from the admin dashboard:**
 
-- **Brand settings** ΓÇö logo, favicon, primary/secondary/accent colors, heading and body fonts with live preview
-- **Content pages** ΓÇö About, Terms, Privacy, FAQ managed via CMS editor with meta tags
-- **Offers & promotions** ΓÇö create deals with badges, codes, discount amounts, min order; live on the homepage strip and Offers page
-- **Banner carousel** ΓÇö add/edit home page banners with background colors, CTA buttons and images
-- **Family packs page** ΓÇö promo card text plus pack list (titles, subtitles, menu-item slugs, active flags); prices stay live from menu items
-- **Reviews moderation** ΓÇö approve or hide verified-purchase reviews before they go public
-- **Crust management** ΓÇö full admin UI: create/edit/delete crusts with per-size extra charges
-- **Menu item flags** ΓÇö spicy, Jain, new badge, availability, and hide-crust-selector for fixed bundles
-- **SEO settings** ΓÇö meta title, description, OG image, favicon
-- **Social links** ΓÇö Instagram, Facebook, Twitter, YouTube, WhatsApp
-- **Footer** ΓÇö copyright text, tagline, delivery hours, outlet info ΓÇö all dynamic
-- **Bot message templates** ΓÇö every WhatsApp response stored in DB, editable via admin with live WhatsApp preview, variable reference ({name}, {order_number}, {brand_name}, etc.), per-message reset to defaults
-- **Business configuration** ΓÇö sizes, payment methods, category icons, order prefix, currency, delivery fee, min order ΓÇö all configurable for any business type
-- **Menu categories** ΓÇö names, descriptions, sort order, icons configurable from admin
+- **Brand settings** ╬ô├ç├╢ logo, favicon, primary/secondary/accent colors, heading and body fonts with live preview
+- **Content pages** ╬ô├ç├╢ About, Terms, Privacy, FAQ managed via CMS editor with meta tags
+- **Offers & promotions** ╬ô├ç├╢ create deals with badges, codes, discount amounts, min order; live on the homepage strip and Offers page
+- **Banner carousel** ╬ô├ç├╢ add/edit home page banners with background colors, CTA buttons and images
+- **Family packs page** ╬ô├ç├╢ promo card text plus pack list (titles, subtitles, menu-item slugs, active flags); prices stay live from menu items
+- **Reviews moderation** ╬ô├ç├╢ approve or hide verified-purchase reviews before they go public
+- **Crust management** ╬ô├ç├╢ full admin UI: create/edit/delete crusts with per-size extra charges
+- **Menu item flags** ╬ô├ç├╢ spicy, Jain, new badge, availability, and hide-crust-selector for fixed bundles
+- **SEO settings** ╬ô├ç├╢ meta title, description, OG image, favicon
+- **Social links** ╬ô├ç├╢ Instagram, Facebook, Twitter, YouTube, WhatsApp
+- **Footer** ╬ô├ç├╢ copyright text, tagline, delivery hours, outlet info ╬ô├ç├╢ all dynamic
+- **Bot message templates** ╬ô├ç├╢ every WhatsApp response stored in DB, editable via admin with live WhatsApp preview, variable reference ({name}, {order_number}, {brand_name}, etc.), per-message reset to defaults
+- **Business configuration** ╬ô├ç├╢ sizes, payment methods, category icons, order prefix, currency, delivery fee, min order ╬ô├ç├╢ all configurable for any business type
+- **Menu categories** ╬ô├ç├╢ names, descriptions, sort order, icons configurable from admin
 
 **WhatsApp Campaign Runner:**
 - Bulk send WhatsApp messages to customers
@@ -248,7 +246,7 @@ The open-source landing page (`/`):
 - Media library for campaign images
 - Scheduled campaigns with auto-trigger
 - Live progress tracking with per-recipient status
-- Connects to the Go bot ΓÇö no direct Evolution GO access needed
+- Connects to the Go bot ╬ô├ç├╢ no direct Evolution GO access needed
 
 ---
 
@@ -257,7 +255,7 @@ The open-source landing page (`/`):
 | Layer | Technology |
 |-------|-----------|
 | Backend | Go 1.27.4 + Gin web framework |
-| Database | PostgreSQL 16.4 (alpine, compose) ΓÇö requires 16+ |
+| Database | PostgreSQL 16.4 (alpine, compose) ╬ô├ç├╢ requires 16+ |
 | Frontend | React 19 + TypeScript + Vite |
 | Styling | Tailwind CSS + shadcn/ui (admin dashboard) |
 | State | React Context + TanStack Query |
@@ -267,14 +265,14 @@ The open-source landing page (`/`):
 | PWA | Service Worker + Web Manifest + Push Notifications |
 
 **Why these choices:**
-- **Go + Gin** ΓÇö fast, single binary deployment, great for APIs handling concurrent orders
-- **PostgreSQL** ΓÇö reliable, handles concurrent writes well, runs migrations cleanly
-- **React 19 + Vite** ΓÇö instant HMR, type safety with TypeScript, fast dev cycle
-- **Tailwind CSS** ΓÇö consistent design system without shipping bloated CSS
-- **TanStack Query** ΓÇö server state, caching, polling for real-time order updates
-- **GSAP** ΓÇö smooth scroll-triggered animations on the customer site
-- **Evolution GO** ΓÇö self-hosted WhatsApp API, source included, no vendor dependency
-- **Express.js** ΓÇö campaign runner is a separate tool, doesn't bloat the Go backend
+- **Go + Gin** ╬ô├ç├╢ fast, single binary deployment, great for APIs handling concurrent orders
+- **PostgreSQL** ╬ô├ç├╢ reliable, handles concurrent writes well, runs migrations cleanly
+- **React 19 + Vite** ╬ô├ç├╢ instant HMR, type safety with TypeScript, fast dev cycle
+- **Tailwind CSS** ╬ô├ç├╢ consistent design system without shipping bloated CSS
+- **TanStack Query** ╬ô├ç├╢ server state, caching, polling for real-time order updates
+- **GSAP** ╬ô├ç├╢ smooth scroll-triggered animations on the customer site
+- **Evolution GO** ╬ô├ç├╢ self-hosted WhatsApp API, source included, no vendor dependency
+- **Express.js** ╬ô├ç├╢ campaign runner is a separate tool, doesn't bloat the Go backend
 
 ---
 
@@ -282,127 +280,127 @@ The open-source landing page (`/`):
 
 ```
 Tech-OCP/
-Γö£ΓöÇΓöÇ bot/                          # Go backend (OCP API server)
-Γöé   Γö£ΓöÇΓöÇ main.go                   # Entry point, routes, graceful shutdown
-Γöé   Γö£ΓöÇΓöÇ config/config.go          # Environment variable loading
-Γöé   Γö£ΓöÇΓöÇ database/database.go      # PostgreSQL connection pool
-Γöé   Γö£ΓöÇΓöÇ models/models.go          # Data structures
-Γöé   Γö£ΓöÇΓöÇ handlers/
-Γöé   Γöé   Γö£ΓöÇΓöÇ api_handler.go        # Public menu/order API, CORS, security headers
-Γöé   Γöé   Γö£ΓöÇΓöÇ webhook_handler.go    # Evolution GO WhatsApp webhook
-Γöé   Γöé   Γö£ΓöÇΓöÇ auth_handler.go       # WhatsApp OTP login
-Γöé   Γöé   Γö£ΓöÇΓöÇ site_settings_handler.go  # Site settings, pages, categories, offers, banners, packs API
-Γöé   Γöé   Γö£ΓöÇΓöÇ review_handler.go     # Verified-purchase reviews + moderation
-Γöé   Γöé   Γö£ΓöÇΓöÇ rate_limit.go         # Shared Postgres + write-only global limiter
-Γöé   Γöé   Γö£ΓöÇΓöÇ public_cache.go       # Short-TTL read-through cache for public GETs
-Γöé   Γöé   Γö£ΓöÇΓöÇ metrics.go            # Prometheus /metrics endpoint
-Γöé   Γöé   ΓööΓöÇΓöÇ etag.go               # Strong ETag / 304 revalidation
-Γöé   Γö£ΓöÇΓöÇ admin/
-Γöé   Γöé   ΓööΓöÇΓöÇ admin_handler.go      # Admin CRUD, analytics, team, audit, broadcast
-Γöé   Γö£ΓöÇΓöÇ services/
-Γöé   Γöé   Γö£ΓöÇΓöÇ menu_service.go       # Menu CRUD, item lookups
-Γöé   Γöé   Γö£ΓöÇΓöÇ order_service.go      # WhatsApp order processing
-Γöé   Γöé   Γö£ΓöÇΓöÇ website_order_service.go  # Web order creation, pricing, idempotency
-Γöé   Γöé   Γö£ΓöÇΓöÇ customer_service.go   # Customer lookup, phone canonicalization
-Γöé   Γöé   Γö£ΓöÇΓöÇ customer_auth_service.go  # OTP/session management (transactional)
-Γöé   Γöé   Γö£ΓöÇΓöÇ conversation_engine.go    # WhatsApp conversation state machine
-Γöé   Γöé   Γö£ΓöÇΓöÇ conversation_handlers.go  # Conversation action handlers
-Γöé   Γöé   Γö£ΓöÇΓöÇ bot_message_service.go    # Template rendering engine (DB + fallback)
-Γöé   Γöé   Γö£ΓöÇΓöÇ bot_message_defaults.go   # Compiled-in default messages
-Γöé   Γöé   Γö£ΓöÇΓöÇ business_config.go        # Sizes, payments, icons from DB
-Γöé   Γöé   Γö£ΓöÇΓöÇ live_chat_service.go  # WhatsApp message persistence
-Γöé   Γöé   Γö£ΓöÇΓöÇ evolution_client.go   # Evolution GO HTTP client
-Γöé   Γöé   Γö£ΓöÇΓöÇ whatsapp_cart_service.go  # Persistent WhatsApp cart
-Γöé   Γöé   Γö£ΓöÇΓöÇ pubsub.go             # PostgreSQL LISTEN/NOTIFY cross-replica SSE fan-out
-Γöé   Γöé   Γö£ΓöÇΓöÇ phone_lock.go         # Advisory per-phone locks (duplicate-order prevention)
-Γöé   Γöé   Γö£ΓöÇΓöÇ storage.go            # Injectable local/S3 object storage provider
-Γöé   Γöé   Γö£ΓöÇΓöÇ storage_s3_test.go    # Mock-S3 put/list/delete tests
-Γöé   Γöé   Γö£ΓöÇΓöÇ image_policy.go       # Image URL allowlist / SSRF guards
-Γöé   Γöé   ΓööΓöÇΓöÇ scale_config.go       # Env-driven scale knobs
-Γöé   Γö£ΓöÇΓöÇ scripts/
-Γöé   Γöé   ΓööΓöÇΓöÇ validate_infra/        # Daemon-free config validator (CI infra-config job)
-Γöé   Γö£ΓöÇΓöÇ migrations/               # SQL migration files (001ΓåÆ051)
-Γöé   Γö£ΓöÇΓöÇ uploads/                  # Menu item product photos
-Γöé   Γö£ΓöÇΓöÇ .env.example              # Environment template
-Γöé   ΓööΓöÇΓöÇ go.mod / go.sum
-Γö£ΓöÇΓöÇ frontend/                     # React frontend (customer site + admin)
-Γöé   Γö£ΓöÇΓöÇ src/
-Γöé   Γöé   Γö£ΓöÇΓöÇ pages/                # 20+ pages (see full list below)
-Γöé   Γöé   Γö£ΓöÇΓöÇ components/           # Reusable UI components
-Γöé   Γöé   Γöé   Γö£ΓöÇΓöÇ ui/               # 18 components (see full list below)
-Γöé   Γöé   Γöé   ΓööΓöÇΓöÇ layout/           # Navbar, Footer
-Γöé   Γöé   Γö£ΓöÇΓöÇ context/              # Cart, Toast, Auth, Restaurant, SiteSettings, Crusts
-Γöé   Γöé   Γö£ΓöÇΓöÇ hooks/                # GSAP, geolocation, flying cart, push notifications
-Γöé   Γöé   Γö£ΓöÇΓöÇ services/             # API calls, cart persistence
-Γöé   Γöé   Γö£ΓöÇΓöÇ data/                 # Static fallback data (~100+ menu items, offers, blog)
-Γöé   Γöé   ΓööΓöÇΓöÇ types/                # TypeScript interfaces
-Γöé   Γö£ΓöÇΓöÇ public/                   # PWA manifest, service worker, offline page, favicon
-Γöé   Γö£ΓöÇΓöÇ vercel.json               # Vercel deployment config with security headers
-Γöé   Γö£ΓöÇΓöÇ package.json
-Γöé   ΓööΓöÇΓöÇ vite.config.ts
-Γö£ΓöÇΓöÇ campaign-runner/              # WhatsApp marketing campaign tool
-Γöé   Γö£ΓöÇΓöÇ server/
-Γöé   Γöé   ΓööΓöÇΓöÇ index.js              # Express API ΓÇö customers, campaigns, templates
-Γöé   Γö£ΓöÇΓöÇ src/
-Γöé   Γöé   ΓööΓöÇΓöÇ App.jsx               # React dashboard ΓÇö 6 tabs
-Γöé   Γö£ΓöÇΓöÇ package.json
-Γöé   ΓööΓöÇΓöÇ vite.config.js
-Γö£ΓöÇΓöÇ evolution-go/                 # WhatsApp API gateway (Evolution GO)
-Γöé   Γö£ΓöÇΓöÇ cmd/evolution-go/main.go  # Entry point
-Γöé   Γö£ΓöÇΓöÇ pkg/                      # Core library (chat, message, instance, etc.)
-Γöé   Γö£ΓöÇΓöÇ docs/                     # Swagger API docs
-Γöé   Γö£ΓöÇΓöÇ docker/                   # Docker compose configs
-Γöé   ΓööΓöÇΓöÇ go.mod / go.sum
-Γö£ΓöÇΓöÇ docs/
-Γöé   Γö£ΓöÇΓöÇ ARCHITECTURE.md           # System diagram, data flow, security model
-Γöé   Γö£ΓöÇΓöÇ DEPLOYMENT.md             # All production deployment paths
-Γöé   Γö£ΓöÇΓöÇ LOAD_TEST.md              # 1000-user load harness + results
-Γöé   Γö£ΓöÇΓöÇ PRODUCTION_CHECKLIST.md   # Pre-go-live validation
-Γöé   ΓööΓöÇΓöÇ DEPENDABOT_TRIAGE.md      # Security advisory history
-Γö£ΓöÇΓöÇ northflank/                   # Recommended free deployment
-Γöé   Γö£ΓöÇΓöÇ template.json             # Northflank IaC template (bot + Evolution + Postgres)
-Γöé   ΓööΓöÇΓöÇ README.md                 # Import/run guide
-Γö£ΓöÇΓöÇ deploy/vps/                   # Single-VPS production stack
-Γöé   Γö£ΓöÇΓöÇ setup.sh                  # Bootstrap (Docker, firewall, secrets, backup cron)
-Γöé   Γö£ΓöÇΓöÇ deploy.sh                 # Validate + build + start + health check
-Γöé   Γö£ΓöÇΓöÇ docker-compose.prod.yml   # Caddy + host-port hardening override
-Γöé   Γö£ΓöÇΓöÇ Caddyfile                 # Hostname routing + auto TLS
-Γöé   ΓööΓöÇΓöÇ .env.example              # Production env template
-Γö£ΓöÇΓöÇ scripts/
-Γöé   Γö£ΓöÇΓöÇ loadtest/                 # Stdlib 1000-user load harness (own go.mod)
-Γöé   Γö£ΓöÇΓöÇ backup.sh                 # pg_dump + retention + optional S3 offsite
-Γöé   ΓööΓöÇΓöÇ restore.sh                # Destructive restore with confirmation
-Γö£ΓöÇΓöÇ vercel.json                   # Frontend Vercel config (root build command)
-Γö£ΓöÇΓöÇ fly.bot.toml                  # Fly.io bot service (legacy path)
-Γö£ΓöÇΓöÇ fly.campaign.toml             # Fly.io campaign service (legacy path)
-Γö£ΓöÇΓöÇ fly.evolution.toml            # Fly.io Evolution service (legacy path)
-Γö£ΓöÇΓöÇ .github/
-Γöé   Γö£ΓöÇΓöÇ workflows/
-Γöé   Γöé   Γö£ΓöÇΓöÇ ci.yml                # CI: build, vet, tests, SAST, secret scan, infra validation
-Γöé   Γöé   Γö£ΓöÇΓöÇ release.yml           # Docker publish + GitHub release on tags
-Γöé   Γöé   Γö£ΓöÇΓöÇ deploy-frontend-vercel.yml   # Opt-in Vercel deploy
-Γöé   Γöé   ΓööΓöÇΓöÇ deploy-backend-fly.yml       # Opt-in Fly deploy (legacy)
-Γöé   Γö£ΓöÇΓöÇ ISSUE_TEMPLATE/
-Γöé   Γöé   Γö£ΓöÇΓöÇ bug_report.yml
-Γöé   Γöé   ΓööΓöÇΓöÇ feature_request.yml
-Γöé   ΓööΓöÇΓöÇ PULL_REQUEST_TEMPLATE.md
-Γö£ΓöÇΓöÇ docker-compose.yml            # One-command full stack
-Γö£ΓöÇΓöÇ setup.sh                      # Interactive setup wizard
-Γö£ΓöÇΓöÇ install.sh                    # One-liner installer
-Γö£ΓöÇΓöÇ .env.example                  # All environment variables documented
-Γö£ΓöÇΓöÇ CONTRIBUTING.md               # How to contribute
-Γö£ΓöÇΓöÇ LICENSE                       # MIT
-Γö£ΓöÇΓöÇ start-ocp.sh                  # Production startup script (Linux/WSL)
-Γö£ΓöÇΓöÇ OCP-ControlPanel.bat          # Windows control panel launcher
-Γö£ΓöÇΓöÇ OCP-ControlPanel.ps1          # Windows control panel (GUI)
-ΓööΓöÇΓöÇ .gitignore
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç bot/                          # Go backend (OCP API server)
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç main.go                   # Entry point, routes, graceful shutdown
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç config/config.go          # Environment variable loading
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç database/database.go      # PostgreSQL connection pool
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç models/models.go          # Data structures
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç handlers/
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç api_handler.go        # Public menu/order API, CORS, security headers
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç webhook_handler.go    # Evolution GO WhatsApp webhook
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç auth_handler.go       # WhatsApp OTP login
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç site_settings_handler.go  # Site settings, pages, categories, offers, banners, packs API
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç review_handler.go     # Verified-purchase reviews + moderation
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç rate_limit.go         # Shared Postgres + write-only global limiter
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç public_cache.go       # Short-TTL read-through cache for public GETs
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç metrics.go            # Prometheus /metrics endpoint
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç etag.go               # Strong ETag / 304 revalidation
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç admin/
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç admin_handler.go      # Admin CRUD, analytics, team, audit, broadcast
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç services/
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç menu_service.go       # Menu CRUD, item lookups
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç order_service.go      # WhatsApp order processing
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç website_order_service.go  # Web order creation, pricing, idempotency
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç customer_service.go   # Customer lookup, phone canonicalization
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç customer_auth_service.go  # OTP/session management (transactional)
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç conversation_engine.go    # WhatsApp conversation state machine
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç conversation_handlers.go  # Conversation action handlers
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç bot_message_service.go    # Template rendering engine (DB + fallback)
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç bot_message_defaults.go   # Compiled-in default messages
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç business_config.go        # Sizes, payments, icons from DB
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç live_chat_service.go  # WhatsApp message persistence
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç evolution_client.go   # Evolution GO HTTP client
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç whatsapp_cart_service.go  # Persistent WhatsApp cart
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç pubsub.go             # PostgreSQL LISTEN/NOTIFY cross-replica SSE fan-out
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç phone_lock.go         # Advisory per-phone locks (duplicate-order prevention)
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç storage.go            # Injectable local/S3 object storage provider
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç storage_s3_test.go    # Mock-S3 put/list/delete tests
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç image_policy.go       # Image URL allowlist / SSRF guards
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç scale_config.go       # Env-driven scale knobs
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç scripts/
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç validate_infra/        # Daemon-free config validator (CI infra-config job)
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç migrations/               # SQL migration files (001╬ô├Ñ├å051)
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç uploads/                  # Menu item product photos
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç .env.example              # Environment template
+╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç go.mod / go.sum
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç frontend/                     # React frontend (customer site + admin)
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç src/
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç pages/                # 20+ pages (see full list below)
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç components/           # Reusable UI components
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç ui/               # 18 components (see full list below)
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç layout/           # Navbar, Footer
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç context/              # Cart, Toast, Auth, Restaurant, SiteSettings, Crusts
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç hooks/                # GSAP, geolocation, flying cart, push notifications
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç services/             # API calls, cart persistence
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç data/                 # Static fallback data (~100+ menu items, offers, blog)
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç types/                # TypeScript interfaces
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç public/                   # PWA manifest, service worker, offline page, favicon
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç vercel.json               # Vercel deployment config with security headers
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç package.json
+╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç vite.config.ts
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç campaign-runner/              # WhatsApp marketing campaign tool
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç server/
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç index.js              # Express API ╬ô├ç├╢ customers, campaigns, templates
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç src/
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç App.jsx               # React dashboard ╬ô├ç├╢ 6 tabs
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç package.json
+╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç vite.config.js
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç evolution-go/                 # WhatsApp API gateway (Evolution GO)
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç cmd/evolution-go/main.go  # Entry point
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç pkg/                      # Core library (chat, message, instance, etc.)
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç docs/                     # Swagger API docs
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç docker/                   # Docker compose configs
+╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç go.mod / go.sum
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç docs/
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç ARCHITECTURE.md           # System diagram, data flow, security model
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç DEPLOYMENT.md             # All production deployment paths
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç LOAD_TEST.md              # 1000-user load harness + results
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç PRODUCTION_CHECKLIST.md   # Pre-go-live validation
+╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç DEPENDABOT_TRIAGE.md      # Security advisory history
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç northflank/                   # Recommended free deployment
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç template.json             # Northflank IaC template (bot + Evolution + Postgres)
+╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç README.md                 # Import/run guide
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç deploy/vps/                   # Single-VPS production stack
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç setup.sh                  # Bootstrap (Docker, firewall, secrets, backup cron)
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç deploy.sh                 # Validate + build + start + health check
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç docker-compose.prod.yml   # Caddy + host-port hardening override
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç Caddyfile                 # Hostname routing + auto TLS
+╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç .env.example              # Production env template
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç scripts/
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç loadtest/                 # Stdlib 1000-user load harness (own go.mod)
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç backup.sh                 # pg_dump + retention + optional S3 offsite
+╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç restore.sh                # Destructive restore with confirmation
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç vercel.json                   # Frontend Vercel config (root build command)
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç fly.bot.toml                  # Fly.io bot service (legacy path)
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç fly.campaign.toml             # Fly.io campaign service (legacy path)
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç fly.evolution.toml            # Fly.io Evolution service (legacy path)
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç .github/
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç workflows/
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç ci.yml                # CI: build, vet, tests, SAST, secret scan, infra validation
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç release.yml           # Docker publish + GitHub release on tags
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç deploy-frontend-vercel.yml   # Opt-in Vercel deploy
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç deploy-backend-fly.yml       # Opt-in Fly deploy (legacy)
+╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç ISSUE_TEMPLATE/
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç bug_report.yml
+╬ô├╢├⌐   ╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç feature_request.yml
+╬ô├╢├⌐   ╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç PULL_REQUEST_TEMPLATE.md
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç docker-compose.yml            # One-command full stack
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç setup.sh                      # Interactive setup wizard
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç install.sh                    # One-liner installer
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç .env.example                  # All environment variables documented
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç CONTRIBUTING.md               # How to contribute
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç LICENSE                       # MIT
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç start-ocp.sh                  # Production startup script (Linux/WSL)
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç OCP-ControlPanel.bat          # Windows control panel launcher
+╬ô├╢┬ú╬ô├╢├ç╬ô├╢├ç OCP-ControlPanel.ps1          # Windows control panel (GUI)
+╬ô├╢├╢╬ô├╢├ç╬ô├╢├ç .gitignore
 ```
 
 ---
 
 ## Prerequisites
 
-- **Docker** and **Docker Compose** (recommended ΓÇö the compose stack pins PostgreSQL 16.4 and all service images)
+- **Docker** and **Docker Compose** (recommended ╬ô├ç├╢ the compose stack pins PostgreSQL 16.4 and all service images)
 - Manual development: **Go 1.27.4+**, **Node.js 24+**, **PostgreSQL 16+**
   - Go 1.27.4 is what CI installs and what `bot/Dockerfile` builds with
   - Node 24 is what CI and the frontend/campaign build stages use (the campaign *runtime* image is Node 20.19)
@@ -465,11 +463,11 @@ createdb ocp
 # Migrations run automatically when the bot starts
 ```
 
-The bot runs 51 migrations (001ΓåÆ051) on startup covering:
+The bot runs 51 migrations (001╬ô├Ñ├å051) on startup covering:
 
 | Migration | What it creates |
 |-----------|----------------|
-| 001 | Core tables ΓÇö customers, menu_items, orders, order_items |
+| 001 | Core tables ╬ô├ç├╢ customers, menu_items, orders, order_items |
 | 002 | Admin users with hashed keys and roles |
 | 003 | Live chat message persistence |
 | 004 | Restaurant settings (name, hours, fees) |
@@ -487,7 +485,7 @@ The bot runs 51 migrations (001ΓåÆ051) on startup covering:
 | 016 | Business config (sizes, payments, fees) |
 | 017 | Family packs page config (promo card + pack list) |
 | 018 | Item `no_crust` flag (hide crust selector for bundles) |
-| 019ΓåÆ051 | Verified-purchase reviews, crusts, tenant foundation/enforcement, POS schema/permissions, WhatsApp cart tenant, onboarding, indexes, broadcast queue + idempotency, campaign state, and later hardening migrations (see `bot/migrations/` for the authoritative list) |
+| 019╬ô├Ñ├å051 | Verified-purchase reviews, crusts, tenant foundation/enforcement, POS schema/permissions, WhatsApp cart tenant, onboarding, indexes, broadcast queue + idempotency, campaign state, and later hardening migrations (see `bot/migrations/` for the authoritative list) |
 
 ### 3. Backend
 
@@ -531,7 +529,7 @@ npm run dev      # Server on :3001 + frontend on :5174
 | `CORS_ALLOWED_ORIGINS` | Comma-separated allowed origins | `https://your-app.vercel.app` |
 | `RESTAURANT_WHATSAPP_NUMBER` | Number for order notifications | `919876543210` |
 | `DELIVERY_FEE` | Default delivery fee | `0` |
-| `OTP_PEPPER` | **Required.** Hash pepper for OTPs and sessions ΓÇö must differ from `BOT_ADMIN_KEY` | `openssl rand -hex 32` |
+| `OTP_PEPPER` | **Required.** Hash pepper for OTPs and sessions ╬ô├ç├╢ must differ from `BOT_ADMIN_KEY` | `openssl rand -hex 32` |
 | `SINGLE_TENANT_MODE` | Single-restaurant mode; must be `true` in `GIN_MODE=release` or `/api/*` returns "tenant required" | `true` |
 | `TRUSTED_PROXIES` | LB/proxy CIDRs so `ClientIP()` is correct for rate limiting | `172.16.0.0/12` |
 | `RATE_LIMIT_BACKEND` | `postgres` shares counters across replicas | `postgres` |
@@ -547,7 +545,7 @@ npm run dev      # Server on :3001 + frontend on :5174
 | `ORDER_STREAM_RESYNC_SECS` | Order SSE DB re-poll; `0` = push-only (recommended at scale) | `0` |
 | `METRICS_ENABLED` | Prometheus `/metrics` endpoint | `1` |
 | `STORAGE_BACKEND` | `local` (single node) or `s3` (R2/S3/MinIO; required for shared replicas) | `local` |
-| `STORAGE_ENDPOINT` / `STORAGE_BUCKET` / `STORAGE_ACCESS_KEY` / `STORAGE_SECRET_KEY` | S3-compatible storage credentials (R2 endpoint is host-only, no `https://`) | ΓÇö |
+| `STORAGE_ENDPOINT` / `STORAGE_BUCKET` / `STORAGE_ACCESS_KEY` / `STORAGE_SECRET_KEY` | S3-compatible storage credentials (R2 endpoint is host-only, no `https://`) | ╬ô├ç├╢ |
 | `STORAGE_PUBLIC_URL` | CDN/public base URL prepended to object keys | `https://cdn.example.com` |
 | `IMAGE_ALLOWLIST` | Comma-separated **hostnames** allowed in WhatsApp image URLs (empty = uploads only) | `cdn.example.com` |
 | `PGSSLMODE` | `disable` for local Docker Postgres; `require` for managed Postgres (default in root `.env.example`) | `require` |
@@ -574,7 +572,7 @@ systemctl --user status orange-cheese-pizza-bot
 ### Windows Control Panel
 
 ```powershell
-# Right-click OCP-ControlPanel.bat ΓåÆ Run as administrator
+# Right-click OCP-ControlPanel.bat ╬ô├Ñ├å Run as administrator
 # Or from PowerShell:
 .\OCP-ControlPanel.ps1
 ```
@@ -590,20 +588,20 @@ cd bot && go build -o bot-ocp . && ./bot-ocp
 ### Deploying Frontend to Vercel
 
 1. Push the repo to GitHub
-2. Go to [vercel.com](https://vercel.com) and import the `zubershk/ocp` repo ΓÇö **keep the root directory as the repo root** (the root `vercel.json` runs `npm --prefix frontend ci` and `npm --prefix frontend run build`, output `frontend/dist`)
-3. Add the environment variable `VITE_API_BASE_URL` = your backend URL **before** deploying ΓÇö Vite inlines it at build time; leaving it unset throws at startup and produces a blank page
+2. Go to [vercel.com](https://vercel.com) and import the `zubershk/ocp` repo ╬ô├ç├╢ **keep the root directory as the repo root** (the root `vercel.json` runs `npm --prefix frontend ci` and `npm --prefix frontend run build`, output `frontend/dist`)
+3. Add the environment variable `VITE_API_BASE_URL` = your backend URL **before** deploying ╬ô├ç├╢ Vite inlines it at build time; leaving it unset throws at startup and produces a blank page
 4. Deploy
 
-Vercel config includes security headers (HSTS, CSP, X-Frame-Options), SPA routing rewrites, and 1-year immutable asset caching. See [docs/DEPLOYMENT.md ┬º Option 0](docs/DEPLOYMENT.md) for the full walkthrough.
+Vercel config includes security headers (HSTS, CSP, X-Frame-Options), SPA routing rewrites, and 1-year immutable asset caching. See [docs/DEPLOYMENT.md Γö¼┬║ Option 0](docs/DEPLOYMENT.md) for the full walkthrough.
 
 ### Deploying Backend
 
 The Go backend needs always-on processes with PostgreSQL access. Concrete, validated paths (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)):
 
-- **Northflank free Sandbox (recommended)** ΓÇö bot + Evolution GO + managed Postgres via [northflank/template.json](northflank/template.json); frontend on Vercel. Campaign runner is omitted on the free tier.
-- **VPS** ΓÇö Docker Compose + Caddy with automatic TLS via [deploy/vps/](deploy/vps/); run as systemd, or use the provided `start-ocp.sh` / control panel.
-- **Fly.io (legacy)** ΓÇö always-on Machines via `fly.*.toml`; Fly no longer has a free tier.
-- **Your own machine** ΓÇö local development only.
+- **Northflank free Sandbox (recommended)** ╬ô├ç├╢ bot + Evolution GO + managed Postgres via [northflank/template.json](northflank/template.json); frontend on Vercel. Campaign runner is omitted on the free tier.
+- **VPS** ╬ô├ç├╢ Docker Compose + Caddy with automatic TLS via [deploy/vps/](deploy/vps/); run as systemd, or use the provided `start-ocp.sh` / control panel.
+- **Fly.io (legacy)** ╬ô├ç├╢ always-on Machines via `fly.*.toml`; Fly no longer has a free tier.
+- **Your own machine** ╬ô├ç├╢ local development only.
 
 Set `CORS_ALLOWED_ORIGINS` to include your Vercel domain, and `TRUSTED_PROXIES` to your proxy/LB CIDR so rate limiting keys on the real client IP.
 
@@ -633,37 +631,37 @@ All new knobs are documented in `.env.example` (root) and `bot/.env.example`.
 
 The codebase has been audited and hardened for production use:
 
-- **Webhook authentication** ΓÇö HMAC-SHA256 signature verification; rejects webhooks when `EVOLUTION_WEBHOOK_SECRET` is empty
-- **Admin key comparison** ΓÇö constant-time via `crypto/subtle` to prevent timing attacks; keys stored as SHA-256 hashes
-- **Rate limiting** ΓÇö Postgres-backed shared counters (`RATE_LIMIT_BACKEND=postgres`) that hold across replicas; IP-based windows on endpoint groups:
-  - `/auth/send-otp` ΓÇö 3 requests/min
-  - `/auth/verify-otp` ΓÇö 10 requests/min
-  - `/api/*` ΓÇö global **write-only** budget (`API_RATE_LIMIT_PER_MIN`, default 300); safe GET/HEAD/OPTIONS reads bypass it so shoppers behind one NAT/CGNAT IP are not throttled ΓÇö every state-changing endpoint keeps its own strict limit
-  - `/admin/*` ΓÇö failed admin-key attempts only (10/60s by default); legitimate polling is never throttled
-  - `/api/orders` ΓÇö 20 requests/min
-  - `/webhook/*` ΓÇö 300 requests/min
-- **OTP verification** ΓÇö transactional with `SELECT ... FOR UPDATE` to prevent brute-force race conditions; 3 max attempts, 30s cooldown between sends
-- **Request body limits** ΓÇö 1MB global max to prevent OOM
-- **Error sanitization** ΓÇö internal errors logged server-side, generic messages returned to clients
-- **Security headers** ΓÇö HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy on every response
-- **CORS** ΓÇö explicit origin allowlist (no wildcards)
-- **Input validation** ΓÇö all fields length-bounded, numeric ranges checked, enums enforced
-- **SQL injection** ΓÇö 100% parameterized queries across all handlers
-- **XSS prevention** ΓÇö no `dangerouslySetInnerHTML`, React auto-escaping, CSP `script-src 'self'`
-- **File uploads** ΓÇö content-type sniffing, any image type, 5MB limit (6MB body cap), random filenames (no path traversal)
-- **Session tokens** ΓÇö 192-bit entropy, SHA-256 hashed at rest, 30d sliding TTL (half-life renewal), server-side invalidation on logout
-- **IDOR protection** ΓÇö order access requires access token or Bearer ownership (no sequential IDs exposed)
-- **Idempotency** ΓÇö unique key per order creation request prevents duplicate orders
-- **Memory management** ΓÇö conversation locks cleaned up every 30 minutes
-- **Docker security** ΓÇö required env vars (no defaults), locked CORS, minimal base images (alpine)
+- **Webhook authentication** ╬ô├ç├╢ HMAC-SHA256 signature verification; rejects webhooks when `EVOLUTION_WEBHOOK_SECRET` is empty
+- **Admin key comparison** ╬ô├ç├╢ constant-time via `crypto/subtle` to prevent timing attacks; keys stored as SHA-256 hashes
+- **Rate limiting** ╬ô├ç├╢ Postgres-backed shared counters (`RATE_LIMIT_BACKEND=postgres`) that hold across replicas; IP-based windows on endpoint groups:
+  - `/auth/send-otp` ╬ô├ç├╢ 3 requests/min
+  - `/auth/verify-otp` ╬ô├ç├╢ 10 requests/min
+  - `/api/*` ╬ô├ç├╢ global **write-only** budget (`API_RATE_LIMIT_PER_MIN`, default 300); safe GET/HEAD/OPTIONS reads bypass it so shoppers behind one NAT/CGNAT IP are not throttled ╬ô├ç├╢ every state-changing endpoint keeps its own strict limit
+  - `/admin/*` ╬ô├ç├╢ failed admin-key attempts only (10/60s by default); legitimate polling is never throttled
+  - `/api/orders` ╬ô├ç├╢ 20 requests/min
+  - `/webhook/*` ╬ô├ç├╢ 300 requests/min
+- **OTP verification** ╬ô├ç├╢ transactional with `SELECT ... FOR UPDATE` to prevent brute-force race conditions; 3 max attempts, 30s cooldown between sends
+- **Request body limits** ╬ô├ç├╢ 1MB global max to prevent OOM
+- **Error sanitization** ╬ô├ç├╢ internal errors logged server-side, generic messages returned to clients
+- **Security headers** ╬ô├ç├╢ HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy on every response
+- **CORS** ╬ô├ç├╢ explicit origin allowlist (no wildcards)
+- **Input validation** ╬ô├ç├╢ all fields length-bounded, numeric ranges checked, enums enforced
+- **SQL injection** ╬ô├ç├╢ 100% parameterized queries across all handlers
+- **XSS prevention** ╬ô├ç├╢ no `dangerouslySetInnerHTML`, React auto-escaping, CSP `script-src 'self'`
+- **File uploads** ╬ô├ç├╢ content-type sniffing, any image type, 5MB limit (6MB body cap), random filenames (no path traversal)
+- **Session tokens** ╬ô├ç├╢ 192-bit entropy, SHA-256 hashed at rest, 30d sliding TTL (half-life renewal), server-side invalidation on logout
+- **IDOR protection** ╬ô├ç├╢ order access requires access token or Bearer ownership (no sequential IDs exposed)
+- **Idempotency** ╬ô├ç├╢ unique key per order creation request prevents duplicate orders
+- **Memory management** ╬ô├ç├╢ conversation locks cleaned up every 30 minutes
+- **Docker security** ╬ô├ç├╢ required env vars (no defaults), locked CORS, minimal base images (alpine)
 
 **Automated security checks in CI** (`ci.yml`, all fail-closed):
 
-- **`govulncheck -scan module`** ΓÇö Go dependency vulnerability scan on every push/PR (reported "No vulnerabilities found" in the latest run)
-- **CodeQL SAST** ΓÇö static analysis for Go and JavaScript/TypeScript
-- **gitleaks** ΓÇö full-history secret scan plus per-job scans
-- **`npm audit --omit=dev --audit-level=high`** ΓÇö frontend and campaign, retried on registry outages then fails closed
-- **Tenant-isolation guard** ΓÇö fails the build if a `handlers/*.go` file reintroduces `ResolveRestaurant(0)` on a request path
+- **`govulncheck -scan module`** ╬ô├ç├╢ Go dependency vulnerability scan on every push/PR (reported "No vulnerabilities found" in the latest run)
+- **CodeQL SAST** ╬ô├ç├╢ static analysis for Go and JavaScript/TypeScript
+- **gitleaks** ╬ô├ç├╢ full-history secret scan plus per-job scans
+- **`npm audit --omit=dev --audit-level=high`** ╬ô├ç├╢ frontend and campaign, retried on registry outages then fails closed
+- **Tenant-isolation guard** ╬ô├ç├╢ fails the build if a `handlers/*.go` file reintroduces `ResolveRestaurant(0)` on a request path
 
 The dependency-advisory history (6 resolved advisories, 2 dev-only picomatch alerts with dismissal rationale) is tracked in [docs/DEPENDABOT_TRIAGE.md](docs/DEPENDABOT_TRIAGE.md). All open Dependabot PRs have been consolidated and applied; the repo currently has **0 open advisories**.
 
@@ -686,14 +684,14 @@ go run . -base http://localhost:8090 -users 1000 -duration 30s \
 
 Flags: `-base` (default `http://localhost:8090`), `-users` (default 100), `-duration` (default 20s), `-admin-key` (falls back to `OCP_ADMIN_KEY`), `-with-admin` (default false). The harness warms up via `/health`, then ramps virtual users that mix the public storefront endpoints with optional admin reads.
 
-**Final results ΓÇö 1000 concurrent users** (bot and generator on the same machine, so numbers are conservative):
+**Final results ╬ô├ç├╢ 1000 concurrent users** (bot and generator on the same machine, so numbers are conservative):
 
 | Scenario | Users | RPS | HTTP status | Network errors | p95 | p99 |
 |----------|------:|----:|-------------|---------------:|----:|----:|
 | Shoppers only | 1000 | **13,700** | **100% 200** | 728 (0.18%) | 160 ms | 380 ms |
 | With admin traffic | 1000 | **6,769** | **100% 200** | 133 (0.06%) | 785 ms | 3.2 s |
 
-Zero HTTP error responses ΓÇö the "network errors" were client-side 10s timeout tails, not server failures.
+Zero HTTP error responses ╬ô├ç├╢ the "network errors" were client-side 10s timeout tails, not server failures.
 
 **Bottlenecks the test found and fixed:**
 
@@ -721,13 +719,13 @@ go run ./scripts/validate_infra -root .. -preflight   # additionally check local
 
 It verifies:
 
-- **Docker Compose** ΓÇö `depends_on` targets, named volumes, bind-mount sources, Dockerfile paths, required `${VAR:?}` env vars
-- **nginx configs** ΓÇö brace balance, upstream hosts resolve to real services
-- **Vercel** ΓÇö `vercel.json` is valid JSON with the right `outputDirectory` and SPA rewrite
-- **Fly.io** ΓÇö TOML syntax, always-on guarantees (`auto_stop_machines = false`, `min_machines_running >= 1`), health checks, Dockerfile paths
-- **GitHub workflows** ΓÇö YAML parses for the deploy workflows and the VPS compose override
-- **Caddy / VPS** ΓÇö Caddyfile braces and proxy targets; the VPS env template covers every required variable
-- **Northflank** ΓÇö the template is valid v1.2 JSON with exactly 2 services, a Postgres addon, **no connection pooler** (it would break `LISTEN`), correct build contexts, and all secret arguments declared
+- **Docker Compose** ╬ô├ç├╢ `depends_on` targets, named volumes, bind-mount sources, Dockerfile paths, required `${VAR:?}` env vars
+- **nginx configs** ╬ô├ç├╢ brace balance, upstream hosts resolve to real services
+- **Vercel** ╬ô├ç├╢ `vercel.json` is valid JSON with the right `outputDirectory` and SPA rewrite
+- **Fly.io** ╬ô├ç├╢ TOML syntax, always-on guarantees (`auto_stop_machines = false`, `min_machines_running >= 1`), health checks, Dockerfile paths
+- **GitHub workflows** ╬ô├ç├╢ YAML parses for the deploy workflows and the VPS compose override
+- **Caddy / VPS** ╬ô├ç├╢ Caddyfile braces and proxy targets; the VPS env template covers every required variable
+- **Northflank** ╬ô├ç├╢ the template is valid v1.2 JSON with exactly 2 services, a Postgres addon, **no connection pooler** (it would break `LISTEN`), correct build contexts, and all secret arguments declared
 
 `-preflight` additionally checks the current environment for missing secrets and unsafe defaults (`SINGLE_TENANT_MODE`, `TRUSTED_PROXIES`, short admin key, empty `OTP_PEPPER`, `PUBLIC_READ_CACHE_TTL_SECS=0`, etc.).
 
@@ -738,7 +736,7 @@ Before go-live, combine this with the [production checklist](docs/PRODUCTION_CHE
 ## API Endpoints
 
 <details>
-<summary><b>Full endpoint reference</b> ΓÇö public, auth, admin and webhook routes (click to expand)</summary>
+<summary><b>Full endpoint reference</b> ╬ô├ç├╢ public, auth, admin and webhook routes (click to expand)</summary>
 
 ### Public
 
@@ -859,34 +857,34 @@ Login with your `BOT_ADMIN_KEY`. The key is stored in browser localStorage only.
 | ![Admin live chat](docs/screenshots/admin-chats.png) | ![Admin coupons](docs/screenshots/admin-coupons.png) | ![POS terminal](docs/screenshots/admin-pos.png) |
 
 ![Admin settings](docs/screenshots/admin-settings.png)
-*Admin settings ΓÇö restaurant config and site customization links.*
+*Admin settings ╬ô├ç├╢ restaurant config and site customization links.*
 
 **Tabs:**
-- **Orders** ΓÇö Live order queue with status controls, sound alerts, filter by status (New, Confirmed, Cooking, Ready, En Route, Delivered, Completed, Cancelled)
-- **Menu Studio** ΓÇö Add/edit/delete menu items with image upload, manage categories; **Crusts tab** to create/edit/delete crusts with per-size pricing; per-item flags (spicy, Jain, new, available, hide-crust-selector)
-- **Live Chat** ΓÇö WhatsApp conversation viewer, read incoming messages, send replies directly from admin
-- **Analytics** ΓÇö Sales charts with daily/weekly/monthly breakdowns, order volume, revenue tracking
-- **Team** ΓÇö Manage staff accounts with role-based access
-- **Settings** ΓÇö Restaurant name, hours, delivery config + site customization links
-- **Audit Log** ΓÇö Who did what, when, from where (every admin action tracked)
-- **Offers** ΓÇö Promo cards with badges, codes, discounts, images
-- **Banners** ΓÇö Homepage carousel with CTA buttons and images
-- **Packs** ΓÇö Offers-page promo card text plus family pack list linked to live menu items
-- **Reviews** ΓÇö Moderate verified-purchase reviews (approve/hide) before they go public
+- **Orders** ╬ô├ç├╢ Live order queue with status controls, sound alerts, filter by status (New, Confirmed, Cooking, Ready, En Route, Delivered, Completed, Cancelled)
+- **Menu Studio** ╬ô├ç├╢ Add/edit/delete menu items with image upload, manage categories; **Crusts tab** to create/edit/delete crusts with per-size pricing; per-item flags (spicy, Jain, new, available, hide-crust-selector)
+- **Live Chat** ╬ô├ç├╢ WhatsApp conversation viewer, read incoming messages, send replies directly from admin
+- **Analytics** ╬ô├ç├╢ Sales charts with daily/weekly/monthly breakdowns, order volume, revenue tracking
+- **Team** ╬ô├ç├╢ Manage staff accounts with role-based access
+- **Settings** ╬ô├ç├╢ Restaurant name, hours, delivery config + site customization links
+- **Audit Log** ╬ô├ç├╢ Who did what, when, from where (every admin action tracked)
+- **Offers** ╬ô├ç├╢ Promo cards with badges, codes, discounts, images
+- **Banners** ╬ô├ç├╢ Homepage carousel with CTA buttons and images
+- **Packs** ╬ô├ç├╢ Offers-page promo card text plus family pack list linked to live menu items
+- **Reviews** ╬ô├ç├╢ Moderate verified-purchase reviews (approve/hide) before they go public
 
 **Site Customization (under Settings):**
-- **Brand** ΓÇö Logo, favicon, primary/secondary/accent colors, heading and body fonts with live preview
-- **Business Config** ΓÇö Sizes, payment methods, category icons, order prefix, currency, delivery fee, min order
-- **Pages** ΓÇö CMS editor for About, Terms, Privacy, FAQ with meta tags
-- **Offers** ΓÇö Create promotions with badges, codes, discount amounts, min order values
-- **Banners** ΓÇö Manage home page carousel with background colors and CTA buttons
-- **Bot Messages** ΓÇö Edit all WhatsApp bot responses with live phone preview and variable reference
+- **Brand** ╬ô├ç├╢ Logo, favicon, primary/secondary/accent colors, heading and body fonts with live preview
+- **Business Config** ╬ô├ç├╢ Sizes, payment methods, category icons, order prefix, currency, delivery fee, min order
+- **Pages** ╬ô├ç├╢ CMS editor for About, Terms, Privacy, FAQ with meta tags
+- **Offers** ╬ô├ç├╢ Create promotions with badges, codes, discount amounts, min order values
+- **Banners** ╬ô├ç├╢ Manage home page carousel with background colors and CTA buttons
+- **Bot Messages** ╬ô├ç├╢ Edit all WhatsApp bot responses with live phone preview and variable reference
 
 **Roles:**
-- `owner` ΓÇö Full access to everything
-- `manager` ΓÇö Can manage orders, menu, team, settings
-- `kitchen` ΓÇö Can view/update order status only
-- `viewer` ΓÇö Read-only access
+- `owner` ╬ô├ç├╢ Full access to everything
+- `manager` ╬ô├ç├╢ Can manage orders, menu, team, settings
+- `kitchen` ╬ô├ç├╢ Can view/update order status only
+- `viewer` ╬ô├ç├╢ Read-only access
 
 ---
 
@@ -932,14 +930,14 @@ Login with your `BOT_ADMIN_KEY`. The key is stored in browser localStorage only.
 ## Frontend Components
 
 <details>
-<summary><b>Component reference</b> ΓÇö 18 UI components, contexts, hooks and services (click to expand)</summary>
+<summary><b>Component reference</b> ╬ô├ç├╢ 18 UI components, contexts, hooks and services (click to expand)</summary>
 
 ### UI Components (`frontend/src/components/ui/`)
 
 | Component | What it does |
 |-----------|-------------|
 | `AddressAutocomplete` | Nominatim-powered address search with city/postal code extraction |
-| `Badge` | Status badges ΓÇö success/warning/error/neutral/brand/veg/nonveg variants |
+| `Badge` | Status badges ╬ô├ç├╢ success/warning/error/neutral/brand/veg/nonveg variants |
 | `BannerCarousel` | Auto-rotating banner slider from site settings |
 | `Button` | Primary/secondary/ghost/danger/outline variants with loading state |
 | `Card` | Reusable card container with hover and padding options |
@@ -954,7 +952,7 @@ Login with your `BOT_ADMIN_KEY`. The key is stored in browser localStorage only.
 | `Modal` | Overlay modal with sizes (sm/md/lg/full) and ESC key close |
 | `OffersStrip` | Horizontal scrollable offers cards from site settings |
 | `SearchAutocomplete` | Menu search with recent searches (localStorage), popular items, keyboard navigation |
-| `Skeleton` | Loading placeholders ΓÇö text/circular/rectangular/card variants |
+| `Skeleton` | Loading placeholders ╬ô├ç├╢ text/circular/rectangular/card variants |
 | `StarRating` | Star rating display with half-star support |
 
 ### Contexts (`frontend/src/context/`)
@@ -974,7 +972,7 @@ Login with your `BOT_ADMIN_KEY`. The key is stored in browser localStorage only.
 |------|-------------|
 | `useFlyingCart` | Animated flying cart effect when adding item to cart |
 | `useGeoLocation` | Browser geolocation with fallback to default location |
-| `useGsap` | GSAP scroll-triggered animations ΓÇö `useGsapReveal`, `useGsapFadeIn`, `useGsapCountUp` |
+| `useGsap` | GSAP scroll-triggered animations ╬ô├ç├╢ `useGsapReveal`, `useGsapFadeIn`, `useGsapCountUp` |
 | `useMenu` | Menu data fetching with React Query (API first, static fallback) |
 | `usePushNotifications` | Push notification subscription, permission management |
 
@@ -996,15 +994,15 @@ Login with your `BOT_ADMIN_KEY`. The key is stored in browser localStorage only.
 
 The bot handles a full stateful conversation over WhatsApp:
 
-1. **Greeting** ΓÇö Customer sends any message, bot responds with welcome + menu
-2. **Category browsing** ΓÇö Customer picks a category (Pizza, Sides, etc.)
-3. **Item selection** ΓÇö Customer picks an item from the category
-4. **Size selection** ΓÇö Regular / Medium / Large (configurable from admin)
-5. **Crust selection** ΓÇö Tossed, Thin, Cheese Burst, etc. (per-item, with pricing)
-6. **Quantity** ΓÇö Customer specifies how many
-7. **Cart management** ΓÇö Add more items, view cart, remove items, clear cart
-8. **Checkout** ΓÇö Confirm order, provide address, choose payment method
-9. **Order placed** ΓÇö Confirmation sent to customer + notification to restaurant
+1. **Greeting** ╬ô├ç├╢ Customer sends any message, bot responds with welcome + menu
+2. **Category browsing** ╬ô├ç├╢ Customer picks a category (Pizza, Sides, etc.)
+3. **Item selection** ╬ô├ç├╢ Customer picks an item from the category
+4. **Size selection** ╬ô├ç├╢ Regular / Medium / Large (configurable from admin)
+5. **Crust selection** ╬ô├ç├╢ Tossed, Thin, Cheese Burst, etc. (per-item, with pricing)
+6. **Quantity** ╬ô├ç├╢ Customer specifies how many
+7. **Cart management** ╬ô├ç├╢ Add more items, view cart, remove items, clear cart
+8. **Checkout** ╬ô├ç├╢ Confirm order, provide address, choose payment method
+9. **Order placed** ╬ô├ç├╢ Confirmation sent to customer + notification to restaurant
 
 All message templates are stored in the database and editable from the admin Bot Messages panel with live WhatsApp preview.
 
@@ -1017,7 +1015,7 @@ This system uses **Evolution GO** as the WhatsApp API gateway. The source code i
 **How it works:**
 1. Customer places an order on the website
 2. Backend creates the order and sends a WhatsApp notification to the restaurant
-3. When order status changes (Preparing ΓåÆ Out for Delivery), a WhatsApp message is sent to the customer
+3. When order status changes (Preparing ╬ô├Ñ├å Out for Delivery), a WhatsApp message is sent to the customer
 4. Incoming WhatsApp messages are persisted in the database for the admin Live Chat tab
 5. Campaign runner sends bulk messages through the bot's broadcast endpoint
 
@@ -1065,7 +1063,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` ΓÇö go to Settings ΓåÆ enter Bot API URL (`http://localhost:8090`) and your admin key.
+Open `http://localhost:5173` ╬ô├ç├╢ go to Settings ╬ô├Ñ├å enter Bot API URL (`http://localhost:8090`) and your admin key.
 
 | Dashboard | Customers | Campaigns |
 |:---:|:---:|:---:|
@@ -1076,27 +1074,27 @@ Open `http://localhost:5173` ΓÇö go to Settings ΓåÆ enter Bot API URL (`ht
 | ![Message templates](docs/screenshots/campaign-templates.png) | ![Media library](docs/screenshots/campaign-media.png) |
 
 **6 tabs:**
-- **Dashboard** ΓÇö Stats cards, 7-day activity chart, recent campaigns, tag breakdown
-- **Customers** ΓÇö Search, filter by tag, paginated table, CSV import/export, bulk operations
-- **Campaigns** ΓÇö 3-step wizard (Compose ΓåÆ Recipients ΓåÆ Review), WhatsApp-style live preview, scheduling, live progress with per-recipient status
-- **Templates** ΓÇö Reusable messages with merge tags ({name}, {discount}, {brand_name}), 6 presets
-- **Media** ΓÇö Upload images, grid gallery, copy URL
-- **Settings** ΓÇö Brand name/logo/color, bot connection, delay config
+- **Dashboard** ╬ô├ç├╢ Stats cards, 7-day activity chart, recent campaigns, tag breakdown
+- **Customers** ╬ô├ç├╢ Search, filter by tag, paginated table, CSV import/export, bulk operations
+- **Campaigns** ╬ô├ç├╢ 3-step wizard (Compose ╬ô├Ñ├å Recipients ╬ô├Ñ├å Review), WhatsApp-style live preview, scheduling, live progress with per-recipient status
+- **Templates** ╬ô├ç├╢ Reusable messages with merge tags ({name}, {discount}, {brand_name}), 6 presets
+- **Media** ╬ô├ç├╢ Upload images, grid gallery, copy URL
+- **Settings** ╬ô├ç├╢ Brand name/logo/color, bot connection, delay config
 
 **How it sends:**
 - Customers sync from the bot's PostgreSQL via `/admin/customers`
 - Messages send through the bot's `/admin/broadcast/send` endpoint
-- No direct Evolution GO access ΓÇö all WhatsApp operations go through the bot
+- No direct Evolution GO access ╬ô├ç├╢ all WhatsApp operations go through the bot
 
 ---
 
 ## PWA Features
 
-- **Service Worker** ΓÇö cache-first strategy for static assets, network fallback to offline page, skips API requests
-- **Web Manifest** ΓÇö standalone display mode, portrait orientation, brand orange theme (#ea580c)
-- **Push Notifications** ΓÇö browser push notification support with permission management
-- **Offline Support** ΓÇö cached assets serve when network is unavailable
-- **Home Screen Install** ΓÇö users can install the app to their home screen on mobile and desktop
+- **Service Worker** ╬ô├ç├╢ cache-first strategy for static assets, network fallback to offline page, skips API requests
+- **Web Manifest** ╬ô├ç├╢ standalone display mode, portrait orientation, brand orange theme (#ea580c)
+- **Push Notifications** ╬ô├ç├╢ browser push notification support with permission management
+- **Offline Support** ╬ô├ç├╢ cached assets serve when network is unavailable
+- **Home Screen Install** ╬ô├ç├╢ users can install the app to their home screen on mobile and desktop
 
 ---
 
@@ -1115,14 +1113,14 @@ When the API is unavailable (offline, slow network), the frontend falls back to 
 
 ## Animations & UX
 
-- **GSAP Scroll Animations** ΓÇö elements reveal on scroll, fade in, count-up numbers
-- **Flying Cart Animation** ΓÇö item visually flies to cart when added
-- **Mobile Floating Cart Bar** ΓÇö sticky bottom bar showing item count and subtotal
-- **Image Zoom** ΓÇö fullscreen viewer with pinch-to-zoom on product images
-- **Skeleton Loading** ΓÇö shimmer placeholders while content loads
-- **Toast Notifications** ΓÇö non-intrusive success/error/info messages
-- **Confirm Dialogs** ΓÇö modal confirmations replacing browser `confirm()` calls
-- **Search Autocomplete** ΓÇö recent searches, popular items, keyboard navigation
+- **GSAP Scroll Animations** ╬ô├ç├╢ elements reveal on scroll, fade in, count-up numbers
+- **Flying Cart Animation** ╬ô├ç├╢ item visually flies to cart when added
+- **Mobile Floating Cart Bar** ╬ô├ç├╢ sticky bottom bar showing item count and subtotal
+- **Image Zoom** ╬ô├ç├╢ fullscreen viewer with pinch-to-zoom on product images
+- **Skeleton Loading** ╬ô├ç├╢ shimmer placeholders while content loads
+- **Toast Notifications** ╬ô├ç├╢ non-intrusive success/error/info messages
+- **Confirm Dialogs** ╬ô├ç├╢ modal confirmations replacing browser `confirm()` calls
+- **Search Autocomplete** ╬ô├ç├╢ recent searches, popular items, keyboard navigation
 
 ---
 
@@ -1132,11 +1130,11 @@ When the API is unavailable (offline, slow network), the frontend falls back to 
 
 | Service | Base Image | Build | Port |
 |---------|-----------|-------|------|
-| Bot | golang:1.27.4-alpine3.21 ΓåÆ alpine:3.20.3 | `CGO_ENABLED=0` static build | :8090 |
-| Frontend | node:24.20.0-alpine3.20 ΓåÆ nginx:1.27.1-alpine3.20 | `npm ci` + Vite build | :3000 |
-| Campaign Runner | node:24.20.0-alpine3.20 (builder) ΓåÆ node:20.19.0-alpine3.20 (runtime) | `npm ci` + build | :3001 |
-| Evolution GO | golang:1.25.0-alpine3.21 ΓåÆ alpine:3.21.3 | `CGO_ENABLED=1` with image libs | :8080 |
-| PostgreSQL | postgres:16.4-alpine3.20 | ΓÇö | :5432 |
+| Bot | golang:1.27.4-alpine3.21 ╬ô├Ñ├å alpine:3.20.3 | `CGO_ENABLED=0` static build | :8090 |
+| Frontend | node:24.20.0-alpine3.20 ╬ô├Ñ├å nginx:1.27.1-alpine3.20 | `npm ci` + Vite build | :3000 |
+| Campaign Runner | node:24.20.0-alpine3.20 (builder) ╬ô├Ñ├å node:20.19.0-alpine3.20 (runtime) | `npm ci` + build | :3001 |
+| Evolution GO | golang:1.25.0-alpine3.21 ╬ô├Ñ├å alpine:3.21.3 | `CGO_ENABLED=1` with image libs | :8080 |
+| PostgreSQL | postgres:16.4-alpine3.20 | ╬ô├ç├╢ | :5432 |
 | PgBouncer | edoburu/pgbouncer:v1.21.0-p1 | transaction pooling (`:6432`) | :6432 |
 | bot-lb | nginx:1.27-alpine | round-robin across bot replicas | :80 |
 
@@ -1154,18 +1152,18 @@ When the API is unavailable (offline, slow network), the frontend falls back to 
 ### Continuous integration (`ci.yml`)
 Triggers on every push and pull request to `master`. All jobs are fail-closed:
 
-- **`gitleaks`** ΓÇö full-history secret scan
-- **`sast`** ΓÇö CodeQL static analysis for Go and JavaScript/TypeScript
-- **`bot`** ΓÇö Go build, `go vet`, `govulncheck -scan module`, DB-backed `go test -p 1 ./... -count=1` against a `postgres:16` service, plus the tenant-isolation source guard
-- **`frontend`** ΓÇö `npm audit --omit=dev --audit-level=high`, `npm run build` (tsc + Vite), `npm run lint` (oxlint), gitleaks
-- **`campaign`** ΓÇö `npm audit`, `npm run build`, gitleaks
-- **`infra-config`** ΓÇö daemon-free validation of compose, nginx, Vercel, Fly, Caddy, env templates, and the Northflank template (see [Infrastructure validation](#infrastructure-validation))
+- **`gitleaks`** ╬ô├ç├╢ full-history secret scan
+- **`sast`** ╬ô├ç├╢ CodeQL static analysis for Go and JavaScript/TypeScript
+- **`bot`** ╬ô├ç├╢ Go build, `go vet`, `govulncheck -scan module`, DB-backed `go test -p 1 ./... -count=1` against a `postgres:16` service, plus the tenant-isolation source guard
+- **`frontend`** ╬ô├ç├╢ `npm audit --omit=dev --audit-level=high`, `npm run build` (tsc + Vite), `npm run lint` (oxlint), gitleaks
+- **`campaign`** ╬ô├ç├╢ `npm audit`, `npm run build`, gitleaks
+- **`infra-config`** ╬ô├ç├╢ daemon-free validation of compose, nginx, Vercel, Fly, Caddy, env templates, and the Northflank template (see [Infrastructure validation](#infrastructure-validation))
 
 The CI workflow always runs so a push never fails simply because deploy credentials are absent.
 
 ### Deploy workflows (opt-in)
-- `deploy-frontend-vercel.yml` ΓÇö gated by `DEPLOY_VERCEL_ENABLED=true` + `VERCEL_TOKEN` / `VERCEL_ORG_ID` / `VERCEL_PROJECT_ID`
-- `deploy-backend-fly.yml` (legacy) ΓÇö gated by `DEPLOY_FLY_ENABLED=true` + `FLY_API_TOKEN`; deploys bot ΓåÆ campaign/Evolution
+- `deploy-frontend-vercel.yml` ╬ô├ç├╢ gated by `DEPLOY_VERCEL_ENABLED=true` + `VERCEL_TOKEN` / `VERCEL_ORG_ID` / `VERCEL_PROJECT_ID`
+- `deploy-backend-fly.yml` (legacy) ╬ô├ç├╢ gated by `DEPLOY_FLY_ENABLED=true` + `FLY_API_TOKEN`; deploys bot ╬ô├Ñ├å campaign/Evolution
 - Both use non-cancelling concurrency groups and `workflow_dispatch`; with the gate variables unset the jobs are **skipped, not failed**
 - **Northflank** deploys via native Git integration (no GitHub Action) and auto-deploys on push to `master`
 
@@ -1185,15 +1183,15 @@ first-time open-source contributors are welcome.
 **Developer quick start** (from repo root):
 
 ```bash
-# Bot ΓÇö Go 1.27.4
+# Bot ╬ô├ç├╢ Go 1.27.4
 cd bot && go build ./... && go vet ./...
 OCP_TEST_DATABASE_URL='postgresql://ocp:test@localhost:5432/ocp?sslmode=disable' \
 SINGLE_TENANT_MODE=0 OTP_PEPPER=dev-pepper go test -p 1 ./... -count=1
 
-# Frontend ΓÇö Node 24
+# Frontend ╬ô├ç├╢ Node 24
 cd frontend && npm ci --ignore-scripts && npm run build && npm run lint
 
-# Campaign runner ΓÇö Node 24
+# Campaign runner ╬ô├ç├╢ Node 24
 cd campaign-runner && npm ci --ignore-scripts && npm test && npm run build
 
 # Infrastructure config (no Docker required)
@@ -1206,13 +1204,13 @@ standards are in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md); notable changes are
 recorded in [CHANGELOG.md](CHANGELOG.md).
 
 **Where you can help most:** currency/localization (the storefront still assumes
-Γé╣), payment gateways, outbound webhooks, a versioned public API, hosted demo,
+╬ô├⌐Γòú), payment gateways, outbound webhooks, a versioned public API, hosted demo,
 and the self-serve onboarding flow. Pick an area, open an issue to discuss, then
 send a PR. We are happy to mentor first-time contributors.
 
 ## Desktop App
 
-OCP is available as a native desktop application for Windows, macOS, and Linux. The desktop app bundles the Go backend and runs entirely on your machine ΓÇö no server or cloud hosting required.
+OCP is available as a native desktop application for Windows, macOS, and Linux. The desktop app bundles the Go backend and runs entirely on your machine ╬ô├ç├╢ no server or cloud hosting required.
 
 ### Download
 
