@@ -89,6 +89,7 @@ frontend/electron/resources/bot/bot-ocp*
 frontend/electron/resources/evolution-go/evolution-go*
 frontend/electron/resources/postgres/
 OCP-Desktop-Setup-*.exe
+Orange-Cheese-Pizza-Setup-*.exe
 build-output.txt
 *.db
 *.db-shm
