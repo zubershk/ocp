@@ -135,7 +135,7 @@ const navLinks = [
   ['Get started', '#steps'], ['Pricing', '#pricing'], ['FAQ', '#faq'],
 ];
 
-const desktopDownloadUrl = 'https://github.com/zubershk/ocp/releases/latest/download/OCP-Desktop-Setup-v1.0.5.exe';
+const desktopDownloadUrl = 'https://github.com/zubershk/ocp/releases/latest/download/Orange-Cheese-Pizza-Setup-1.0.5.exe';
 const desktopReleaseUrl = 'https://github.com/zubershk/ocp/releases/latest';
 
 const steps = [
