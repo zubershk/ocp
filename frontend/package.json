@@ -7,13 +7,14 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:desktop": "cross-env VITE_API_BASE_URL=\"\" tsc -b && cross-env VITE_API_BASE_URL=\"\" vite build",
     "lint": "oxlint",
     "preview": "vite preview",
     "electron:dev": "concurrently \"npm run dev\" \"wait-on http://localhost:5173 && electron .\"",
-    "electron:build": "npm run build && electron-builder",
-    "electron:build:win": "npm run build && electron-builder --win",
-    "electron:build:mac": "npm run build && electron-builder --mac",
-    "electron:build:linux": "npm run build && electron-builder --linux"
+    "electron:build": "npm run build:desktop && electron-builder",
+    "electron:build:win": "npm run build:desktop && electron-builder --win",
+    "electron:build:mac": "npm run build:desktop && electron-builder --mac",
+    "electron:build:linux": "npm run build:desktop && electron-builder --linux"
   },
   "dependencies": {
     "@fortawesome/fontawesome-svg-core": "^7.3.1",
@@ -59,7 +60,7 @@
   },
   "build": {
     "appId": "com.ocp.desktop",
-    "productName": "Orange Cheese Pizza",
+    "productName": "OCP",
     "directories": {
       "output": "dist-electron"
     },
@@ -106,6 +107,7 @@
     "@types/react-router-dom": "^5.3.3",
     "@vitejs/plugin-react": "^6.3.0",
     "concurrently": "^10.0.7",
+    "cross-env": "^10.1.0",
     "electron": "^42.11.16",
     "electron-builder": "^26.18.0",
     "oxlint": "^1.95.0",
