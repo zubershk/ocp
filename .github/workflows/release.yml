@@ -180,6 +180,7 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
+          pattern: desktop-*
 
       - name: Create release with desktop assets
         uses: softprops/action-gh-release@v2
