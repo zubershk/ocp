@@ -167,7 +167,7 @@ export default function MenuPanel({
               aria-selected={active}
               onClick={() => setCatId(c.id)}
               className={`h-11 px-3 rounded-lg font-bold text-xs whitespace-nowrap border transition-all active:scale-95 snap-start min-h-[44px] ${
-                active ? 'bg-zinc-900 text-white border-zinc-900' : 'bg-white text-zinc-600 border-zinc-200 hover:border-zinc-300'
+                active ? 'bg-zinc-900 text-white border-zinc-900' : 'bg-white text-zinc-600 border-zinc-500 hover:border-zinc-600'
               }`}
             >
               {c.name}
@@ -203,7 +203,7 @@ export default function MenuPanel({
             const hasCart = inCart > 0;
             return (
               <li key={item.id}>
-                <div className={`h-full rounded-lg bg-white overflow-hidden border-y border-r border-zinc-200 border-l-4 border-l-[var(--pos-accent,#b91c1c)] flex flex-col ${hasCart ? 'shadow-sm ring-1 ring-[var(--pos-accent,#b91c1c)]/20' : 'hover:border-zinc-300 hover:shadow-sm'}`}>
+                <div className={`h-full rounded-lg bg-white overflow-hidden border-y border-r border-zinc-500 border-l-4 border-l-[var(--pos-accent,#b91c1c)] flex flex-col ${hasCart ? 'shadow-sm ring-1 ring-[var(--pos-accent,#b91c1c)]/20' : 'hover:border-zinc-600 hover:shadow-sm'}`}>
                   <button
                     type="button"
                     onClick={() => tapItem(item)}
@@ -214,7 +214,7 @@ export default function MenuPanel({
                       }
                     }}
                     aria-label={`${item.name} ${currencySymbol}${item.price}${hasCart ? `, ${inCart} in cart` : ''}`}
-                    className="flex-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pos-accent,#b91c1c)]/30"
+                    className="flex-1 text-left focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)]/30"
                   >
                     <div className="bg-white px-1.5 pt-1.5">
                       <ItemImage src={item.image_url} name={item.name} />

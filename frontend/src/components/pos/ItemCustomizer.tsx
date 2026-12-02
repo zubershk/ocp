@@ -149,7 +149,7 @@ export default function ItemCustomizer({
                 onClick={() => setCrust('')}
                 aria-pressed={crust === ''}
                 className={`h-12 rounded-2xl font-bold border-2 transition-all active:scale-[0.97] ${
-                  crust === '' ? 'bg-zinc-950 text-white border-zinc-950' : 'bg-white text-zinc-600 border-zinc-200 hover:border-zinc-400'
+                  crust === '' ? 'bg-zinc-950 text-white border-zinc-950' : 'bg-white text-zinc-600 border-zinc-500 hover:border-zinc-600'
                 }`}
               >
                 Classic
@@ -161,7 +161,7 @@ export default function ItemCustomizer({
                   onClick={() => setCrust(c.slug)}
                   aria-pressed={crust === c.slug}
                   className={`h-12 rounded-2xl font-bold border-2 transition-all active:scale-[0.97] ${
-                    crust === c.slug ? 'bg-zinc-950 text-white border-zinc-950' : 'bg-white text-zinc-600 border-zinc-200 hover:border-zinc-400'
+                    crust === c.slug ? 'bg-zinc-950 text-white border-zinc-950' : 'bg-white text-zinc-600 border-zinc-500 hover:border-zinc-600'
                   }`}
                 >
                   {c.name}
@@ -229,7 +229,7 @@ export default function ItemCustomizer({
                               return next;
                             });
                           }}
-                          className={`p-3 rounded border-2 text-left transition-all flex flex-col gap-1 min-h-[80px] ${isSel ? 'border-[var(--pos-accent,#b91c1c)] bg-[var(--pos-accent,#b91c1c)] text-white' : 'border-zinc-200 bg-white hover:border-zinc-300'} ${!canSelect ? 'opacity-50 cursor-not-allowed' : 'active:scale-[0.97]'}`}
+                          className={`p-3 rounded border-2 text-left transition-all flex flex-col gap-1 min-h-[80px] ${isSel ? 'border-[var(--pos-accent,#b91c1c)] bg-[var(--pos-accent,#b91c1c)] text-white' : 'border-zinc-500 bg-white hover:border-zinc-600'} ${!canSelect ? 'opacity-50 cursor-not-allowed' : 'active:scale-[0.97]'}`}
                         >
                           <span className="text-xs font-medium leading-tight line-clamp-2">{it.name}</span>
                           <span className="text-sm font-bold">{currencySymbol}{it.price}</span>

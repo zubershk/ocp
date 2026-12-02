@@ -19,7 +19,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
         )}
         <div className="relative">
           {icon && (
-            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400">
+            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-600">
               {icon}
             </div>
           )}
@@ -29,13 +29,13 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
             className={`
               w-full rounded-[var(--radius)] border bg-white px-4 py-2.5 text-sm
               transition-all duration-200 ease-out
-              placeholder:text-stone-400
-              focus:outline-none focus:ring-2 focus:ring-offset-1
+              placeholder:text-zinc-600
+              focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)]
               disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-stone-50
               ${icon ? 'pl-10' : ''}
               ${error
                 ? 'border-red-300 focus:border-red-500 focus:ring-red-500/20'
-                : 'border-stone-200 focus:border-[var(--pos-accent,#b91c1c)] focus:ring-[var(--pos-accent,#b91c1c)]/10'
+                : 'border-stone-500 focus:border-[var(--pos-accent,#b91c1c)] focus:ring-[var(--pos-accent,#b91c1c)]/20'
               }
               ${className}
             `}
@@ -46,7 +46,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
           <p className="text-xs text-red-600 mt-1">{error}</p>
         )}
         {hint && !error && (
-          <p className="text-xs text-zinc-400 mt-1">{hint}</p>
+          <p className="text-xs text-zinc-600 mt-1">{hint}</p>
         )}
       </div>
     );

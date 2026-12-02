@@ -30,7 +30,13 @@ export default function CategoryColumn({ selected, onSelect }: CategoryColumnPro
           <span className={`w-1.5 h-6 rounded ${selected === String(c.id) ? 'bg-white' : 'bg-emerald-500'}`} aria-hidden />
         </button>
       ))}
-      {catQuery.isLoading && <p className="px-2 py-2 text-xs text-zinc-400">Loading…</p>}
+      {catQuery.isLoading && (
+        <div className="px-2 py-2 space-y-1.5">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-8 w-24 rounded bg-zinc-200 animate-pulse" />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
