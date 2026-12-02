@@ -61,6 +61,8 @@ export default function AdminBrand() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-brand'] }); toast.push({ type: 'success', title: 'Brand settings saved' }); },
   });
 
+  const navigate = useNavigate();
+
   if (!authed) {
     return (
       <div className="max-w-md mx-auto px-4 py-16 text-center">
@@ -74,8 +76,6 @@ export default function AdminBrand() {
       </div>
     );
   }
-
-  const navigate = useNavigate();
 
   const handleUpload = async (f: File, field: 'logo_url' | 'favicon_url') => {
     if (!f.type.startsWith('image/')) { toast.push({ type: 'warning', title: 'Please choose an image file' }); return; }
