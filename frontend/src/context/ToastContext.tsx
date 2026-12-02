@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 import type { Toast } from '../types';
 
@@ -15,6 +15,8 @@ const typeConfig = {
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  const inStorefront = pathname.startsWith('/r');
   const [toasts, setToasts] = useState<(Toast & { action?: { label: string; to?: string; onClick?: () => void }; dismissing?: boolean; duration?: number })[]>([]);
 
   const dismiss = useCallback((id: string) => {
@@ -75,7 +77,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   </button>
                 )
               )}
-              {t.type === 'success' && !t.action && (
+              {t.type === 'success' && !t.action && inStorefront && (
                 <Link
                   to="/r/cart"
                   className="ml-1 underline underline-offset-2 font-bold hover:text-white/80 transition-colors whitespace-nowrap"

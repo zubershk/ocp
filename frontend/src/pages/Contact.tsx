@@ -40,7 +40,7 @@ export default function Contact() {
       // Also open WhatsApp with pre-filled message for immediate response
       const waPhone = restaurantPhone || allPhones[0] || '';
       const text = encodeURIComponent(`Hi ${restaurantName},\n\nName: ${contactForm.name}\nPhone: ${contactForm.phone}\n\n${contactForm.message}`);
-      window.open(`https://wa.me/91${waPhone}?text=${text}`, '_blank');
+      window.open(`https://wa.me/${waPhone}?text=${text}`, '_blank');
       setContactForm({ name: '', phone: '', email: '', category: 'general', priority: 'normal', message: '' });
       toast.push({ type: 'success', title: "Message sent! We'll get back to you soon." });
     } catch (err) {
@@ -203,7 +203,7 @@ export default function Contact() {
                 value={contactForm.name}
                 onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })}
                 placeholder="John Doe"
-                className="mt-1.5 w-full px-3.5 py-2.5 rounded-full border border-stone-200 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 transition-all text-sm"
+                className="mt-1.5 w-full px-3.5 py-2.5 rounded-full border border-zinc-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-orange-600 focus:border-orange-600 transition-all text-sm"
               />
             </div>
             <div>
@@ -213,7 +213,7 @@ export default function Contact() {
                 value={contactForm.phone}
                 onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })}
                 placeholder="9876543210"
-                className="mt-1.5 w-full px-3.5 py-2.5 rounded-full border border-stone-200 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 transition-all text-sm"
+                className="mt-1.5 w-full px-3.5 py-2.5 rounded-full border border-zinc-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-orange-600 focus:border-orange-600 transition-all text-sm"
               />
             </div>
           </div>
@@ -225,7 +225,7 @@ export default function Contact() {
                 value={contactForm.email}
                 onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
                 placeholder="your@email.com"
-                className="mt-1.5 w-full px-3.5 py-2.5 rounded-full border border-stone-200 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 transition-all text-sm"
+                className="mt-1.5 w-full px-3.5 py-2.5 rounded-full border border-zinc-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-orange-600 focus:border-orange-600 transition-all text-sm"
               />
             </div>
             <div>
@@ -233,7 +233,7 @@ export default function Contact() {
               <select
                 value={contactForm.category}
                 onChange={(e) => setContactForm({ ...contactForm, category: e.target.value })}
-                className="mt-1.5 w-full px-3.5 py-2.5 rounded-full border border-stone-200 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 transition-all text-sm bg-white"
+                className="mt-1.5 w-full px-3.5 py-2.5 rounded-full border border-zinc-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-orange-600 focus:border-orange-600 transition-all text-sm bg-white"
               >
                 <option value="general">General Inquiry</option>
                 <option value="order">Order Related</option>
@@ -250,7 +250,7 @@ export default function Contact() {
               onChange={(e) => setContactForm({ ...contactForm, message: e.target.value })}
               placeholder="I'd like to ask about..."
               rows={4}
-              className="mt-1.5 w-full px-3.5 py-2.5 rounded-2xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 transition-all text-sm resize-none"
+              className="mt-1.5 w-full px-3.5 py-2.5 rounded-2xl border border-zinc-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-orange-600 focus:border-orange-600 transition-all text-sm resize-none"
             />
           </div>
           <button

@@ -135,7 +135,9 @@ const navLinks = [
   ['Get started', '#steps'], ['Pricing', '#pricing'], ['FAQ', '#faq'],
 ];
 
-const desktopDownloadUrl = 'https://github.com/zubershk/ocp/releases/latest/download/Orange-Cheese-Pizza-Setup-1.0.5.exe';
+// GitHub "latest/download/<name>" resolves to the newest release that has an
+// asset with that exact name, so this keeps working across version bumps.
+const desktopDownloadUrl = 'https://github.com/zubershk/ocp/releases/latest/download/OCP.Setup.1.0.7.exe';
 const desktopReleaseUrl = 'https://github.com/zubershk/ocp/releases/latest';
 
 const steps = [
