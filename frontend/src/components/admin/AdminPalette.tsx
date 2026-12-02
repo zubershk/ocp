@@ -8,6 +8,7 @@ import {
   Search, Keyboard,
 } from 'lucide-react';
 import { adminFetch, getAdminKey } from '../../services/api';
+import { setPendingG } from '../../utils/keyboard';
 
 const PAGES = [
   { to: '/admin', label: 'Orders', icon: Pizza, key: 'o' },
@@ -64,6 +65,7 @@ export function GlobalAdminKeys({ onPalette, onHelp }: { onPalette: () => void; 
       }
       if (pendingG) {
         pendingG = false;
+        setPendingG(false);
         if (timer) clearTimeout(timer);
         const page = PAGES.find((p) => p.key === e.key.toLowerCase());
         if (page) {
@@ -74,7 +76,8 @@ export function GlobalAdminKeys({ onPalette, onHelp }: { onPalette: () => void; 
       }
       if (e.key.toLowerCase() === 'g' && window.location.pathname.startsWith('/admin')) {
         pendingG = true;
-        timer = setTimeout(() => { pendingG = false; }, 800);
+        setPendingG(true);
+        timer = setTimeout(() => { pendingG = false; setPendingG(false); }, 800);
       }
     };
     window.addEventListener('keydown', h);
@@ -240,7 +243,7 @@ export default function AdminPalette() {
                 </Command.Item>
                 <Command.Item
                   value="view customer site"
-                  onSelect={() => { setOpen(false); window.open('/r/menu', '_blank'); }}
+                  onSelect={() => { setOpen(false); nav('/r/menu'); }}
                   className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm cursor-pointer aria-selected:bg-muted"
                 >
                   <Globe size={14} className="text-muted-foreground shrink-0" /> View customer site

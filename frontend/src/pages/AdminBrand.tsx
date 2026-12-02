@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Save, ArrowLeft, Palette, Type, Image, Upload } from 'lucide-react';
 import { adminFetch, getAdminKey } from '../services/api';
@@ -74,6 +75,8 @@ export default function AdminBrand() {
     );
   }
 
+  const navigate = useNavigate();
+
   const handleUpload = async (f: File, field: 'logo_url' | 'favicon_url') => {
     if (!f.type.startsWith('image/')) { toast.push({ type: 'warning', title: 'Please choose an image file' }); return; }
     if (f.size > 5 << 20) { toast.push({ type: 'warning', title: 'Image too large — max 5MB' }); return; }
@@ -101,7 +104,7 @@ export default function AdminBrand() {
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
 
       <div className="flex items-center gap-3 mt-4">
-        <Button variant="outline" size="icon" aria-label="Go back" onClick={() => window.history.back()} className="w-9 h-9"><ArrowLeft size={16} /></Button>
+        <Button variant="outline" size="icon" aria-label="Go back" onClick={() => navigate(-1)} className="w-9 h-9"><ArrowLeft size={16} /></Button>
         <h1 className="text-2xl font-bold tracking-tight">Brand Settings</h1>
       </div>
       <p className="text-sm text-muted-foreground mt-1 ml-12">Customize colors, logo, and typography for your storefront.</p>

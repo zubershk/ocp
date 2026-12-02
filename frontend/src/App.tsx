@@ -146,10 +146,25 @@ function AdminSuspense({ children }: { children: React.ReactNode }) {
   );
 }
 
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    // Route-aware native window title for desktop app.
+    const el = (window as unknown as { electron?: { setWindowTitle?: (title: string) => void } }).electron;
+    if (el?.setWindowTitle) {
+      el.setWindowTitle(pathname.startsWith('/pos') ? 'OCP — POS' : 'OCP — Admin');
+    }
+  }, [pathname]);
+  return null;
+}
+
 function AppRoutes() {
   const location = useLocation();
 
   return (
+    <>
+    <ScrollToTop />
     <Routes location={location} key={location.pathname}>
       {/* Desktop app: redirect landing page to admin panel */}
       <Route path="/" element={<Navigate to="/admin" replace />} />
@@ -219,9 +234,10 @@ function AppRoutes() {
       <Route path="/admin/payment-methods" element={<AdminSuspense><AdminPageShell><AdminPaymentMethods /></AdminPageShell></AdminSuspense>} />
       <Route path="/admin/combos" element={<AdminSuspense><AdminPageShell><AdminCombos /></AdminPageShell></AdminSuspense>} />
       <Route path="/admin/coupons" element={<AdminSuspense><AdminPageShell><AdminCoupons /></AdminPageShell></AdminSuspense>} />
-      <Route path="/pos" element={<AdminSuspense><RealtimeProvider><POS /></RealtimeProvider></AdminSuspense>} />
+      <Route path="/pos" element={<AdminSuspense><RealtimeProvider><div><ConnBanner /><POS /></div></RealtimeProvider></AdminSuspense>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }
 
