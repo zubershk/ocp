@@ -25,7 +25,7 @@ export default function DiscountList({ busy, onPick, onRemove, currencySymbol = 
       {(q.data ?? []).length === 0 && <p className="text-sm text-zinc-500 text-center py-3">No active discounts.</p>}
       {(q.data ?? []).map((d) => (
         <li key={d.id}>
-          <button type="button" disabled={busy} onClick={() => onPick(d.id)} className="w-full h-12 rounded-xl border-2 border-zinc-200 font-bold px-3 flex items-center justify-between hover:border-zinc-400 active:scale-[0.98] disabled:opacity-50">
+          <button type="button" aria-disabled={busy} disabled={busy} onClick={() => onPick(d.id)} className="w-full h-12 rounded-xl border-2 border-zinc-500 font-bold px-3 flex items-center justify-between hover:border-zinc-600 active:scale-[0.98] disabled:opacity-50">
             <span>{d.name}</span>
             <span className="text-zinc-500 text-sm">{d.type === 'percent' ? `${d.value / 100}%` : formatCurrency(toRupees(d.value), currencySymbol)} off</span>
           </button>

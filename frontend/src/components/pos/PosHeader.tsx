@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Lock, PauseCircle, Plus, Wifi, WifiOff } from 'lucide-react';
+import { Lock, PauseCircle, Plus, Wifi, WifiOff, LayoutDashboard } from 'lucide-react';
 import OutletSwitcher from './OutletSwitcher';
 import Badge from '../ui/Badge';
 
@@ -21,10 +21,10 @@ interface PosHeaderProps {
 function useClock(): string {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 30_000);
+    const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
-  return now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  return now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 export default function PosHeader({ outletId, onOutlet, operator, role, heldCount, onNewSale, onHeld, onLock, online, billNo, kotNo, headerTitle }: PosHeaderProps) {
@@ -56,7 +56,11 @@ export default function PosHeader({ outletId, onOutlet, operator, role, heldCoun
         </div>
 
         <div className="ml-auto flex items-center gap-1.5 shrink-0">
-          <button type="button" onClick={onHeld} aria-label={`Held orders${heldCount > 0 ? `, ${heldCount} held` : ''}`} className="h-11 min-h-[44px] px-2 sm:px-3 rounded-lg bg-white border border-zinc-200 hover:bg-zinc-50 font-semibold text-xs inline-flex items-center gap-1.5 shrink-0">
+          <button type="button" onClick={() => { window.location.href = '/admin'; }} aria-label="Back to dashboard" title="Back to dashboard" className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-lg bg-white border border-zinc-500 hover:bg-zinc-50 grid place-items-center">
+            <LayoutDashboard size={14} aria-hidden />
+            <span className="absolute -top-1 -right-1 text-[10px] font-bold text-zinc-600">⌘D</span>
+          </button>
+          <button type="button" onClick={onHeld} aria-label={`Held orders${heldCount > 0 ? `, ${heldCount} held` : ''}`} className="h-11 min-h-[44px] px-2 sm:px-3 rounded-lg bg-white border border-zinc-500 hover:bg-zinc-50 font-semibold text-xs inline-flex items-center gap-1.5 shrink-0">
             <PauseCircle size={14} aria-hidden />
             <span className="hidden min-[420px]:inline">Held</span>
             {heldCount > 0 && <span className="min-w-5 h-5 px-1 rounded-full bg-[var(--pos-accent,#b91c1c)] text-white text-xs font-bold grid place-items-center tabular-nums">{heldCount}</span>}
@@ -66,8 +70,9 @@ export default function PosHeader({ outletId, onOutlet, operator, role, heldCoun
             <span className="hidden min-[420px]:inline">New Order</span>
             <span className="min-[420px]:hidden">New</span>
           </button>
-          <button type="button" onClick={onLock} aria-label="Lock terminal" className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-lg bg-white border border-zinc-200 hover:bg-zinc-50 grid place-items-center">
+          <button type="button" onClick={onLock} aria-label="Lock terminal" title="Lock terminal (⌘L)" className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-lg bg-white border border-zinc-500 hover:bg-zinc-50 grid place-items-center">
             <Lock size={14} aria-hidden />
+            <span className="absolute -top-1 -right-1 text-[10px] font-bold text-zinc-600">⌘L</span>
           </button>
         </div>
       </div>

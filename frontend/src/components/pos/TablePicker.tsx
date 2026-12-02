@@ -3,10 +3,10 @@ import { posApi, type PosTable } from '../../services/posService';
 import Skeleton from '../ui/Skeleton';
 
 const statusStyle: Record<PosTable['status'], string> = {
-  free: 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:border-emerald-500',
-  occupied: 'bg-zinc-100 border-zinc-200 text-zinc-600 cursor-not-allowed',
-  reserved: 'bg-amber-50 border-amber-300 text-amber-800 cursor-not-allowed',
-  dirty: 'bg-red-50 border-red-200 text-red-700 cursor-not-allowed',
+  free: 'bg-emerald-50 border-emerald-600 text-emerald-900 hover:border-emerald-700',
+  occupied: 'bg-zinc-100 border-zinc-500 text-zinc-600 cursor-not-allowed',
+  reserved: 'bg-amber-50 border-amber-600 text-amber-900 cursor-not-allowed',
+  dirty: 'bg-red-50 border-red-600 text-red-900 cursor-not-allowed',
 };
 
 const statusLabel: Record<PosTable['status'], string> = {

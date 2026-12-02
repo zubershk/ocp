@@ -82,7 +82,7 @@ export default function ReceiptModal({
               )}
             </div>
           )}
-          <div className="print-receipt rounded-2xl border border-zinc-200 p-4 text-sm">
+          <div className="print-receipt rounded-2xl border border-zinc-500 p-4 text-sm">
             <div className="text-center">
               <div className="font-bold">{outletName || 'Receipt'}</div>
               <div className="font-bold mt-1">Order #{order.order_number}</div>
@@ -104,7 +104,7 @@ export default function ReceiptModal({
                   </div>
                   {/* Combo lines: list what was picked inside the combo. */}
                   {it.combo && it.combo.length > 0 && (
-                    <ul className="mt-0.5 pl-3 border-l border-zinc-200 space-y-0.5">
+                    <ul className="mt-0.5 pl-3 border-l border-zinc-500 space-y-0.5">
                       {it.combo.map((ci, j) => (
                         <li key={j} className="flex justify-between tabular-nums text-xs text-zinc-500">
                           <span>
@@ -173,14 +173,19 @@ export default function ReceiptModal({
           </div>
 
           <div className="flex gap-1.5 mt-3 print:hidden">
-            <Button variant="secondary" className="flex-1" icon={<Printer size={15} />} onClick={() => window.print()}>
+            <Button variant="secondary" className="flex-1" icon={<Printer size={15} />} onClick={() => {
+              const el=(window as unknown as {electron?:{printReceipt?:(html:string,options?:{silent?:boolean;printBackground?:boolean})=>Promise<{ok:boolean;error?:string}>}}).electron;
+              const html = document.querySelector('.print-receipt')?.outerHTML || '';
+              if(el?.printReceipt){ el.printReceipt(html, { silent: true, printBackground: true }).catch((e)=>console.error('Print failed', e)); }
+              else { window.print(); }
+            }}>
               Print
             </Button>
             <Badge variant="neutral">{order.status}</Badge>
           </div>
 
           {canRefund && payments.length > 0 && (
-            <div className="mt-3 rounded-2xl border border-zinc-200 p-3 print:hidden">
+            <div className="mt-3 rounded-2xl border border-zinc-500 p-3 print:hidden">
               <div className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1.5">Refund a payment</div>
               {refundId == null ? (
                 <ul className="space-y-1.5">
@@ -194,7 +199,7 @@ export default function ReceiptModal({
                           setRefundAmount(toRupees(p.amountPaise).toFixed(2));
                           setRefundMsg(null);
                         }}
-                        className="w-full min-h-[44px] flex justify-between items-center rounded-xl border border-zinc-200 px-3 py-2 text-sm hover:border-zinc-400"
+                        className="w-full min-h-[44px] flex justify-between items-center rounded-xl border border-zinc-500 px-3 py-2 text-sm hover:border-zinc-600"
                       >
                         <span className="uppercase font-semibold flex items-center gap-1.5">
                           <Undo2 size={13} /> {p.method}
