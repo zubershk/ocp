@@ -116,11 +116,11 @@ CREATE TABLE IF NOT EXISTS feature_flags (
 -- ---------- seed: OCP organization / restaurant ----------
 
 INSERT INTO organizations (name, slug)
-VALUES ('Orange Cheese Pizza', 'ocp')
+VALUES ('OCP', 'ocp')
 ON CONFLICT (slug) DO NOTHING;
 
 INSERT INTO restaurants (organization_id, name, slug, currency, timezone)
-SELECT id, 'Orange Cheese Pizza', 'ocp', 'INR', 'Asia/Kolkata' FROM organizations WHERE slug = 'ocp'
+SELECT id, 'OCP', 'ocp', 'INR', 'Asia/Kolkata' FROM organizations WHERE slug = 'ocp'
 ON CONFLICT (organization_id, slug) DO NOTHING;
 
 -- ---------- migrate restaurant_outlets -> outlets ----------

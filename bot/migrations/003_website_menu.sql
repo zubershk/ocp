@@ -1,7 +1,7 @@
 -- ============================================================
 -- 003_website_menu.sql
 -- Website catalog: size-based pricing, slugs, dietary/pizza flags,
--- and the real Orange Cheese Pizza July 2026 menu seed.
+-- and the real OCP July 2026 menu seed.
 --
 -- Source of truth: frontend/src/data/menu.ts (July 2026 printed menu).
 -- All prices INCLUDE TAX. Legacy placeholder rows are deactivated,

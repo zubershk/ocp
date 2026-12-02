@@ -3,7 +3,53 @@ package database
 import (
 	"crypto/rand"
 	"fmt"
+	"strconv"
+	"strings"
 )
+
+// splitTopLevel splits on a delimiter only outside parentheses and quotes.
+func splitTopLevel(s string, delim rune) []string {
+	var out []string
+	var cur strings.Builder
+	depth := 0
+	var quote rune
+	for _, r := range s {
+		if quote != 0 {
+			cur.WriteRune(r)
+			if r == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch r {
+		case '\'', '"', '`':
+			quote = r
+			cur.WriteRune(r)
+		case '(':
+			depth++
+			cur.WriteRune(r)
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+			cur.WriteRune(r)
+		default:
+			if r == delim && depth == 0 {
+				out = append(out, cur.String())
+				cur.Reset()
+			} else {
+				cur.WriteRune(r)
+			}
+		}
+	}
+	out = append(out, cur.String())
+	return out
+}
+
+func atOI(s string) int {
+	n, _ := strconv.Atoi(strings.TrimSpace(s))
+	return n
+}
 
 func randomUUID() string {
 	var b [16]byte
