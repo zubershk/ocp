@@ -82,7 +82,7 @@ export default function AddressAutocomplete({ value, onChange, placeholder = 'St
           placeholder={placeholder}
           aria-invalid={ariaInvalid}
           aria-describedby={ariaDescribedBy}
-          className="w-full pl-10 pr-4 py-3 rounded-2xl border border-stone-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 transition-all"
+          className="w-full pl-10 pr-4 py-3 rounded-2xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all"
           autoComplete="off"
         />
         {loading && (

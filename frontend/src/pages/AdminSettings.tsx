@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Save, Plus, Pencil, Trash2, MapPin, Phone, Clock, Store, AlertTriangle, Palette, FileText, Tag, Image, MessageSquare, Settings } from 'lucide-react';
+import { Save, Plus, Pencil, Trash2, MapPin, Phone, Clock, Store, AlertTriangle, Palette, FileText, Tag, Image, MessageSquare, Settings, Database } from 'lucide-react';
 import { adminFetch, getAdminKey } from '../services/api';
 import { useToast } from '../context/ToastContext';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
@@ -43,6 +43,7 @@ export default function AdminSettings() {
   const [editingOutlet, setEditingOutlet] = useState<Outlet | null>(null);
   const [showOutletModal, setShowOutletModal] = useState(false);
   const [outletForm, setOutletForm] = useState({ slug: '', name: '', address: '', phones: '', delivery_hours: '11:00 AM to 04:00 AM', online_ordering: true, sort_order: '0' });
+  const [backingUp, setBackingUp] = useState(false);
 
   const outletsQuery = useQuery({
     queryKey: ['admin-outlets'],
@@ -107,6 +108,28 @@ export default function AdminSettings() {
       sort_order: String(o.sort_order),
     });
     setShowOutletModal(true);
+  };
+
+  const handleBackup = async () => {
+    const el = (window as unknown as { electron?: { backupData?: () => Promise<{ ok: boolean; path?: string; error?: string; cancelled?: boolean }> } }).electron;
+    if (!el?.backupData) {
+      toast.push({ type: 'error', title: 'Backup unavailable', message: 'This feature is only available in the desktop app.' });
+      return;
+    }
+    setBackingUp(true);
+    try {
+      const result = await el.backupData();
+      if (result.cancelled) return;
+      if (result.ok) {
+        toast.push({ type: 'success', title: 'Backup saved', message: `Database backed up to ${result.path}` });
+      } else {
+        toast.push({ type: 'error', title: 'Backup failed', message: result.error || 'Unknown error' });
+      }
+    } catch (e) {
+      toast.push({ type: 'error', title: 'Backup failed', message: e instanceof Error ? e.message : 'Unknown error' });
+    } finally {
+      setBackingUp(false);
+    }
   };
 
   const handleOutletSubmit = (e: React.FormEvent) => {
@@ -286,6 +309,21 @@ export default function AdminSettings() {
             <div><div className="text-sm font-semibold">Bot Messages</div><div className="text-xs text-zinc-500">WhatsApp bot responses</div></div>
           </Link>
         </div>
+      </Card>
+
+      {/* Desktop Data Backup */}
+      <Card className="mt-6 p-6 border-border">
+        <h2 className="font-semibold flex items-center gap-2"><Database size={16} /> Data Backup</h2>
+        <p className="text-xs text-zinc-500 mt-1">Back up the OCP database (orders, menu, settings) to a file on this computer.</p>
+        <Button
+          onClick={handleBackup}
+          disabled={backingUp}
+          className="inline-flex items-center gap-1.5"
+          loading={backingUp}
+        >
+          <Database size={14} /> {backingUp ? 'Backing up…' : 'Backup database now'}
+        </Button>
+        <p className="text-[11px] text-zinc-400 mt-2">Includes the SQLite DB plus WAL/SHM sidecars. Store the file safely — you’ll need it to restore after reinstalling.</p>
       </Card>
 
       <p className="text-center text-[11px] text-zinc-400 mt-6">Edits are live — no restart. Bot and site read same tables.</p>

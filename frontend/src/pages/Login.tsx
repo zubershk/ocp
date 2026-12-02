@@ -207,7 +207,7 @@ export default function Login() {
                       type="email"
                       placeholder="you@example.com"
                       autoComplete="email"
-                      className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 text-base transition-all min-h-[44px]"
+                      className="w-full px-4 py-3 rounded-xl border border-stone-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 text-base transition-all min-h-[44px]"
                       autoFocus
                     />
                   </div>
@@ -221,7 +221,7 @@ export default function Login() {
                       type="password"
                       placeholder="••••••••"
                       autoComplete="current-password"
-                      className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 text-base transition-all min-h-[44px]"
+                      className="w-full px-4 py-3 rounded-xl border border-stone-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 text-base transition-all min-h-[44px]"
                     />
                   </div>
 
@@ -288,7 +288,7 @@ export default function Login() {
                           inputMode="numeric"
                           placeholder="98765 43210"
                           autoComplete="tel"
-                          className="flex-1 px-4 py-3 rounded-r-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 text-base transition-all min-h-[44px]"
+                          className="flex-1 px-4 py-3 rounded-r-xl border border-stone-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 text-base transition-all min-h-[44px]"
                           autoFocus
                         />
                       </div>
@@ -329,7 +329,7 @@ export default function Login() {
                           inputMode="numeric"
                           maxLength={1}
                           className={`w-11 sm:w-14 h-14 sm:h-16 text-center text-xl sm:text-2xl font-bold rounded-2xl border-2 transition-all duration-200
-                          ${d ? 'border-brand-500 bg-brand-50 text-brand-700 ring-4 ring-brand-200/50 scale-105' : 'border-stone-200 bg-stone-50 focus:bg-white focus:border-brand-500 focus:ring-4 focus:ring-brand-200/50' } focus:outline-none`}
+                          ${d ? 'border-brand-500 bg-brand-50 text-brand-700 ring-4 ring-brand-200/50 scale-105' : 'border-stone-500 bg-stone-50 focus:bg-white focus:border-brand-600 focus:ring-4 focus:ring-brand-200/50' } focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500`}
                           style={d ? { animationDelay: `${i * 30}ms` } : undefined}
                         />
                       ))}

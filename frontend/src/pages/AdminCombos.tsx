@@ -406,7 +406,7 @@ export default function AdminCombos() {
                     onChange={(e) => setForm({ ...form, description: e.target.value })}
                     placeholder="Short line shown on the Offers page"
                     rows={2}
-                    className="w-full px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/50 focus:border-brand-500"
+                    className="w-full px-3 py-2 rounded-lg border border-zinc-500 bg-stone-50 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600"
                   />
                 </div>
 
@@ -479,7 +479,7 @@ export default function AdminCombos() {
                                 max="20"
                                 value={it.quantity}
                                 onChange={(e) => setQty(index, parseInt(e.target.value, 10) || 0)}
-                                className="w-14 px-2 py-1 rounded-md border border-stone-200 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+                                className="w-14 px-2 py-1 rounded-md border border-zinc-500 text-xs focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500"
                               />
                             </div>
                           </div>

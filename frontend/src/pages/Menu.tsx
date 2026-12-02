@@ -360,7 +360,7 @@ export default function Menu() {
           id="sort-menu"
           value={sort}
           onChange={(e) => setSort(e.target.value as any)}
-          className="px-3 py-2 rounded-full border border-stone-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 transition-all"
+          className="px-3 py-2 rounded-full border border-zinc-500 text-sm bg-white focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all"
         >
           <option value="popular">Most Popular</option>
           <option value="price-low">Price: Low to High</option>

@@ -178,7 +178,7 @@ export default function Reviews() {
                 id="sort-reviews"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="text-xs px-3 py-1.5 rounded-full border border-stone-200 bg-white text-zinc-600 focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-400 transition-all"
+                className="text-xs px-3 py-1.5 rounded-full border border-zinc-500 bg-white text-zinc-600 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-orange-600 focus:border-orange-600 transition-all"
               >
                 <option value="recent">Most recent</option>
                 <option value="highest">Highest rated</option>

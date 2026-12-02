@@ -250,7 +250,7 @@ export default function AdminBusinessConfig() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Field label="Business Type">
             <select value={cfg.business_type} onChange={e => update({ business_type: e.target.value })}
-              className="w-full border border-input bg-transparent rounded-md px-3 py-2 text-sm focus:ring-1 focus:ring-ring focus:outline-none">
+              className="w-full border border-zinc-500 bg-transparent rounded-md px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500">
               {BUSINESS_TYPES.map(bt => <option key={bt.key} value={bt.key}>{bt.label}</option>)}
             </select>
           </Field>
@@ -293,7 +293,7 @@ export default function AdminBusinessConfig() {
             <select
               value={(cfg.whatsapp_lists ?? false) ? 'lists' : 'buttons'}
               onChange={e => update({ whatsapp_lists: e.target.value === 'lists' })}
-              className="w-full border border-input bg-transparent rounded-md px-3 py-2 text-sm focus:ring-1 focus:ring-ring focus:outline-none">
+              className="w-full border border-zinc-500 bg-transparent rounded-md px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500">
               <option value="buttons">Quick-reply buttons (default)</option>
               <option value="lists">Native list messages</option>
             </select>
@@ -302,7 +302,7 @@ export default function AdminBusinessConfig() {
             <select
               value={(cfg.whatsapp_photos ?? true) ? 'on' : 'off'}
               onChange={e => update({ whatsapp_photos: e.target.value === 'on' })}
-              className="w-full border border-input bg-transparent rounded-md px-3 py-2 text-sm focus:ring-1 focus:ring-ring focus:outline-none">
+              className="w-full border border-zinc-500 bg-transparent rounded-md px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500">
               <option value="on">Show dish photos</option>
               <option value="off">Text only</option>
             </select>
@@ -356,7 +356,7 @@ export default function AdminBusinessConfig() {
                 className="flex-1 min-w-0"
                 placeholder="Display label (e.g. Cash on Delivery)" />
               <select value={pm.icon} onChange={e => updatePayment(i, { icon: e.target.value })}
-                className="w-full sm:w-32 border border-input bg-transparent rounded-md px-2 py-1.5 text-sm focus:ring-1 focus:ring-ring focus:outline-none">
+                className="w-full sm:w-32 border border-zinc-500 bg-transparent rounded-md px-2 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500">
                 <option value="cash">💵 Cash</option>
                 <option value="phone">📱 UPI</option>
                 <option value="card">💳 Card</option>
@@ -387,7 +387,7 @@ export default function AdminBusinessConfig() {
             <div key={slug} className="flex flex-wrap items-center gap-3 p-3 bg-card border border-border rounded-lg">
               <span className="w-full sm:w-32 text-sm font-mono text-muted-foreground truncate">{slug}</span>
               <select value={icon} onChange={e => updateIcon(slug, e.target.value)}
-                className="w-full sm:w-48 border border-input bg-transparent rounded-md px-2 py-1.5 text-sm focus:ring-1 focus:ring-ring focus:outline-none">
+                className="w-full sm:w-48 border border-zinc-500 bg-transparent rounded-md px-2 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500">
                 {ICON_OPTIONS.map(opt => <option key={opt.key} value={opt.key}>{opt.label}</option>)}
               </select>
               <span className="text-2xl">{icon}</span>
@@ -401,7 +401,7 @@ export default function AdminBusinessConfig() {
         </div>
         <div className="mt-3 flex gap-2">
           <Input id="new-icon-slug" placeholder="category slug" className="w-40" />
-          <select id="new-icon-value" className="border border-input bg-transparent rounded-md px-2 py-1.5 text-sm focus:ring-1 focus:ring-ring focus:outline-none">
+          <select id="new-icon-value" className="border border-zinc-500 bg-transparent rounded-md px-2 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500">
             {ICON_OPTIONS.map(opt => <option key={opt.key} value={opt.key}>{opt.label}</option>)}
           </select>
           <Button variant="ghost" size="sm" onClick={() => {

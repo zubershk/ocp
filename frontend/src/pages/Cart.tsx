@@ -209,7 +209,7 @@ export default function Cart() {
                   onChange={(e) => setPromoCode(e.target.value)}
                   placeholder="Promo code"
                   aria-label="Promo code"
-                  className="flex-1 text-sm px-3 py-2 rounded-full border border-stone-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 transition-all"
+                  className="flex-1 text-sm px-3 py-2 rounded-full border border-zinc-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all"
                   disabled={promoApplied}
                 />
                 {promoApplied && (

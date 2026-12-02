@@ -13,7 +13,7 @@ export default function OffersStrip() {
         <Link
           key={offer.id}
           to="/r/offers"
-          className="shrink-0 snap-start bg-white border border-stone-200 rounded-2xl px-5 py-3.5 flex items-center gap-4 min-w-[260px] cursor-pointer hover:border-brand-300 hover:shadow-sm transition-all"
+          className="shrink-0 snap-start bg-white border border-zinc-500 rounded-2xl px-5 py-3.5 flex items-center gap-4 min-w-[260px] cursor-pointer hover:border-brand-600 hover:shadow-sm transition-all"
         >
           <div className="w-10 h-10 rounded-xl bg-stone-50 border border-stone-200 flex items-center justify-center shrink-0">
             {offer.image_url ? (

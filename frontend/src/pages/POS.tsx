@@ -93,11 +93,21 @@ export default function POS() {
     const off = () => setOnline(false);
     window.addEventListener('online', on);
     window.addEventListener('offline', off);
+
+    // Warn before navigating away with an unsaved cart.
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (cart.length > 0 || orderId != null) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
     return () => {
       window.removeEventListener('online', on);
       window.removeEventListener('offline', off);
+      window.removeEventListener('beforeunload', onBeforeUnload);
     };
-  }, []);
+  }, [cart.length, orderId]);
 
   const roleQuery = useQuery({
     queryKey: ['pos-role'],
@@ -431,7 +441,7 @@ const canManageTables = ['owner', 'manager'].includes(role);
             onCancel={async()=>{ if(orderId==null) return; setPendingConfirm({ kind: 'cancel' }); }}
             onModify={()=>{ setNotice('To change items, cancel this order and start a new sale.'); }}
             onReceipt={()=>setReceiptOpen(true)}
-            onSavePrint={()=>{ setReceiptOpen(true); setTimeout(()=>window.print(), 450); }}
+            onSavePrint={()=>{ setReceiptOpen(true); const el=(window as unknown as {electron?:{printReceipt?:(html:string,options?:{silent?:boolean;printBackground?:boolean})=>Promise<{ok:boolean;error?:string}>}}).electron; if(el?.printReceipt){ const orderHtml = document.getElementById('pos-bill')?.outerHTML || ''; el.printReceipt(orderHtml, { silent: true, printBackground: true }).catch((e)=>toast.push({type:'error',title:'Print failed',message:e.message})); } else { setTimeout(()=>window.print(), 450); } }}
             onRequestRemove={(key: string, name: string)=> setPendingConfirm({ kind: 'remove', key, name })}
             onRequestClear={(count: number)=> setPendingConfirm({ kind: 'clear', count })}
             canPay={canPay} canDiscount={canDiscount} canCancel={canCancel} canManageTables={canManageTables}

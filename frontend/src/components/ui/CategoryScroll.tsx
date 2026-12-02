@@ -29,14 +29,14 @@ export default function CategoryScroll() {
     <div className="relative group">
       <button
         onClick={() => scroll('left')}
-        className="absolute left-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white shadow-md border border-stone-200 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-stone-50"
+        className="absolute left-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white shadow-md border border-zinc-500 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-stone-50"
         aria-label="Scroll left"
       >
         <ChevronLeft size={16} />
       </button>
       <button
         onClick={() => scroll('right')}
-        className="absolute right-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white shadow-md border border-stone-200 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-stone-50"
+        className="absolute right-0 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white shadow-md border border-zinc-500 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-stone-50"
         aria-label="Scroll right"
       >
         <ChevronRight size={16} />

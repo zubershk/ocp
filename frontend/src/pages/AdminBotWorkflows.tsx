@@ -684,7 +684,7 @@ function MessageCard({
                   value={editText}
                   onChange={(e) => onEditTextChange(e.target.value)}
                   rows={5}
-                  className="w-full px-3 py-2 rounded-lg border border-input bg-transparent text-sm font-mono focus:outline-none focus:ring-1 focus:ring-ring resize-y"
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-500 bg-transparent text-sm font-mono focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 resize-y"
                   autoFocus
                 />
                 {(() => {
