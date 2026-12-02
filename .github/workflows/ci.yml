@@ -209,12 +209,14 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Audit all deps (incl. Electron dev deps)
         working-directory: frontend
-        run: npm audit --audit-level=high --include=dev
+        # `npm audit` includes dev deps by default; --omit=dev would exclude them.
+        run: npm audit --audit-level=high
       - name: Build desktop bundle (VITE_API_BASE_URL="")
         working-directory: frontend
         run: npm run build:desktop
       - name: Verify desktop build config
         working-directory: frontend
+        shell: pwsh
         run: |
           if (-not (Test-Path dist/index.html)) { throw "desktop dist missing" }
           if (-not (Test-Path electron/main.cjs)) { throw "electron main missing" }
