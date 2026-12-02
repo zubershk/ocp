@@ -30,8 +30,11 @@ func Init(cfg *config.Config) error {
 		if dsn == "" {
 			return fmt.Errorf("BOT_DATABASE_URL must be set for SQLite (e.g. sqlite://<path>/ocp.db)")
 		}
-		// Normalize Windows path (sqlite:///C:/... -> C:/...) and enable WAL.
-		dsn = strings.TrimLeft(dsn, "/")
+		// Normalize path: only Windows drive paths (/C:/... -> C:/...) need the
+		// leading slash stripped. Unix absolute paths (/Users/...) must keep it.
+		if len(dsn) > 2 && dsn[0] == '/' && dsn[2] == ':' {
+			dsn = strings.TrimLeft(dsn, "/")
+		}
 		conn := "file:" + dsn + "?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"
 		DB, err = sql.Open("ocpsqlite", conn)
 		DB.SetMaxOpenConns(1) // embedded SQLite: one connection, busy_timeout handles contention
@@ -49,6 +52,12 @@ func Init(cfg *config.Config) error {
 		return fmt.Errorf("failed to ping database: %w", err)
 	}
 	return nil
+}
+
+// InitFromDSN is used by tests to open a SQLite DB without a full Config.
+func InitFromDSN(dsn string) error {
+	cfg := &config.Config{DatabaseConfig: config.DatabaseConfig{BotDatabaseURL: dsn}}
+	return Init(cfg)
 }
 
 func Close() error {

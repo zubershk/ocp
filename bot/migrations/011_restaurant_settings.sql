@@ -32,6 +32,6 @@ ON CONFLICT (slug) DO UPDATE SET
 
 -- Ensure single restaurant_config row exists (used by Settings page)
 INSERT INTO restaurant_config (name, phone, address, map_url, opening_hours, delivery_area, payment_info, support_phone)
-SELECT 'Orange Cheese Pizza','8369293998','Shop 21, B Wing, Winstone PNK, Beverly Park, Mira Road East','',
+SELECT 'OCP','8369293998','Shop 21, B Wing, Winstone PNK, Beverly Park, Mira Road East','',
        '{"hours":"11:00 AM to 04:00 AM"}'::jsonb,'{}'::jsonb,'{"delivery_fee":0}'::jsonb,'8369293998'
 WHERE NOT EXISTS (SELECT 1 FROM restaurant_config);

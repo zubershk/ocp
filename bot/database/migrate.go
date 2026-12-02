@@ -94,11 +94,15 @@ func RunMigrations() error {
 	candidates := []string{"migrations", "bot/migrations"}
 	var migrationsDir string
 	var entries []os.DirEntry
-	for _, dir := range candidates {
-		entries, err = os.ReadDir(dir)
-		if err == nil {
-			migrationsDir = dir
-			break
+	// In desktop mode ALWAYS use embedded migrations — a stray filesystem
+	// directory relative to the bot cwd could be stale or partial.
+	if !UseSQLite() {
+		for _, dir := range candidates {
+			entries, err = os.ReadDir(dir)
+			if err == nil {
+				migrationsDir = dir
+				break
+			}
 		}
 	}
 
@@ -180,6 +184,21 @@ func RunMigrations() error {
 			return fmt.Errorf("failed to commit migration %s: %w", entry, err)
 		}
 		log.Printf("migration applied: %s", entry)
+	}
+
+	// SQLite desktop: Postgres migrations backfill restaurant_id inside
+	// PL/pgSQL DO blocks that we strip. After ALL migrations have run (columns
+	// now exist), backfill any NULL tenant IDs to the bootstrap restaurant.
+	if UseSQLite() {
+		for _, table := range []string{
+			"bot_messages", "site_settings", "site_pages", "menu_items",
+			"menu_categories", "customers", "reviews", "orders", "order_items",
+			"restaurant_config", "carts", "customer_states", "whatsapp_cart_items",
+			"whatsapp_conversations", "whatsapp_messages", "customer_otps",
+			"customer_sessions", "processed_messages", "restaurant_outlets",
+		} {
+			_, _ = DB.Exec(`UPDATE ` + table + ` SET restaurant_id = (SELECT id FROM restaurants ORDER BY id LIMIT 1) WHERE restaurant_id IS NULL`)
+		}
 	}
 	return nil
 }

@@ -1,7 +1,7 @@
 -- Insert default restaurant config
 INSERT INTO restaurant_config (name, phone, address, map_url, opening_hours, delivery_area, payment_info, support_phone)
 VALUES (
-    'Orange Cheese Pizza',
+    'OCP',
     '',
     '',
     '',

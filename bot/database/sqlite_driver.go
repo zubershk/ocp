@@ -98,6 +98,7 @@ var (
 	// migrations drop, so a targeted ON CONFLICT may miss. Drop the target so
 	// any unique violation is handled (same DO NOTHING/UPDATE behaviour).
 	reOnConflict   = regexp.MustCompile(`(?i)ON CONFLICT\s*\([^)]*\)\s*DO`)
+	reMsgKeyConflict = regexp.MustCompile(`(?i)ON CONFLICT\s*\([^)]*message_key[^)]*\)\s*DO`)
 	reReturning    = regexp.MustCompile(`(?i)\s+RETURNING\b`)
 	reGenUUID      = regexp.MustCompile(`(?i)gen_random_uuid\s*\(\s*\)`)
 	reNow          = regexp.MustCompile(`(?i)\bNOW\s*\(\s*\)`)
@@ -115,7 +116,19 @@ var (
 	reArrayLiteral = regexp.MustCompile(`(?i)ARRAY\[([^\]]*)\]`)
 	reAlterNotNull = regexp.MustCompile(`(?is)ALTER\s+TABLE\s+\w+\s+ALTER\s+COLUMN\s+\w+\s+(SET|DROP)\s+NOT\s+NULL\s*;?`)
 	reAlterType    = regexp.MustCompile(`(?is)ALTER\s+TABLE\s+\w+\s+ALTER\s+COLUMN\s+\w+\s+TYPE\s+[^;]+`)
-	reSequence     = regexp.MustCompile(`(?is)CREATE\s+SEQUENCE\s+(IF NOT EXISTS\s+)?(\w+)(\s+START\s+\d+)?\s*;?`)
+	reSequence     = regexp.MustCompile(`(?is)CREATE\s+SEQUENCE\s+(IF NOT EXISTS\s+)?(\w+)(\s+START\s+(\d+))?\s*;?`)
+	reNextVal      = regexp.MustCompile(`(?is)SELECT\s+nextval\s*\(\s*'(\w+)'\s*\)`)
+	// Postgres date arithmetic -> SQLite datetime() modifiers.
+	reInterval     = regexp.MustCompile(`(?i)(CURRENT_DATE|CURRENT_TIMESTAMP|NOW\(\))\s*-\s*INTERVAL\s+'(\d+)\s+(day|days|hour|hours|minute|minutes|month|months|week|weeks)'`)
+	reIntervalAdd  = regexp.MustCompile(`(?i)(\$\d+|CURRENT_DATE|CURRENT_TIMESTAMP|NOW\(\))\s*\+\s*INTERVAL\s+'(\d+)\s+(day|days|hour|hours|minute|minutes|month|months|week|weeks)'`)
+	reIntervalMult = regexp.MustCompile(`(?i)INTERVAL\s+'1\s+month'\s*\*\s*\$(\d+)`)
+	reExtractEpoch = regexp.MustCompile(`(?i)EXTRACT\s*\(\s*EPOCH\s+FROM\s*\(([^)]*(?:\([^)]*\)[^)]*)*)\)\s*\)`)
+	reExtractHour  = regexp.MustCompile(`(?i)EXTRACT\s*\(\s*HOUR\s+FROM\s+(\w+)\s*\)`)
+	reDateTrunc    = regexp.MustCompile(`(?i)date_trunc\s*\(\s*'(day|month|year)'\s*,\s*([a-zA-Z_][\w.]*)\s*\)`)
+	reToChar       = regexp.MustCompile(`(?i)to_char\s*\(\s*([^,]+?)(?:::date)?\s*,\s*'YYYY-MM-DD'\s*\)`)
+	reToCharMonth  = regexp.MustCompile(`(?i)to_char\s*\(\s*([^,]+?)(?:::date)?\s*,\s*'YYYY-MM'\s*\)`)
+	reGenSeries    = regexp.MustCompile(`(?is)generate_series\s*\(\s*(\$\d+)(?:::date)?\s*,\s*(\$\d+)(?:::date)?\s*,\s*'1 day'\s*\)`)
+	reCastedDate   = regexp.MustCompile(`(?i)(\w+)\s*::date`)
 	reUpdateAlias  = regexp.MustCompile(`(?is)\bUPDATE\s+(\w+)\s+([a-z][a-z0-9]*)\s+SET\b`)
 	reCreateFunc   = regexp.MustCompile(`(?is)CREATE\s+(OR REPLACE\s+)?FUNCTION.*?LANGUAGE\s+plpgsql\s*;`)
 	reCreateTrigger = regexp.MustCompile(`(?is)CREATE\s+TRIGGER\s+\w+.*?;\s*$`)
@@ -171,8 +184,14 @@ func translate(sql string) string {
 		return "'" + inner + "'"
 	})
 
-	// Drop ON CONFLICT targets (see reOnConflict comment).
-	s = reOnConflict.ReplaceAllString(s, "ON CONFLICT DO")
+	// Keep ON CONFLICT targets: SQLite supports "ON CONFLICT(cols) DO UPDATE".
+	// Exception: message_key keeps a global UNIQUE constraint (Postgres drops it
+	// in a later migration, but migration 015's upsert needs it). A targeted
+	// ON CONFLICT(message_key[, restaurant_id]) has no matching index in that
+	// early state, so drop ONLY that target to handle any unique violation.
+	if reMsgKeyConflict.MatchString(s) {
+		s = reMsgKeyConflict.ReplaceAllString(s, "ON CONFLICT DO")
+	}
 
 	// INSERT ... SELECT ... ON CONFLICT needs WHERE true in SQLite.
 	if topLevelSelectSource(s) && !hasTopLevelWhereBeforeConflict(s) {
@@ -189,7 +208,7 @@ func translate(sql string) string {
 	// Postgres allows multiple "ADD COLUMN" clauses in one ALTER TABLE;
 	// SQLite needs one statement each.
 	if m := reMultiAddCol.FindStringSubmatch(s); m != nil && strings.Count(m[2], "ADD COLUMN") > 1 {
-		adds := strings.Split(m[2], ",")
+		adds := splitTopLevel(m[2], ',')
 		var sb strings.Builder
 		for _, a := range adds {
 			a = strings.TrimSpace(a)
@@ -203,9 +222,9 @@ func translate(sql string) string {
 	// COMMENT ON is Postgres-only metadata — no-op.
 	s = reCommentOn.ReplaceAllString(s, "")
 
-	// Postgres drops the global UNIQUE(message_key) in migration 022; SQLite
-	// can't DROP an inline autoindex, so avoid creating it in the first place.
-	s = reColumnUnique.ReplaceAllString(s, "$1")
+	// Keep the inline UNIQUE(message_key): migration 015's ON CONFLICT(message_key)
+	// upsert needs it. Migration 022's composite unique is still added as an
+	// index; reMsgKeyConflict above drops the conflict target where needed.
 
 	// ALTER TABLE ADD CONSTRAINT CHECK -> no-op (app validates).
 	s = reAddCheck.ReplaceAllString(s, "")
@@ -242,8 +261,20 @@ func translate(sql string) string {
 	// SQLite is dynamically typed — column type changes are no-ops.
 	s = reAlterType.ReplaceAllString(s, "")
 
-	// Sequences: emulate with a one-row counter table + replace nextval calls.
-	s = reSequence.ReplaceAllString(s, "")
+	// Sequences: emulate with a counter table. CREATE SEQUENCE -> create table +
+	// seed row; SELECT nextval('name') -> atomic increment with RETURNING.
+	s = reSequence.ReplaceAllStringFunc(s, func(m string) string {
+		g := reSequence.FindStringSubmatch(m)
+		start := 1
+		if g[4] != "" {
+			if n, err := strconv.Atoi(g[4]); err == nil {
+				start = n
+			}
+		}
+		return "CREATE TABLE IF NOT EXISTS ocp_sequences (name TEXT PRIMARY KEY, value INTEGER NOT NULL);" +
+			"INSERT OR IGNORE INTO ocp_sequences (name, value) VALUES ('" + g[2] + "', " + strconv.Itoa(start-1) + ");"
+	})
+	s = reNextVal.ReplaceAllString(s, "UPDATE ocp_sequences SET value = value + 1 WHERE name = '$1' RETURNING value")
 
 	// Convert "ALTER TABLE t ADD CONSTRAINT name UNIQUE (a,b)" into
 	// "CREATE UNIQUE INDEX IF NOT EXISTS name ON t(a,b)" (SQLite has no ADD CONSTRAINT).
@@ -279,8 +310,12 @@ func translate(sql string) string {
 	s = reSerial.ReplaceAllString(s, "INTEGER")
 	s = reSerialSmall.ReplaceAllString(s, "INTEGER")
 	s = reVarchar.ReplaceAllString(s, "TEXT")
-	s = reTimestamptz.ReplaceAllString(s, "TEXT")
-	s = reTimestamp.ReplaceAllString(s, "TEXT")
+	// Keep a TIMESTAMP-declared type: modernc.org/sqlite only converts TEXT
+	// values to time.Time for columns declared DATE/DATETIME/TIMESTAMP. Using
+	// TEXT here made every created_at/updated_at scan into *time.Time fail
+	// (e.g. GET /api/menu returned 500 once tenants actually had data).
+	s = reTimestamptz.ReplaceAllString(s, "TIMESTAMP")
+	s = reTimestamp.ReplaceAllString(s, "TIMESTAMP")
 	s = reDecimal.ReplaceAllString(s, "NUMERIC")
 	s = reNumeric.ReplaceAllString(s, "NUMERIC")
 	s = reBoolean.ReplaceAllString(s, "INTEGER")
@@ -299,6 +334,56 @@ func translate(sql string) string {
 
 	// NOW() -> CURRENT_TIMESTAMP (SQLite has no NOW()).
 	s = reNow.ReplaceAllString(s, "CURRENT_TIMESTAMP")
+
+	// Postgres date arithmetic -> SQLite datetime() modifiers.
+	unitMap := map[string]string{
+		"day": "day", "days": "day", "hour": "hour", "hours": "hour",
+		"minute": "minute", "minutes": "minute", "month": "month", "months": "month",
+		"week": "day", "weeks": "day",
+	}
+	s = reInterval.ReplaceAllStringFunc(s, func(m string) string {
+		g := reInterval.FindStringSubmatch(m)
+		unit := g[3]
+		if unit == "week" || unit == "weeks" {
+			g[2] = strconv.Itoa(atOI(g[2]) * 7)
+			unit = "day"
+		}
+		expr := g[1]
+		if expr == "CURRENT_TIMESTAMP" || expr == "NOW()" {
+			expr = "datetime('now')"
+		}
+		return "datetime(" + expr + ",'-" + g[2] + " " + unitMap[unit] + "')"
+	})
+	s = reIntervalAdd.ReplaceAllStringFunc(s, func(m string) string {
+		g := reIntervalAdd.FindStringSubmatch(m)
+		unit := g[3]
+		if unit == "week" || unit == "weeks" {
+			g[2] = strconv.Itoa(atOI(g[2]) * 7)
+			unit = "day"
+		}
+		expr := g[1]
+		if expr == "CURRENT_DATE" || expr == "CURRENT_TIMESTAMP" || expr == "NOW()" {
+			expr = "datetime('now')"
+		}
+		return "datetime(" + expr + ",'+" + g[2] + " " + unitMap[unit] + "')"
+	})
+	s = reIntervalMult.ReplaceAllString(s, "datetime('now','-'+CAST($1 AS TEXT)+' month')")
+	s = reExtractEpoch.ReplaceAllString(s, "CAST(strftime('%s', $1) AS INTEGER)")
+	s = reExtractHour.ReplaceAllString(s, "CAST(strftime('%H', $1) AS INTEGER)")
+	s = reDateTrunc.ReplaceAllStringFunc(s, func(m string) string {
+		g := reDateTrunc.FindStringSubmatch(m)
+		fmtStr := "%Y-%m-%d"
+		if strings.EqualFold(g[1], "month") {
+			fmtStr = "%Y-%m-01"
+		} else if strings.EqualFold(g[1], "year") {
+			fmtStr = "%Y-01-01"
+		}
+		return "date(strftime('" + fmtStr + "', " + g[2] + "))"
+	})
+	s = reToChar.ReplaceAllString(s, "strftime('%Y-%m-%d', $1)")
+	s = reToCharMonth.ReplaceAllString(s, "strftime('%Y-%m', $1)")
+	s = reGenSeries.ReplaceAllString(s, "(WITH RECURSIVE d(x) AS (SELECT $1 UNION ALL SELECT date(x,'+1 day') FROM d WHERE x < $2) SELECT x AS d FROM d)")
+	s = reCastedDate.ReplaceAllString(s, "date($1)")
 
 	// EXCLUDED.x -> a placeholder column reference; SQLite uses excluded.x (same word,
 	// case-insensitive) so this is mostly fine. Keep as-is.
