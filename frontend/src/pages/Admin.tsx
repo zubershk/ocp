@@ -12,6 +12,7 @@ import { useCountUp } from '../hooks/useCountUp';
 import { useRealtime } from '../context/RealtimeContext';
 import { useToast } from '../context/ToastContext';
 import { playOrderPing } from '../utils/adminSound';
+import { isPendingG } from '../utils/keyboard';
 import HoldButton from '../components/ui/HoldButton';
 import { Button } from '@/components/shadcn/button';
 import { Badge } from '@/components/shadcn/badge';
@@ -92,6 +93,16 @@ function isToday(iso: string) {
 export default function Admin() {
   const [keyInput, setKeyInput] = useState('');
   const [authed, setAuthed] = useState(() => getAdminKey().length > 0);
+
+  // Desktop app: the main process holds a per-install admin key. Auto-auth so
+  // a cashier never has to find a secret in a file that isn't shipped.
+  useEffect(() => {
+    const el = (window as unknown as { electron?: { isDesktop?: boolean; getAdminKey?: () => Promise<string> } }).electron;
+    if (!el?.isDesktop || !el.getAdminKey) return;
+    el.getAdminKey().then((key) => {
+      if (key && key !== getAdminKey()) { setAdminKey(key); setAuthed(true); }
+    }).catch(() => {});
+  }, []);
   const [tab, setTab] = useState('active');
   const [search, setSearch] = useState('');
   const [view, setView] = useState<'board' | 'list'>('board');
@@ -111,7 +122,8 @@ export default function Admin() {
   useEffect(() => { try { localStorage.setItem('ocp_admin_sound', soundOn ? 'on' : 'off'); } catch {} }, [soundOn]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus(); }
+      // Ctrl/⌘+K is owned by AdminPalette (opens the command palette). Use /
+      // here for search focus so the two handlers don't both fire.
       if (e.key === '/' && !/input|textarea/i.test((e.target as HTMLElement)?.tagName)) { e.preventDefault(); searchRef.current?.focus(); }
     };
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
@@ -191,11 +203,8 @@ export default function Admin() {
       }
 
       const paperWidth = printerQuery.data?.printer_config?.paper_width || template?.paper_width || 80;
-      const w = window.open('', '_blank', 'width=400,height=600');
-      if (!w) {
-        toast.push({ type: 'error', title: 'Popup blocked', message: 'Please allow popups for this site to print receipts' });
-        return;
-      }
+      const el = (window as unknown as { electron?: { printReceipt?: (html: string, options?: { silent?: boolean; printBackground?: boolean; deviceName?: string }) => Promise<{ ok: boolean; error?: string }> } }).electron;
+      const isDesktop = !!el?.printReceipt;
 
       // Helper to replace template variables
       const replaceVars = (text: string): string => {
@@ -330,6 +339,20 @@ export default function Admin() {
         `;
       }
 
+      if (isDesktop) {
+        const result = await el!.printReceipt!(bodyHtml, { silent: true, printBackground: true });
+        if (!result.ok) {
+          toast.push({ type: 'error', title: 'Print failed', message: result.error || 'Could not print receipt' });
+        }
+        return;
+      }
+
+      // Non-desktop fallback: open a print preview window.
+      const w = window.open('', '_blank', 'width=400,height=600');
+      if (!w) {
+        toast.push({ type: 'error', title: 'Popup blocked', message: 'Please allow popups for this site to print receipts' });
+        return;
+      }
       w.document.write(`<!DOCTYPE html><html><head><title>Receipt ${order.order_number}</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -463,7 +486,7 @@ ${bodyHtml}
         });
       } else if (e.key === 'Enter' && selId != null) {
         document.getElementById(`order-${selId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      } else if ((e.key === 'c' || e.key === 'C') && selId != null) {
+      } else if ((e.key === 'c' || e.key === 'C') && selId != null && !isPendingG()) {
         const o = filtered.find((x) => x.id === selId);
         const next = o ? (NEXT_STATUSES[o.status] ?? []).find((n) => n.to !== 'cancelled') : undefined;
         if (o && next) statusMutation.mutate({ id: o.id, status: next.to });
@@ -488,7 +511,7 @@ ${bodyHtml}
             <div className="h-1.5 w-full bg-primary" />
             <CardContent className="p-8 text-center">
               <div className="w-14 h-14 mx-auto rounded-2xl bg-primary flex items-center justify-center text-primary-foreground"><Pizza size={22} /></div>
-              <h1 className="text-xl font-heading font-bold mt-4 tracking-tight">Operations</h1>
+              <h1 className="text-xl font-heading font-bold mt-4 tracking-tight">OCP Admin</h1>
               <p className="text-[13px] text-muted-foreground mt-1">Sign in to manage live orders, kitchen queue and payouts.</p>
               <form onSubmit={(e) => { e.preventDefault(); if (keyInput.trim()) { setAdminKey(keyInput.trim()); setAuthed(true); } }} className="mt-6 text-left space-y-3">
                 <label htmlFor="f-Admin-1" className="text-[11px] font-semibold tracking-normal text-muted-foreground">Admin key</label>
@@ -496,7 +519,7 @@ ${bodyHtml}
                   <Input id="f-Admin-1" type="password" value={keyInput} onChange={(e) => setKeyInput(e.target.value)} placeholder="BOT_ADMIN_KEY" className="font-mono pr-10" autoFocus />
                   <ShieldCheck size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 </div>
-                <p className="text-[11px] leading-relaxed text-muted-foreground">Stored only in this browser (<code className="px-1 py-0.5 bg-muted rounded text-foreground font-mono text-[10px]">localStorage</code>). Find it in <code className="px-1 py-0.5 bg-muted rounded text-foreground font-mono text-[10px]">bot/.env</code>.</p>
+                <p className="text-[11px] leading-relaxed text-muted-foreground">Stored only in this browser. In the desktop app the key is generated on first run and filled in automatically.</p>
                 <Button type="submit" className="w-full" size="lg">Open dashboard <ArrowUpRight size={16} /></Button>
               </form>
             </CardContent>
@@ -505,7 +528,7 @@ ${bodyHtml}
               <span className="font-mono">OCP</span>
             </div>
           </Card>
-          <p className="text-center text-[11px] text-muted-foreground mt-3">Need a key? Set <code className="font-mono">BOT_ADMIN_KEY</code> and restart the bot.</p>
+          <p className="text-center text-[11px] text-muted-foreground mt-3">Your admin key stays on this machine. Back it up via the app menu before reinstalling.</p>
         </div>
       </div>
     );
@@ -521,7 +544,7 @@ ${bodyHtml}
             <div className="hidden sm:block h-6 w-px bg-border" />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="text-[14px] font-bold tracking-tight leading-none">Operations</h1>
+                <h1 className="text-[14px] font-bold tracking-tight leading-none">OCP Admin</h1>
                 <Badge variant="outline" className="hidden sm:inline-flex gap-1.5 border-border text-zinc-600"><Activity size={12} className="text-zinc-600" />Live</Badge>
                 <span className="hidden md:inline-flex items-center gap-1 text-[11px] text-muted-foreground"><Activity size={12} />{lastUpdated}</span>
               </div>

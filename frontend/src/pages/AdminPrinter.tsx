@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Printer,
@@ -71,6 +72,7 @@ export default function AdminPrinter() {
   const [authed] = useState(() => getAdminKey().length > 0);
   const qc = useQueryClient();
   const toast = useToast();
+  const navigate = useNavigate();
   const [form, setForm] = useState<PrinterConfigForm>(DEFAULT_PRINTER_CONFIG);
 
   const handleAuthError = (e: unknown) => {
@@ -157,7 +159,7 @@ export default function AdminPrinter() {
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
       {/* Header */}
       <div className="flex flex-wrap items-center gap-3 mt-4">
-        <Button variant="outline" size="icon" aria-label="Go back" onClick={() => window.history.back()} className="w-9 h-9">
+        <Button variant="outline" size="icon" aria-label="Go back" onClick={() => navigate(-1)} className="w-9 h-9">
           <ArrowLeft size={16} />
         </Button>
         <div>
@@ -222,7 +224,7 @@ export default function AdminPrinter() {
                           value={form.printer_port}
                           onChange={(e) => updateField('printer_port', e.target.value)}
                           placeholder={isUsb ? 'COM3' : '192.168.1.50'}
-                          className="w-full px-4 py-2.5 rounded-xl border border-stone-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                          className="w-full px-4 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500"
                         />
                       </div>
                       <div>
@@ -234,7 +236,7 @@ export default function AdminPrinter() {
                           value={String(form.printer_port_num)}
                           onChange={(e) => updateField('printer_port_num', (parseInt(e.target.value, 10) || 9100) as PrinterConfigForm['printer_port_num'])}
                           placeholder="9100"
-                          className="w-full px-4 py-2.5 rounded-xl border border-stone-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                          className="w-full px-4 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500"
                         />
                       </div>
                     </div>

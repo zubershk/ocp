@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Save, ArrowLeft, AlertTriangle, RefreshCw, Trash2,
@@ -182,6 +183,7 @@ export default function AdminPrinterTemplate() {
   const [authed] = useState(() => getAdminKey().length > 0);
   const qc = useQueryClient();
   const toast = useToast();
+  const navigate = useNavigate();
   const [restaurantAddress, setRestaurantAddress] = useState('');
   const [restaurantName, setRestaurantName] = useState('');
   const [form, setForm] = useState<PrinterTemplateConfig>(DEFAULT_PRINTER_TEMPLATE_CONFIG);
@@ -514,7 +516,7 @@ export default function AdminPrinterTemplate() {
       {/* ===== TOP BAR ===== */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-4 border-b border-stone-200">
         <div className="flex items-center gap-3">
-          <Button variant="outline" size="icon" onClick={() => window.history.back()} className="w-8 h-8">
+          <Button variant="outline" size="icon" onClick={() => navigate(-1)} className="w-8 h-8">
             <ArrowLeft size={14} />
           </Button>
           <div>
@@ -668,7 +670,7 @@ export default function AdminPrinterTemplate() {
                 {/* Text */}
                 {sel.type === 'text' && (
                   <textarea value={sel.text} onChange={(e) => updateElement(selectedElement!, 'text', e.target.value)}
-                    rows={2} className="w-full px-2 py-1.5 rounded-lg border border-stone-200 bg-stone-50 text-xs focus:outline-none focus:ring-2 focus:ring-orange-500 resize-none font-mono"
+                    rows={2} className="w-full px-2 py-1.5 rounded-lg border border-zinc-500 bg-stone-50 text-xs focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-orange-600 resize-none font-mono"
                     placeholder="Text with {{placeholders}}..." />
                 )}
 

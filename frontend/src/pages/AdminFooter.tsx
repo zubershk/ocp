@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Save, ArrowLeft, Footprints, Type } from 'lucide-react';
 import { adminFetch, getAdminKey } from '../services/api';
@@ -42,6 +43,7 @@ export default function AdminFooter() {
   const [authed] = useState(() => getAdminKey().length > 0);
   const qc = useQueryClient();
   const toast = useToast();
+  const navigate = useNavigate();
   const [form, setForm] = useState<FooterSettings>(DEFAULTS);
 
   const settingsQuery = useQuery({
@@ -99,7 +101,7 @@ export default function AdminFooter() {
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
       <div className="flex items-center gap-3 mt-4">
-        <Button variant="outline" size="icon" aria-label="Go back" onClick={() => window.history.back()} className="w-9 h-9"><ArrowLeft size={16} /></Button>
+        <Button variant="outline" size="icon" aria-label="Go back" onClick={() => navigate(-1)} className="w-9 h-9"><ArrowLeft size={16} /></Button>
         <h1 className="text-2xl font-bold tracking-tight">Footer Content</h1>
       </div>
       <p className="text-sm text-muted-foreground mt-1 ml-12">Edit all customer-facing text in the website footer.</p>

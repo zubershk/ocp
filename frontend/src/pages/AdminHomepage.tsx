@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { Save, ArrowLeft, Home, Package, Search, X, ChevronDown, Check, Undo2, Image, Layout, Tag, MapPin, Megaphone, ShoppingCart, Pizza, Mail, Gift, Square, AlertCircle, CheckCircle, Settings } from 'lucide-react';
@@ -147,6 +148,7 @@ export default function AdminHomepage() {
   const [authed] = useState(() => getAdminKey().length > 0);
   const qc = useQueryClient();
   const toast = useToast();
+  const navigate = useNavigate();
   const [form, setForm] = useState<HomepageSettings>(DEFAULTS);
   const [savedForm, setSavedForm] = useState<HomepageSettings>(DEFAULTS);
   const [query, setQuery] = useState('');
@@ -317,7 +319,7 @@ export default function AdminHomepage() {
           <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8">
             <div className="flex h-13 shrink-0 items-center justify-between gap-3 py-3 sm:h-14 sm:py-0">
               <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-                <Button variant="ghost" size="icon" aria-label="Go back" onClick={() => window.history.back()} className="size-9 shrink-0 text-zinc-500 hover:text-zinc-900">
+                <Button variant="ghost" size="icon" aria-label="Go back" onClick={() => navigate(-1)} className="size-9 shrink-0 text-zinc-500 hover:text-zinc-900">
                   <ArrowLeft size={16} />
                 </Button>
                 <div className="min-w-0">
