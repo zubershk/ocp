@@ -210,9 +210,15 @@ func main() {
 	if os.Getenv("METRICS_ENABLED") != "0" {
 		router.GET("/metrics", handlers.MetricsHandler)
 	}
-	// Open-source media — tenant-aware: ./uploads/<restaurant_id>/<file>
-	_ = os.MkdirAll("./uploads", 0755)
-	router.Static("/uploads", "./uploads")
+	// Open-source media — tenant-aware: <dir>/<restaurant_id>/<file>.
+	// In desktop mode uploads live in userData (STORAGE_LOCAL_DIR) so they
+	// persist across upgrades and don't fail on read-only install dirs.
+	uploadDir := "./uploads"
+	if os.Getenv("STORAGE_LOCAL_DIR") != "" {
+		uploadDir = os.Getenv("STORAGE_LOCAL_DIR")
+	}
+	_ = os.MkdirAll(uploadDir, 0755)
+	router.Static("/uploads", uploadDir)
 
 	// Webhook endpoints — every sender must present the secret.
 	// No source-IP bypass in any mode: loopback is not a trust boundary.
@@ -241,11 +247,15 @@ func main() {
 	router.Use(handlers.CORSMiddleware(cfg.CORSAllowedOrigins))
 	// Provisioning (open-source, no auth): create tenant — rate limited
 	// to prevent enumeration and tenant-spam before the global API limiter.
-	signupGroup := router.Group("/api")
-	signupGroup.Use(handlers.RateLimit(3, time.Minute))
-	{
-		signupGroup.POST("/signup", provisionHandler.Signup)
-		signupGroup.POST("/orgs", provisionHandler.Signup)
+	// Disabled in desktop mode: a local single-tenant app must never let an
+	// unauthenticated caller create an owner key for the bootstrap tenant.
+	if os.Getenv("DESKTOP_MODE") != "true" && os.Getenv("DESKTOP_MODE") != "1" {
+		signupGroup := router.Group("/api")
+		signupGroup.Use(handlers.RateLimit(3, time.Minute))
+		{
+			signupGroup.POST("/signup", provisionHandler.Signup)
+			signupGroup.POST("/orgs", provisionHandler.Signup)
+		}
 	}
 	// Domain-aware public routes need tenant resolver; already global above
 	apiGroup := router.Group("/api")
@@ -515,8 +525,13 @@ func main() {
 		c.JSON(200, gin.H{"status": "ok", "db": "ok", "evolution": map[string]bool{"ok": evoOk}})
 	})
 
-	// Start server — SaaS graceful shutdown (drains in-flight orders)
+	// Start server — SaaS graceful shutdown (drains in-flight orders).
+	// Desktop mode is a single local machine: bind loopback only so LAN peers
+	// cannot reach the admin API or WhatsApp broadcast endpoints.
 	addr := ":" + cfg.BotPort
+	if os.Getenv("DESKTOP_MODE") == "true" || os.Getenv("DESKTOP_MODE") == "1" {
+		addr = "127.0.0.1:" + cfg.BotPort
+	}
 	srv := &http.Server{
 		Addr:           addr,
 		Handler:        router,
@@ -533,7 +548,7 @@ if brand == "" {
 	brand = "Restaurant"
 }
 log.Printf("Starting %s Bot on %s", brand, addr)
-	log.Printf("Webhook endpoint: http://localhost%s/webhook/evolution", addr)
+	log.Printf("Webhook endpoint: http://%s/webhook/evolution", addr)
 
 	// Configure webhook in Evolution GO — use Docker service hostname when running in compose
 	go func() {

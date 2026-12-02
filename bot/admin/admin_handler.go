@@ -219,6 +219,17 @@ func auditLog(c *gin.Context, action, target string, details interface{}) {
 // safeError returns a generic message for internal errors, logging the real error server-side.
 func safeError(err error) string {
 	log.Printf("[admin-error] %v", err)
+	// Known/safe errors can be surfaced to the client; everything else stays
+	// generic to avoid leaking internal details.
+	if errors.Is(err, services.ErrInvalidOrderTransition) ||
+		errors.Is(err, services.ErrOrderNotFound) ||
+		errors.Is(err, services.ErrOrderTenantMismatch) ||
+		errors.Is(err, services.ErrOrderHasPayments) ||
+		errors.Is(err, services.ErrOrderHasDue) ||
+		errors.Is(err, services.ErrOrderOverpaid) ||
+		errors.Is(err, services.ErrPaymentExceedsDue) {
+		return err.Error()
+	}
 	return "internal error"
 }
 
@@ -1500,7 +1511,7 @@ func (h *AdminHandler) HoldPOSOrder(c *gin.Context) {
 	}
 	ok, err := h.posOrderService.HoldOrder(id, c.GetInt("restaurantID"), c.GetInt("outletID"), userID, "manual")
 	if err != nil {
-		c.JSON(http.StatusConflict, gin.H{"error": safeError(err)})
+		posStatusError(c, err)
 		return
 	}
 	if !ok {
@@ -1592,15 +1603,7 @@ func (h *AdminHandler) CancelPOSOrder(c *gin.Context) {
 		return
 	}
 	if err := h.posOrderService.CancelOrder(id, c.GetInt("restaurantID"), c.GetInt("outletID")); err != nil {
-		if errors.Is(err, services.ErrOrderHasPayments) {
-			c.JSON(http.StatusConflict, gin.H{"error": safeError(err)})
-			return
-		}
-		if errors.Is(err, services.ErrInvalidOrderTransition) || errors.Is(err, services.ErrOrderNotFound) || errors.Is(err, services.ErrOrderTenantMismatch) {
-			c.JSON(http.StatusConflict, gin.H{"error": safeError(err)})
-			return
-		}
-		c.JSON(http.StatusConflict, gin.H{"error": safeError(err)})
+		posStatusError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"cancelled": true})
