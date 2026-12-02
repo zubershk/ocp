@@ -323,7 +323,7 @@ Tech-OCP/
 │   ├── uploads/                  # Menu item product photos
 │   ├── .env.example              # Environment template
 │   └── go.mod / go.sum
-├── frontend/                     # React frontend (customer site + admin)
+├── frontend/                     # React frontend (customer site + admin + desktop Electron shell)
 │   ├── src/
 │   │   ├── pages/                # 20+ pages (see full list below)
 │   │   ├── components/           # Reusable UI components
@@ -334,6 +334,7 @@ Tech-OCP/
 │   │   ├── services/             # API calls, cart persistence
 │   │   ├── data/                 # Static fallback data (~100+ menu items, offers, blog)
 │   │   └── types/                # TypeScript interfaces
+│   ├── electron/                 # Desktop app (main.cjs, preload.cjs, icon.png)
 │   ├── public/                   # PWA manifest, service worker, offline page, favicon
 │   ├── vercel.json               # Vercel deployment config with security headers
 │   ├── package.json
@@ -1210,7 +1211,7 @@ send a PR. We are happy to mentor first-time contributors.
 
 ## Desktop App
 
-OCP is available as a native desktop application for Windows, macOS, and Linux. The desktop app bundles the Go backend and runs entirely on your machine — no server or cloud hosting required.
+OCP is available as a native desktop application for Windows, macOS, and Linux. The desktop app is **fully self-contained** — it bundles the Go backend with embedded SQLite (no PostgreSQL to install, no external server, no user setup). Download, install, and open it — your data stays on your machine.
 
 ### Download
 
@@ -1218,23 +1219,45 @@ Get the latest release from [GitHub Releases](https://github.com/zubershk/ocp/re
 
 | Platform | Download | Notes |
 |----------|----------|-------|
-| Windows | [OCP-Desktop-Windows.zip](https://github.com/zubershk/ocp/releases/latest/download/OCP-Desktop-Windows.zip) | Extract and run `Orange Cheese Pizza.exe` |
-| macOS | [OCP-Desktop-macOS.zip](https://github.com/zubershk/ocp/releases/latest/download/OCP-Desktop-macOS.zip) | Extract and run `Orange Cheese Pizza.app` |
-| Linux | [OCP-Desktop-Linux.tar.gz](https://github.com/zubershk/ocp/releases/latest/download/OCP-Desktop-Linux.tar.gz) | Extract and run `Orange Cheese Pizza` |
+| Windows | [OCP-Setup-1.0.7.exe](https://github.com/zubershk/ocp/releases/latest/download/OCP-Setup-1.0.7.exe) | NSIS installer; extract and run |
+| macOS | [OCP-1.0.7-arm64.dmg](https://github.com/zubershk/ocp/releases/latest/download/OCP-1.0.7-arm64.dmg) | Drag to Applications |
+| Linux | [OCP-1.0.7.AppImage](https://github.com/zubershk/ocp/releases/latest/download/OCP-1.0.7.AppImage) | Make executable and run |
+
+Auto-updates check on startup and prompt before downloading or installing (no silent updates).
 
 ### Requirements
-- **PostgreSQL 16+** must be installed and running on localhost:5432
-- Database: `ocp` with user `ocp` and password `ocp`
-- The app checks for PostgreSQL on startup and shows setup instructions if missing
+- **None** — no PostgreSQL, no external database, no server, no cloud account
+- Embedded SQLite database lives in your app data folder (`%APPDATA%\frontend\data\ocp.db` on Windows, `~/Library/Application Support/frontend/data/ocp.db` on macOS, `~/.local/share/frontend/data/ocp.db` on Linux)
+- Bot binds to `127.0.0.1:8090` only (loopback — never exposed to LAN)
 
 ### Build from source
 ```bash
-# Windows
-.\Deploy-Desktop.ps1
+# All platforms (from repo root)
+cd frontend
+npm ci --ignore-scripts
+npm run build:desktop       # Vite build + Electron installer
 
-# Linux/macOS
-bash scripts/build-desktop.sh
+# Windows installer
+npx electron-builder --win
+
+# macOS installer
+npx electron-builder --mac
+
+# Linux installer
+npx electron-builder --linux
 ```
+
+### Desktop features
+- Opens directly to `/admin` (no marketing landing page)
+- Auto-authenticates using per-install admin key (generated on first run)
+- Native menu bar (Orders Ctrl+1, POS Ctrl+2, Chats Ctrl+3, Menu Ctrl+4, Fullscreen F11)
+- System tray with show/hide and quit
+- Single-instance lock (second launch focuses existing window)
+- Crash recovery dialog (restart or quit on unexpected backend exit)
+- Data backup via Admin → Settings → Data Backup
+- Route-aware window titles ("OCP — Admin", "OCP — POS")
+- Print receipts via Electron silent print (no popups)
+- Auto-updater requires explicit user permission before download and before install
 
 ## License
 
