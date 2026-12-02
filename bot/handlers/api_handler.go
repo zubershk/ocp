@@ -102,10 +102,9 @@ func SecurityHeaders() gin.HandlerFunc {
 		// origin also serves the React app, so allow its own assets (scripts,
 		// styles, images, fonts, manifest) plus the APIs it calls.
 		if isDesktopMode() && !strings.HasPrefix(c.Request.URL.Path, "/api/") &&
-			!strings.HasPrefix(c.Request.URL.Path, "/admin/") &&
 			c.Request.URL.Path != "/health" && c.Request.URL.Path != "/ready" {
 			c.Header("Content-Security-Policy",
-				"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "+
+				"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "+
 					"img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https:; "+
 					"manifest-src 'self'; frame-ancestors 'none'")
 		} else {
