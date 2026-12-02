@@ -1,13 +1,13 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "1.0.5",
+  "version": "1.0.7",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "build:desktop": "cross-env VITE_API_BASE_URL=\"\" tsc -b && cross-env VITE_API_BASE_URL=\"\" vite build",
+    "build:desktop": "cross-env VITE_API_BASE_URL=\"\" VITE_DESKTOP=1 tsc -b && cross-env VITE_API_BASE_URL=\"\" VITE_DESKTOP=1 vite build",
     "lint": "oxlint",
     "preview": "vite preview",
     "electron:dev": "concurrently \"npm run dev\" \"wait-on http://localhost:5173 && electron .\"",
@@ -61,6 +61,7 @@
   "build": {
     "appId": "com.ocp.desktop",
     "productName": "OCP",
+    "icon": "electron/icon.png",
     "directories": {
       "output": "dist-electron"
     },
@@ -82,12 +83,10 @@
       "target": "nsis"
     },
     "mac": {
-      "target": "dmg",
-      "icon": "electron/icon.icns"
+      "target": "dmg"
     },
     "linux": {
-      "target": "AppImage",
-      "icon": "electron/icon.png"
+      "target": "AppImage"
     },
     "nsis": {
       "oneClick": false,
@@ -98,6 +97,9 @@
       "owner": "zubershk",
       "repo": "ocp"
     }
+  },
+  "overrides": {
+    "tar": "^8.0.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
