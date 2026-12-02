@@ -79,12 +79,12 @@ export default function TokenAction({ mode }: { mode: Mode }) {
                 <div>
                   <label htmlFor="new-password" className="text-xs font-medium text-zinc-700">New password</label>
                   <input id="new-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-                    className="mt-1.5 w-full px-3 py-3 rounded-2xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20" />
+                    className="mt-1.5 w-full px-3 py-3 rounded-2xl border border-zinc-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500" />
                 </div>
                 <div>
                   <label htmlFor="confirm-password" className="text-xs font-medium text-zinc-700">Confirm password</label>
                   <input id="confirm-password" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)}
-                    className="mt-1.5 w-full px-3 py-3 rounded-2xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20" />
+                    className="mt-1.5 w-full px-3 py-3 rounded-2xl border border-zinc-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500" />
                 </div>
               </>
             )}

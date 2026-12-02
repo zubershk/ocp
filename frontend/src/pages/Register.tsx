@@ -128,7 +128,7 @@ export default function Register() {
                   onChange={(e) => setName(e.target.value)}
                   placeholder="John Doe"
                   autoComplete="name"
-                  className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 text-base transition-all min-h-[44px]"
+                  className="w-full px-4 py-3 rounded-xl border border-stone-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 text-base transition-all min-h-[44px]"
                 />
               </div>
 
@@ -141,7 +141,7 @@ export default function Register() {
                   type="email"
                   placeholder="you@example.com"
                   autoComplete="email"
-                  className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 text-base transition-all min-h-[44px]"
+                  className="w-full px-4 py-3 rounded-xl border border-stone-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 text-base transition-all min-h-[44px]"
                 />
               </div>
 
@@ -154,7 +154,7 @@ export default function Register() {
                   type="password"
                   placeholder="••••••••"
                   autoComplete="new-password"
-                  className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 text-base transition-all min-h-[44px]"
+                  className="w-full px-4 py-3 rounded-xl border border-stone-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 text-base transition-all min-h-[44px]"
                 />
               </div>
 
@@ -167,7 +167,7 @@ export default function Register() {
                   type="password"
                   placeholder="••••••••"
                   autoComplete="new-password"
-                  className="w-full px-4 py-3 rounded-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 text-base transition-all min-h-[44px]"
+                  className="w-full px-4 py-3 rounded-xl border border-stone-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 text-base transition-all min-h-[44px]"
                 />
               </div>
 
@@ -184,10 +184,10 @@ export default function Register() {
                     inputMode="numeric"
                     placeholder="98765 43210"
                     autoComplete="tel"
-                    className="flex-1 px-4 py-3 rounded-r-xl border border-stone-200 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 text-base transition-all min-h-[44px]"
+                    className="flex-1 px-4 py-3 rounded-r-xl border border-stone-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 text-base transition-all min-h-[44px]"
                   />
                 </div>
-                <p className="text-[11px] text-zinc-400 mt-1">
+                <p className="text-[11px] text-zinc-600 mt-1">
                   Optional — links your WhatsApp order history to this account.
                 </p>
               </div>

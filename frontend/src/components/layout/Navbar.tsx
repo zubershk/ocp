@@ -155,7 +155,7 @@ export default function Navbar() {
                   transition-all duration-200
                   ${customer
                     ? 'bg-zinc-900 text-white hover:bg-zinc-800 shadow-sm'
-                    : 'text-zinc-600 border border-stone-200 hover:text-zinc-900 hover:bg-stone-50'
+                    : 'text-zinc-600 border border-zinc-500 hover:text-zinc-900 hover:bg-stone-50'
                   }
                 `}
                 style={!customer ? { borderColor: undefined } : undefined}

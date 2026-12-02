@@ -146,7 +146,7 @@ export default function OnboardingWizard({ phone, onComplete }: Props) {
                       type="text"
                       value={form.name}
                       onChange={(e) => set('name', e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl border border-stone-200 bg-white text-sm focus:border-brand-400 focus:ring-2 focus:ring-brand-100 outline-none transition-all"
+                      className="w-full px-4 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all"
                       placeholder="My Pizza Shop"
                     />
                   </div>
@@ -156,10 +156,10 @@ export default function OnboardingWizard({ phone, onComplete }: Props) {
                       type="tel"
                       value={form.phone}
                       onChange={(e) => set('phone', e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl border border-stone-200 bg-white text-sm focus:border-brand-400 focus:ring-2 focus:ring-brand-100 outline-none transition-all"
+                      className="w-full px-4 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all"
                       placeholder="919876543210"
                     />
-                    <p className="text-xs text-zinc-400 mt-1">10-digit number with country code (e.g. 919876543210)</p>
+                    <p className="text-xs text-zinc-600 mt-1">10-digit number with country code (e.g. 919876543210)</p>
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-zinc-700 mb-1.5">Address</label>
@@ -167,7 +167,7 @@ export default function OnboardingWizard({ phone, onComplete }: Props) {
                       type="text"
                       value={form.address}
                       onChange={(e) => set('address', e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl border border-stone-200 bg-white text-sm focus:border-brand-400 focus:ring-2 focus:ring-brand-100 outline-none transition-all"
+                      className="w-full px-4 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all"
                       placeholder="Shop 12, Main Street, Mumbai"
                     />
                   </div>
@@ -191,7 +191,7 @@ export default function OnboardingWizard({ phone, onComplete }: Props) {
                       type="text"
                       value={form.opening_hours}
                       onChange={(e) => set('opening_hours', e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl border border-stone-200 bg-white text-sm focus:border-brand-400 focus:ring-2 focus:ring-brand-100 outline-none transition-all"
+                      className="w-full px-4 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all"
                       placeholder="11:00 AM – 11:00 PM"
                     />
                   </div>
@@ -201,7 +201,7 @@ export default function OnboardingWizard({ phone, onComplete }: Props) {
                       type="text"
                       value={form.delivery_area}
                       onChange={(e) => set('delivery_area', e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl border border-stone-200 bg-white text-sm focus:border-brand-400 focus:ring-2 focus:ring-brand-100 outline-none transition-all"
+                      className="w-full px-4 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all"
                       placeholder="e.g., Mira Road, Borivali, Andheri (comma separated)"
                     />
                   </div>
@@ -211,7 +211,7 @@ export default function OnboardingWizard({ phone, onComplete }: Props) {
                       type="text"
                       value={form.payment_info}
                       onChange={(e) => set('payment_info', e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl border border-stone-200 bg-white text-sm focus:border-brand-400 focus:ring-2 focus:ring-brand-100 outline-none transition-all"
+                      className="w-full px-4 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all"
                       placeholder="Cash, UPI on delivery"
                     />
                   </div>
@@ -228,16 +228,16 @@ export default function OnboardingWizard({ phone, onComplete }: Props) {
                 <h2 className="font-heading font-bold text-2xl text-zinc-900">WhatsApp Connection</h2>
                 <p className="text-zinc-500 mt-1 text-sm">Connect WhatsApp so customers can order via message.</p>
 
-                <div className="mt-8 bg-stone-50 border border-stone-200 rounded-2xl p-6">
+                <div className="mt-8 bg-stone-50 border border-zinc-500 rounded-2xl p-6">
                   <h3 className="font-semibold text-zinc-900 text-sm mb-3">How it works</h3>
                   <ol className="space-y-3 text-sm text-zinc-600">
                     <li className="flex gap-3">
                       <span className="w-6 h-6 rounded-lg bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center shrink-0">1</span>
-                      <span>Open Evolution GO at <code className="bg-white px-1.5 py-0.5 rounded text-xs border border-stone-200">http://localhost:8080</code></span>
+                      <span>Open Evolution GO at <code className="bg-white px-1.5 py-0.5 rounded text-xs border border-zinc-500">http://localhost:8080</code></span>
                     </li>
                     <li className="flex gap-3">
                       <span className="w-6 h-6 rounded-lg bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center shrink-0">2</span>
-                      <span>Create an instance named <code className="bg-white px-1.5 py-0.5 rounded text-xs border border-stone-200">OCP</code></span>
+                      <span>Create an instance named <code className="bg-white px-1.5 py-0.5 rounded text-xs border border-zinc-500">OCP</code></span>
                     </li>
                     <li className="flex gap-3">
                       <span className="w-6 h-6 rounded-lg bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center shrink-0">3</span>
@@ -245,7 +245,7 @@ export default function OnboardingWizard({ phone, onComplete }: Props) {
                     </li>
                     <li className="flex gap-3">
                       <span className="w-6 h-6 rounded-lg bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center shrink-0">4</span>
-                      <span>Set the webhook URL to <code className="bg-white px-1.5 py-0.5 rounded text-xs border border-stone-200">http://YOUR_SERVER:8090/webhook/evolution</code></span>
+                      <span>Set the webhook URL to <code className="bg-white px-1.5 py-0.5 rounded text-xs border border-zinc-500">http://YOUR_SERVER:8090/webhook/evolution</code></span>
                     </li>
                   </ol>
                 </div>

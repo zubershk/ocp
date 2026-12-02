@@ -259,7 +259,7 @@ export default function Checkout() {
                   autoComplete="name"
                   aria-invalid={!!showFieldError('name')}
                   aria-describedby={showFieldError('name') ? 'err-name' : undefined}
-                  className={`mt-1.5 w-full px-3.5 py-2.5 rounded-full border focus:outline-none focus:ring-2 focus:ring-brand-200 focus:border-brand-400 transition-all text-sm ${showFieldError('name') ? 'border-red-300 bg-red-50/50' : 'border-stone-200'}`}
+                  className={`mt-1.5 w-full px-3.5 py-2.5 rounded-full border focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all text-sm ${showFieldError('name') ? 'border-red-500 bg-red-50/50' : 'border-zinc-500'}`}
                   placeholder="Your name"
                 />
                 {showFieldError('name') && <p id="err-name" className="text-xs text-red-600 mt-1">{showFieldError('name')}</p>}
@@ -277,7 +277,7 @@ export default function Checkout() {
                   maxLength={13}
                   aria-invalid={!!showFieldError('phone')}
                   aria-describedby={showFieldError('phone') ? 'err-phone' : undefined}
-                  className={`mt-1.5 w-full px-3.5 py-2.5 rounded-full border focus:outline-none focus:ring-2 focus:ring-brand-200 focus:border-brand-400 transition-all text-sm ${showFieldError('phone') ? 'border-red-300 bg-red-50/50' : 'border-stone-200'}`}
+                  className={`mt-1.5 w-full px-3.5 py-2.5 rounded-full border focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all text-sm ${showFieldError('phone') ? 'border-red-500 bg-red-50/50' : 'border-zinc-500'}`}
                   placeholder="10-digit mobile"
                 />
                 {showFieldError('phone') && <p id="err-phone" className="text-xs text-red-600 mt-1">{showFieldError('phone')}</p>}
@@ -294,7 +294,7 @@ export default function Checkout() {
                   autoComplete="email"
                   aria-invalid={!!showFieldError('email')}
                   aria-describedby={showFieldError('email') ? 'err-email' : undefined}
-                  className={`mt-1.5 w-full px-3.5 py-2.5 rounded-full border focus:outline-none focus:ring-2 focus:ring-brand-200 focus:border-brand-400 transition-all text-sm ${showFieldError('email') ? 'border-red-300 bg-red-50/50' : 'border-stone-200'}`}
+                  className={`mt-1.5 w-full px-3.5 py-2.5 rounded-full border focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all text-sm ${showFieldError('email') ? 'border-red-500 bg-red-50/50' : 'border-zinc-500'}`}
                   placeholder="For order updates"
                 />
                 {showFieldError('email') && <p id="err-email" className="text-xs text-red-600 mt-1">{showFieldError('email')}</p>}
@@ -359,7 +359,7 @@ export default function Checkout() {
                     id="field-landmark"
                     value={form.landmark}
                     onChange={(e) => update({ landmark: e.target.value })}
-                    className="mt-1.5 w-full px-3.5 py-2.5 rounded-full border border-stone-200 focus:outline-none focus:ring-2 focus:ring-brand-200 focus:border-brand-400 transition-all text-sm"
+                    className="mt-1.5 w-full px-3.5 py-2.5 rounded-full border border-zinc-500 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all text-sm"
                     placeholder="Near..."
                   />
                 </div>
@@ -373,7 +373,7 @@ export default function Checkout() {
                     autoComplete="address-level2"
                     aria-invalid={!!showFieldError('city')}
                     aria-describedby={showFieldError('city') ? 'err-city' : undefined}
-                    className={`mt-1.5 w-full px-3.5 py-2.5 rounded-full border focus:outline-none focus:ring-2 focus:ring-brand-200 focus:border-brand-400 transition-all text-sm ${showFieldError('city') ? 'border-red-300 bg-red-50/50' : 'border-stone-200'}`}
+                    className={`mt-1.5 w-full px-3.5 py-2.5 rounded-full border focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all text-sm ${showFieldError('city') ? 'border-red-500 bg-red-50/50' : 'border-zinc-500'}`}
                     placeholder="Your area or city"
                   />
                   {showFieldError('city') && <p id="err-city" className="text-xs text-red-600 mt-1">{showFieldError('city')}</p>}
@@ -391,7 +391,7 @@ export default function Checkout() {
                     maxLength={6}
                     aria-invalid={!!showFieldError('postal')}
                     aria-describedby={showFieldError('postal') ? 'err-postal' : undefined}
-                    className={`mt-1.5 w-full px-3.5 py-2.5 rounded-full border focus:outline-none focus:ring-2 focus:ring-brand-200 focus:border-brand-400 transition-all text-sm ${showFieldError('postal') ? 'border-red-300 bg-red-50/50' : 'border-stone-200'}`}
+                    className={`mt-1.5 w-full px-3.5 py-2.5 rounded-full border focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all text-sm ${showFieldError('postal') ? 'border-red-500 bg-red-50/50' : 'border-zinc-500'}`}
                     placeholder="e.g., 123456"
                   />
                   {showFieldError('postal') && <p id="err-postal" className="text-xs text-red-600 mt-1">{showFieldError('postal')}</p>}

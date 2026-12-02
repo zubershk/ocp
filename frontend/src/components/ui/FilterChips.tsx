@@ -22,7 +22,7 @@ export default function FilterChips({ filters, active, onChange }: FilterChipsPr
           className={`shrink-0 snap-start inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 whitespace-nowrap ${
             active === f.id
               ? 'bg-brand-600 text-white shadow-sm shadow-brand-600/20'
-              : 'bg-white text-zinc-600 border border-stone-200 hover:border-brand-300 hover:text-brand-600'
+              : 'bg-white text-zinc-600 border border-zinc-500 hover:border-brand-600 hover:text-brand-600'
           }`}
         >
           {f.icon}

@@ -385,8 +385,8 @@ export default function Order() {
                     </button>
                   ))}
                 </div>
-                <input value={reviewTitle} onChange={(e) => setReviewTitle(e.target.value)} placeholder="Headline (optional)" maxLength={120} className="mt-3 w-full px-4 py-2.5 rounded-full border border-stone-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
-                <textarea value={reviewBody} onChange={(e) => setReviewBody(e.target.value)} placeholder="How was the food? (optional)" rows={3} maxLength={2000} className="mt-2 w-full px-4 py-2.5 rounded-full border border-stone-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                <input value={reviewTitle} onChange={(e) => setReviewTitle(e.target.value)} placeholder="Headline (optional)" maxLength={120} className="mt-3 w-full px-4 py-2.5 rounded-full border border-zinc-500 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500" />
+                <textarea value={reviewBody} onChange={(e) => setReviewBody(e.target.value)} placeholder="How was the food? (optional)" rows={3} maxLength={2000} className="mt-2 w-full px-4 py-2.5 rounded-full border border-zinc-500 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500" />
                 {reviewError && <p className="mt-2 text-xs text-red-600">{reviewError}</p>}
                 <button onClick={submitReview} disabled={reviewState === 'sending'} className="mt-3 inline-flex items-center gap-1.5 px-6 py-3 rounded-full bg-brand-600 text-white text-sm font-semibold hover:bg-brand-700 disabled:opacity-50 transition cursor-pointer shadow-[0_2px_8px_rgba(0,0,0,0.06)]">
                   <Send size={14} /> {reviewState === 'sending' ? 'Sending…' : 'Submit review'}

@@ -80,7 +80,7 @@ export default function SearchAutocomplete({ items, onSelect }: SearchAutocomple
           onBlur={() => setTimeout(() => setFocused(false), 200)}
           onKeyDown={handleKeyDown}
           placeholder="Search for pizza, burgers, pasta..."
-          className="w-full pl-12 pr-20 py-3.5 rounded-2xl border border-stone-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-400 transition-all shadow-sm"
+          className="w-full pl-12 pr-20 py-3.5 rounded-2xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all shadow-sm"
           aria-label="Search menu"
           aria-expanded={showDropdown}
           role="combobox"

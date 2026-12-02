@@ -180,7 +180,7 @@ export function SearchBar({ items, placeholder = 'Search for a dish or cuisine..
                     className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
                       dietaryFilter === d
                         ? 'bg-brand-600 text-white shadow-[0_2px_8px_rgba(0,0,0,0.1)]'
-                        : 'bg-white text-zinc-600 border border-stone-200 hover:bg-stone-50'
+                        : 'bg-white text-zinc-600 border border-zinc-500 hover:bg-stone-50'
                     }`}
                   >
                     {dietaryLabel[d]}
@@ -210,7 +210,7 @@ export function SearchBar({ items, placeholder = 'Search for a dish or cuisine..
                       setQuery(recent);
                       setOpenDropdown(true);
                     }}
-                    className="px-3 py-1.5 rounded-full bg-white border border-stone-200 text-xs text-zinc-600 hover:bg-stone-50 hover:text-brand-600 hover:border-brand-300 transition-all"
+                    className="px-3 py-1.5 rounded-full bg-white border border-zinc-500 text-xs text-zinc-600 hover:bg-stone-50 hover:text-brand-600 hover:border-brand-600 transition-all"
                   >
                     <Clock size={12} className="mr-1" />
                     {recent}

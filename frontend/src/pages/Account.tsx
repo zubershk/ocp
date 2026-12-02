@@ -91,7 +91,7 @@ export default function Account() {
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Your account</h1>
           <p className="text-sm text-zinc-500 mt-1">Same number for web and WhatsApp - one history, one tap reorder.</p>
         </div>
-        <button onClick={async () => { await logout(); nav('/r/login'); }} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-zinc-200 bg-white text-sm font-semibold hover:bg-zinc-50 transition shrink-0">
+        <button onClick={async () => { await logout(); nav('/r/login'); }} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-zinc-500 bg-white text-sm font-semibold hover:bg-zinc-50 transition shrink-0">
           <LogOut size={14} /> <span className="hidden sm:inline">Sign out</span>
         </button>
       </div>
@@ -149,7 +149,7 @@ export default function Account() {
       {activeTab === 'overview' && (
         <div className="grid lg:grid-cols-2 gap-6">
           {/* Last order */}
-          <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-6">
+          <div className="bg-white rounded-2xl border border-zinc-500 shadow-sm p-6">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-semibold inline-flex items-center gap-2"><Package size={16} /> Last order</h3>
               {lastOrder && <Link to={`/r/order/${lastOrder.id}`} className="text-xs font-semibold text-orange-600 hover:underline">View all</Link>}
@@ -167,7 +167,7 @@ export default function Account() {
                 </div>
                 <div className="flex gap-2 pt-2">
                   <Link to={`/r/order/${lastOrder.id}`} className="flex-1 py-2 rounded-xl bg-zinc-900 text-white text-center text-sm font-semibold hover:bg-black transition">View details</Link>
-                  <Link to="/r/menu" className="flex-1 py-2 rounded-xl bg-white border border-zinc-200 text-center text-sm font-semibold hover:bg-zinc-50 transition">Reorder</Link>
+                  <Link to="/r/menu" className="flex-1 py-2 rounded-xl bg-white border border-zinc-500 text-center text-sm font-semibold hover:bg-zinc-50 transition">Reorder</Link>
                 </div>
               </div>
             ) : (
@@ -181,7 +181,7 @@ export default function Account() {
 
           {/* Quick info */}
           <div className="space-y-4">
-            <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-6">
+            <div className="bg-white rounded-2xl border border-zinc-500 shadow-sm p-6">
               <h3 className="font-semibold inline-flex items-center gap-2 mb-4"><MapPin size={16} /> Default address</h3>
               {customer.default_address ? (
                 <p className="text-sm text-zinc-600 leading-relaxed">{customer.default_address}</p>
@@ -204,7 +204,7 @@ export default function Account() {
       )}
 
       {activeTab === 'orders' && (
-        <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-2xl border border-zinc-500 shadow-sm overflow-hidden">
           <div className="px-6 py-4 border-b border-zinc-100 flex items-center justify-between">
             <h2 className="font-semibold inline-flex items-center gap-2"><Package size={16} /> Order history</h2>
             <span className="text-xs px-2.5 py-1 rounded-full bg-zinc-900 text-white font-bold">{orders.length}</span>
@@ -250,7 +250,7 @@ export default function Account() {
       )}
 
       {activeTab === 'settings' && (
-        <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-6 space-y-6">
+        <div className="bg-white rounded-2xl border border-zinc-500 shadow-sm p-6 space-y-6">
           <div>
             <h3 className="font-semibold inline-flex items-center gap-2"><Settings size={16} /> Account settings</h3>
             <p className="text-xs text-zinc-500 mt-1">Manage your profile and preferences.</p>
@@ -258,24 +258,24 @@ export default function Account() {
           <div className="space-y-4">
             <div>
               <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wide">Name</label>
-              <input value={settingsName} onChange={(e) => setSettingsName(e.target.value)} className="mt-1.5 w-full px-4 py-2.5 rounded-xl border border-zinc-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              <input value={settingsName} onChange={(e) => setSettingsName(e.target.value)} className="mt-1.5 w-full px-4 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500" />
             </div>
             <div>
               <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wide">Phone</label>
               {customer.phone ? (
-                <input value={`+91 ${customer.phone}`} readOnly className="mt-1.5 w-full px-4 py-2.5 rounded-xl border border-zinc-200 bg-zinc-50 text-sm font-mono" />
+                <input value={`+91 ${customer.phone}`} readOnly className="mt-1.5 w-full px-4 py-2.5 rounded-xl border border-zinc-500 bg-zinc-50 text-sm font-mono" />
               ) : (
-                <input value={settingsPhone} onChange={(e) => setSettingsPhone(e.target.value)} placeholder="10-digit mobile number" className="mt-1.5 w-full px-4 py-2.5 rounded-xl border border-zinc-200 bg-white text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-500" />
+                <input value={settingsPhone} onChange={(e) => setSettingsPhone(e.target.value)} placeholder="10-digit mobile number" className="mt-1.5 w-full px-4 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm font-mono focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500" />
               )}
-              <p className="text-[11px] text-zinc-400 mt-1">{customer.phone ? 'Phone is your identity and cannot be changed.' : 'Add a phone number to sync with WhatsApp orders.'}</p>
+              <p className="text-[11px] text-zinc-600 mt-1">{customer.phone ? 'Phone is your identity and cannot be changed.' : 'Add a phone number to sync with WhatsApp orders.'}</p>
             </div>
             <div>
               <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wide">Email</label>
-              <input value={settingsEmail} onChange={(e) => setSettingsEmail(e.target.value)} placeholder="you@example.com" className="mt-1.5 w-full px-4 py-2.5 rounded-xl border border-zinc-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              <input value={settingsEmail} onChange={(e) => setSettingsEmail(e.target.value)} placeholder="you@example.com" className="mt-1.5 w-full px-4 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500" />
             </div>
             <div>
               <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wide">Default address</label>
-              <textarea value={settingsAddress} onChange={(e) => setSettingsAddress(e.target.value)} rows={2} placeholder="Your delivery address" className="mt-1.5 w-full px-4 py-2.5 rounded-xl border border-zinc-200 bg-white text-sm resize-none focus:outline-none focus:ring-2 focus:ring-brand-500" />
+              <textarea value={settingsAddress} onChange={(e) => setSettingsAddress(e.target.value)} rows={2} placeholder="Your delivery address" className="mt-1.5 w-full px-4 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm resize-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500" />
             </div>
           </div>
           <div className="pt-4 border-t border-zinc-100 flex items-center justify-between gap-3">

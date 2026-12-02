@@ -468,7 +468,7 @@ export function PromoCardsEditor({
               rows={10}
               spellCheck={false}
               aria-invalid={!!jsonError}
-              className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 font-mono text-[12px] leading-relaxed focus:border-brand-400 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
+              className="w-full rounded-xl border border-stone-500 bg-white px-3.5 py-2.5 font-mono text-[12px] leading-relaxed focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)]"
             />
             {jsonError ? (
               <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-red-600">
