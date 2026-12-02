@@ -103,6 +103,7 @@ jobs:
         if: runner.os == 'Windows'
         working-directory: bot
         run: |
+          New-Item -ItemType Directory -Force -Path ../frontend/electron/resources/bot | Out-Null
           $env:CGO_ENABLED = "0"
           go build -ldflags="-s -w" -o ../frontend/electron/resources/bot/bot-ocp.exe .
 
@@ -110,6 +111,7 @@ jobs:
         if: runner.os != 'Windows'
         working-directory: bot
         run: |
+          mkdir -p ../frontend/electron/resources/bot
           CGO_ENABLED=0 go build -ldflags="-s -w" -o ../frontend/electron/resources/bot/bot-ocp .
 
       # Evolution GO (WhatsApp gateway) is optional and disabled by default
@@ -127,21 +129,21 @@ jobs:
         working-directory: frontend
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: npm run build && npx electron-builder --win --publish never
+        run: npm run build:desktop && npx electron-builder --win --publish never
 
       - name: Build installer (macOS)
         if: runner.os == 'macOS'
         working-directory: frontend
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: npm run build && npx electron-builder --mac --publish never
+        run: npm run build:desktop && npx electron-builder --mac --publish never
 
       - name: Build installer (Linux)
         if: runner.os == 'Linux'
         working-directory: frontend
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: npm run build && npx electron-builder --linux --publish never
+        run: npm run build:desktop && npx electron-builder --linux --publish never
 
       # Keep only shippable artifacts (installer + update metadata + blockmaps).
       - name: Collect artifacts (Windows)
@@ -163,6 +165,22 @@ jobs:
           cp *.dmg *.AppImage *.zip *.tar.gz ../../release-assets/ 2>/dev/null || true
           cp *.blockmap ../../release-assets/ 2>/dev/null || true
           cp latest-*.yml ../../release-assets/ 2>/dev/null || true
+
+      # Fail the job if no installer or update metadata was produced — a green
+      # build with a missing release asset is worse than a red one.
+      - name: Verify release assets
+        shell: bash
+        run: |
+          shopt -s nullglob
+          assets=(release-assets/*)
+          if [ ${#assets[@]} -eq 0 ]; then echo "No release assets produced"; exit 1; fi
+          found=0
+          for f in "${assets[@]}"; do
+            case "$f" in
+              *.exe|*.dmg|*.AppImage|*.zip|*.tar.gz) found=1 ;;
+            esac
+          done
+          if [ "$found" -eq 0 ]; then echo "No installer found in release assets"; exit 1; fi
 
       - uses: actions/upload-artifact@v4
         with:
