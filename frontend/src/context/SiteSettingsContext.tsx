@@ -379,7 +379,14 @@ function applyCSSVars(brand: BrandSettings) {
 }
 
 function applySEO(seo: SEOSettings, brand?: BrandSettings) {
-  if (seo.meta_title) {
+  // In the desktop app the native window title is route-aware; don't let the
+  // storefront's SEO title overwrite it on /admin and /pos.
+  const isDesktop = import.meta.env.VITE_DESKTOP === '1' ||
+    Boolean((window as unknown as { electron?: { isDesktop?: boolean } }).electron?.isDesktop);
+  const path = window.location.pathname;
+  if (isDesktop && (path.startsWith('/admin') || path.startsWith('/pos'))) {
+    document.title = path.startsWith('/pos') ? 'OCP — POS' : 'OCP — Admin';
+  } else if (seo.meta_title) {
     document.title = seo.meta_title;
   }
   // Brand page saves the favicon under brand.favicon_url; SEO settings

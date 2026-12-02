@@ -15,7 +15,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch {}
-  const title = data.title || 'Orange Cheese Pizza';
+  const title = data.title || 'OCP';
   const options = {
     body: data.body || 'You have a new update.',
     icon: '/favicon.svg',
