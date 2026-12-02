@@ -290,23 +290,23 @@ export default function CheckoutPanel({
           {/* Actions — compact bill-flow mode keeps Discount/Modify + Cancel; Hold/Receipt live in the bill action row */}
           <div className="grid grid-cols-2 gap-2">
             {canDiscount ? (
-              <button type="button" onClick={() => setDiscOpen(true)} disabled={!orderOpen} className="h-11 rounded-xl border-2 border-zinc-200 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 hover:border-zinc-400 disabled:opacity-40 active:scale-[0.98]">
+              <button type="button" onClick={() => setDiscOpen(true)} disabled={!orderOpen} className="h-11 rounded-xl border-2 border-zinc-500 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 hover:border-zinc-600 disabled:opacity-40 active:scale-[0.98]">
                 <Tag size={15} /> Discount
               </button>
             ) : (
-              <button type="button" onClick={onModify} disabled={!orderOpen} className="h-11 rounded-xl border-2 border-zinc-200 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 hover:border-zinc-400 disabled:opacity-40 active:scale-[0.98]">
+              <button type="button" onClick={onModify} disabled={!orderOpen} className="h-11 rounded-xl border-2 border-zinc-500 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 hover:border-zinc-600 disabled:opacity-40 active:scale-[0.98]">
                 <Undo2 size={15} /> Modify items
               </button>
             )}
-            <button type="button" onClick={onCancel} disabled={!orderOpen || !canCancel} title={!canCancel ? 'Cancelling requires a manager' : 'Cancel this order'} className="h-11 rounded-xl border-2 border-zinc-200 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 text-red-600 hover:border-red-300 hover:bg-red-50 disabled:opacity-40 active:scale-[0.98]">
+            <button type="button" onClick={onCancel} disabled={!orderOpen || !canCancel} title={!canCancel ? 'Cancelling requires a manager' : 'Cancel this order'} className="h-11 rounded-xl border-2 border-zinc-500 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 text-red-600 hover:border-red-300 hover:bg-red-50 disabled:opacity-40 active:scale-[0.98]">
               <XCircle size={15} /> Cancel
             </button>
             {!compact && (
               <>
-                <button type="button" onClick={onHold} disabled={!orderOpen} className="h-11 rounded-xl border-2 border-zinc-200 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 hover:border-zinc-400 disabled:opacity-40 active:scale-[0.98]">
+                <button type="button" onClick={onHold} disabled={!orderOpen} className="h-11 rounded-xl border-2 border-zinc-500 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 hover:border-zinc-600 disabled:opacity-40 active:scale-[0.98]">
                   <Pause size={15} /> Hold
                 </button>
-                <button type="button" onClick={onReceipt} className="h-11 rounded-xl border-2 border-zinc-200 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 hover:border-zinc-400 active:scale-[0.98]">
+                <button type="button" onClick={onReceipt} className="h-11 rounded-xl border-2 border-zinc-500 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 hover:border-zinc-600 active:scale-[0.98]">
                   <ReceiptText size={15} /> Receipt
                 </button>
               </>
@@ -364,7 +364,7 @@ export default function CheckoutPanel({
                 aria-checked={method === m.value}
                 onClick={() => setMethod(m.value)}
                 className={`h-14 rounded-2xl font-bold inline-flex flex-col items-center justify-center gap-1 border-2 transition-all active:scale-[0.97] ${
-                  method === m.value ? 'bg-zinc-950 text-white border-zinc-950' : 'bg-white text-zinc-600 border-zinc-200 hover:border-zinc-400'
+                  method === m.value ? 'bg-zinc-950 text-white border-zinc-950' : 'bg-white text-zinc-600 border-zinc-500 hover:border-zinc-600'
                 }`}
               >
                 {m.icon}
