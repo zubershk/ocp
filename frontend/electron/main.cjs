@@ -100,12 +100,83 @@ function getSecrets() {
     otpPepper: crypto.randomBytes(32).toString('hex'),
     webhookSecret: crypto.randomBytes(24).toString('hex'),
     evolutionKey: crypto.randomBytes(24).toString('hex'),
+    evolutionInstanceToken: crypto.randomBytes(16).toString('hex'), // persist across restarts (#17)
   };
+  // Backfill for installs created before this field existed.
+  if (!installSecrets.evolutionInstanceToken) {
+    installSecrets.evolutionInstanceToken = crypto.randomBytes(16).toString('hex');
+    try { fs.writeFileSync(path.join(getDataDir(), 'secrets.json'), JSON.stringify(installSecrets), { mode: 0o600 }); } catch {}
+  }
   try {
     fs.mkdirSync(getDataDir(), { recursive: true, mode: 0o700 });
     fs.writeFileSync(file, JSON.stringify(installSecrets), { mode: 0o600 });
   } catch (e) { console.error('Failed to persist secrets:', e); }
   return installSecrets;
+}
+
+// ── Desktop config (mode + hosted account) ──
+// Stored separately from secrets.json. secrets.json is the local bot's machine
+// identity; config.json holds the user's choice of local vs cloud backend.
+let desktopConfigCache = null;
+const DEFAULT_DESKTOP_CONFIG = Object.freeze({ mode: 'local', hostedApiUrl: '', hostedAdminKey: '' });
+
+function getDesktopConfig() {
+  if (desktopConfigCache) return desktopConfigCache;
+  const file = path.join(getDataDir(), 'config.json');
+  try {
+    if (fs.existsSync(file)) {
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+      let mode = parsed.mode === 'cloud' ? 'cloud' : 'local';
+      const hostedApiUrl = typeof parsed.hostedApiUrl === 'string' ? parsed.hostedApiUrl.trim().replace(/\/+$/, '') : '';
+      const hostedAdminKey = typeof parsed.hostedAdminKey === 'string' ? parsed.hostedAdminKey.trim() : '';
+      // Cloud mode with missing creds is invalid — fall back to local (#2).
+      if (mode === 'cloud' && (!hostedApiUrl || !hostedAdminKey)) {
+        console.warn('[cloud] invalid stored config (missing creds) — falling back to local');
+        mode = 'local';
+      }
+      desktopConfigCache = { mode, hostedApiUrl, hostedAdminKey };
+      return desktopConfigCache;
+    }
+  } catch (e) { console.error('Failed to read desktop config:', e); }
+  desktopConfigCache = { ...DEFAULT_DESKTOP_CONFIG };
+  return desktopConfigCache;
+}
+
+function setDesktopConfig(patch) {
+  const current = getDesktopConfig();
+  const next = {
+    mode: patch && patch.mode === 'cloud' ? 'cloud' : 'local',
+    hostedApiUrl: typeof patch?.hostedApiUrl === 'string' ? patch.hostedApiUrl.trim().replace(/\/+$/, '') : current.hostedApiUrl,
+    hostedAdminKey: typeof patch?.hostedAdminKey === 'string' ? patch.hostedAdminKey.trim() : current.hostedAdminKey,
+  };
+  if (next.mode === 'cloud') {
+    if (!next.hostedApiUrl || !next.hostedAdminKey) {
+      throw new Error('Hosted URL and admin key are required for cloud mode');
+    }
+    let parsed;
+    try { parsed = new URL(next.hostedApiUrl); } catch (e) { throw new Error('Invalid hosted URL'); }
+    // Only http(s) is a valid API origin (#2).
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('Hosted URL must use http or https');
+    }
+    // Reject URLs with a path prefix — the proxy targets origin only (#15).
+    if (parsed.pathname !== '/' && parsed.pathname !== '') {
+      throw new Error('Hosted URL must not include a path');
+    }
+  }
+  try {
+    fs.mkdirSync(getDataDir(), { recursive: true, mode: 0o700 });
+    // Atomic write: temp file + rename so a crash can't leave truncated config (#2).
+    const file = path.join(getDataDir(), 'config.json');
+    const tmp = file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    console.error('Failed to persist desktop config:', e);
+    throw new Error('Could not save backend mode: ' + e.message);
+  }
+  desktopConfigCache = next;
+  return next;
 }
 
 // ── Backend lifecycle (embedded SQLite — no external DB needed) ──
@@ -116,6 +187,7 @@ function startBackend() {
     const dataDir = getDataDir();
     if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
 
+    const cfg = getDesktopConfig();
     const dbFile = path.join(dataDir, 'ocp.db');
     const env = {
       ...process.env,
@@ -144,66 +216,99 @@ function startBackend() {
       OCP_DESKTOP_FRONTEND_DIR: app.isPackaged
         ? path.join(process.resourcesPath, 'frontend-dist')
         : path.join(__dirname, '..', 'dist'),
+      // Cloud mode: local bot still hosts the SPA, but proxies API/admin
+      // calls to the hosted backend with the hosted account key.
+      OCP_CLOUD_API_URL: cfg.mode === 'cloud' ? cfg.hostedApiUrl : '',
+      OCP_CLOUD_ADMIN_KEY: cfg.mode === 'cloud' ? cfg.hostedAdminKey : '',
     };
 
     const botDir = path.join(__dirname, '..', '..', 'bot');
-    botProcess = spawn(botPath, [], { env, stdio: ['ignore', 'pipe', 'pipe'], cwd: botDir });
+    let startAttempts = 0;
+    const maxStartAttempts = 5;
 
-    botProcess.stdout.on('data', (data) => console.log(`[bot] ${data.toString().trim()}`));
-    botProcess.stderr.on('data', (data) => console.error(`[bot:err] ${data.toString().trim()}`));
-    botProcess.on('error', (err) => {
-      console.error('Failed to start bot:', err);
-      reject(err);
-    });
-    botProcess.on('exit', (code) => {
-      console.log(`Bot exited with code ${code}`);
-      botProcess = null;
-      // Unexpected crash: tell the user and offer a restart so the window
-      // isn't left permanently blank.
-      if (!stopping && mainWindow && !mainWindow.isDestroyed()) {
-        dialog.showMessageBox(mainWindow, {
-          type: 'error',
-          title: 'Backend stopped',
-          message: `The OCP backend stopped unexpectedly (exit code ${code}).`,
-          buttons: ['Restart', 'Quit'],
-        }).then((r) => {
-          if (r.response === 0) {
-            stopping = false;
-            startBackend().catch((e) => dialog.showErrorBox('Restart failed', e.message));
-          } else {
-            app.quit();
-          }
-        });
-      }
-    });
+    function startBot() {
+      botProcess = spawn(botPath, [], { env, stdio: ['ignore', 'pipe', 'pipe'], cwd: botDir });
 
-    const maxAttempts = 60;
-    let attempts = 0;
-    let finished = false;
-    const finish = (fn, arg) => { if (!finished) { finished = true; clearInterval(check); fn(arg); } };
-    const check = setInterval(() => {
-      attempts++;
-      http.get(`http://127.0.0.1:${BOT_PORT}/health`, (res) => {
-        res.resume(); // consume response so sockets don't leak
-        if (res.statusCode === 200 && botProcess) finish(resolve);
-      }).on('error', () => {
-        if (attempts >= maxAttempts) finish(reject, new Error('Bot failed to start within 30 seconds'));
+      botProcess.stdout.on('data', (data) => console.log(`[bot] ${data.toString().trim()}`));
+      botProcess.stderr.on('data', (data) => console.error(`[bot:err] ${data.toString().trim()}`));
+      botProcess.on('error', (err) => {
+        console.error('Failed to start bot:', err);
+        reject(err);
       });
-    }, 500);
+      botProcess.on('exit', (code) => {
+        console.log(`Bot exited with code ${code}`);
+        botProcess = null;
+        // If the bot exited quickly (likely port conflict) and we haven't
+        // exhausted retries, try again after a short delay.
+        if (!stopping && startAttempts < maxStartAttempts) {
+          startAttempts++;
+          console.log(`Bot exited quickly (code ${code}), retrying in 2s...`);
+          setTimeout(startBot, 2000);
+          return;
+        }
+        // Unexpected crash: tell the user and offer a restart so the window
+        // isn't left permanently blank.
+        if (!stopping && mainWindow && !mainWindow.isDestroyed()) {
+          dialog.showMessageBox(mainWindow, {
+            type: 'error',
+            title: 'Backend stopped',
+            message: `The OCP backend stopped unexpectedly (exit code ${code}).`,
+            buttons: ['Restart', 'Quit'],
+          }).then((r) => {
+            if (r.response === 0) {
+              stopping = false;
+              startBackend().catch((e) => dialog.showErrorBox('Restart failed', e.message));
+            } else {
+              app.quit();
+            }
+          });
+        }
+      });
+
+      const maxAttempts = 120;
+      let attempts = 0;
+      let finished = false;
+      const finish = (fn, arg) => { if (!finished) { finished = true; clearInterval(check); fn(arg); } };
+      const check = setInterval(() => {
+        attempts++;
+        http.get(`http://127.0.0.1:${BOT_PORT}/health`, (res) => {
+          res.resume(); // consume response so sockets don't leak
+          if (res.statusCode === 200 && botProcess) finish(resolve);
+        }).on('error', () => {
+          if (attempts >= maxAttempts) finish(reject, new Error('Bot failed to start within 60 seconds'));
+        });
+      }, 500);
+    }
+
+    startBot();
   });
 }
 
 let stopping = false;
 function stopBackend() {
-  stopping = true;
-  if (botProcess) {
-    botProcess.kill('SIGTERM');
-    botProcess = null;
-  }
-  if (evolutionProcess) {
-    evolutionProcess.kill('SIGTERM');
-    evolutionProcess = null;
-  }
+  return new Promise((resolve) => {
+    stopping = true;
+    if (botProcess) {
+      if (botProcess.exitCode !== null) {
+        // Process already exited
+        botProcess = null;
+        resolve();
+      } else {
+        botProcess.once('exit', () => {
+          botProcess = null;
+          // Give Windows time to release port 8090 after process exit
+          setTimeout(resolve, 5000);
+        });
+        botProcess.kill('SIGTERM'); // SIGTERM works on Windows via CTRL+C event
+      }
+    } else {
+      resolve();
+    }
+    if (evolutionProcess) {
+      evolutionProcess.kill(); // No signal argument — uses TerminateProcess on Windows
+      evolutionProcess = null;
+    }
+  });
 }
 
 // ── Window management ──
@@ -227,7 +332,8 @@ function createWindow() {
 
   mainWindow.loadURL(`http://localhost:${BOT_PORT}`);
 
-  mainWindow.webContents.openDevTools();
+  // Only expose DevTools in development — first-run users shouldn't see it.
+  if (isDev) mainWindow.webContents.openDevTools();
 
   mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
     console.error('Failed to load:', validatedURL, errorCode, errorDescription);
@@ -370,7 +476,31 @@ function registerIPC() {
     if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url);
     else if (typeof url === 'string' && /^tel:/i.test(url)) shell.openExternal(url);
   });
-  ipcMain.handle('get-admin-key', () => getSecrets().adminKey);
+  ipcMain.handle('get-admin-key', () => {
+    // In cloud mode the renderer must use the hosted account key (the local
+    // machine key is meaningless to the hosted backend).
+    const cfg = getDesktopConfig();
+    return cfg.mode === 'cloud' ? cfg.hostedAdminKey : getSecrets().adminKey;
+  });
+  ipcMain.handle('get-desktop-config', () => getDesktopConfig());
+  ipcMain.handle('set-desktop-config', async (_e, patch) => {
+    const next = setDesktopConfig(patch);
+    // Restart the local bot so it picks up the new proxy env, then reload the
+    // window so all renderer state re-initialises against the new mode.
+    try {
+      await stopBackend();
+      stopping = false;
+      // Windows needs longer to release port 8090 after process exit.
+      await new Promise((r) => setTimeout(r, 5000));
+      await startBackend();
+      // Rebuild the native menu so the Backend menu reflects the new mode (#5).
+      registerNativeMenu();
+      mainWindow?.reload();
+    } catch (err) {
+      dialog.showErrorBox('Switch failed', err.message);
+    }
+    return next;
+  });
   ipcMain.handle('print-receipt', async (_e, html, options = {}) => {
     if (!mainWindow) return { ok: false, error: 'no window' };
     const win = new BrowserWindow({
@@ -434,13 +564,38 @@ function registerNativeMenu() {
       ],
     },
     {
+      label: 'Backend',
+      submenu: [
+        {
+          label: getDesktopConfig().mode === 'cloud' ? '✓ Connected to hosted account' : '✓ Local (this machine)',
+          enabled: false,
+        },
+        { type: 'separator' },
+        { label: 'Switch to Local (self-contained)', click: () => {
+          setDesktopConfig({ mode: 'local' });
+        } },
+        { label: 'Connect to Hosted Account…', click: () => {
+          // Electron has no native text-input dialog; collect credentials in
+          // the renderer Settings page (desktop-only Backend Mode card).
+          mainWindow?.webContents.send('navigate-to', '/admin/settings');
+          dialog.showMessageBox(mainWindow, {
+            type: 'info', title: 'Connect to hosted account',
+            message: 'Open Settings → Backend Mode to enter your hosted URL and admin key.',
+            buttons: ['OK'],
+          });
+        } },
+      ],
+    },
+    {
       label: 'Help',
       submenu: [
         { label: 'Check for Updates', click: () => checkForUpdates(true) },
         { label: 'About OCP', click: () => dialog.showMessageBox(mainWindow, {
           type: 'info', title: 'About OCP',
           message: `OCP — Your Restaurant. Your Platform. No Commission. (v${app.getVersion()})`,
-          detail: 'Self-hosted ordering platform. All data stays on this machine.',
+          detail: getDesktopConfig().mode === 'cloud'
+            ? `Connected to ${getDesktopConfig().hostedApiUrl}`
+            : 'Self-hosted ordering platform. All data stays on this machine.',
         }) },
       ],
     },
