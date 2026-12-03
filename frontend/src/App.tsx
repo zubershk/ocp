@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import Navbar from './components/layout/Navbar';
 import Footer from './components/layout/Footer';
@@ -61,6 +61,8 @@ const AdminPaymentMethods = lazy(() => import('./pages/AdminPaymentMethods'));
 const AdminCombos = lazy(() => import('./pages/AdminCombos'));
 const AdminCoupons = lazy(() => import('./pages/AdminCoupons'));
 const POS = lazy(() => import('./pages/POS'));
+// Desktop-only: web builds never fetch this module (guarded below).
+const DesktopOnboardingGate = lazy(() => import('./components/desktop/DesktopOnboardingGate'));
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } },
@@ -161,10 +163,28 @@ function ScrollToTop() {
 
 function AppRoutes() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const isDesktop =
+    import.meta.env.VITE_DESKTOP === '1' ||
+    Boolean((window as unknown as { electron?: { isDesktop?: boolean } }).electron?.isDesktop);
+
+  // Desktop-only: handle navigate-to IPC from the native menu (#6).
+  useEffect(() => {
+    if (!isDesktop) return;
+    const el = (window as unknown as { electron?: { onNavigate?: (cb: (route: string) => void) => () => void } }).electron;
+    if (!el?.onNavigate) return;
+    const unsub = el.onNavigate((route) => navigate(route));
+    return () => unsub();
+  }, [isDesktop, navigate]);
 
   return (
     <>
     <ScrollToTop />
+    {isDesktop && (
+      <Suspense fallback={null}>
+        <DesktopOnboardingGate />
+      </Suspense>
+    )}
     <Routes location={location} key={location.pathname}>
       {/* Desktop app: redirect landing page to admin panel */}
       <Route path="/" element={<Navigate to="/admin" replace />} />

@@ -100,7 +100,9 @@ export default function Admin() {
     const el = (window as unknown as { electron?: { isDesktop?: boolean; getAdminKey?: () => Promise<string> } }).electron;
     if (!el?.isDesktop || !el.getAdminKey) return;
     el.getAdminKey().then((key) => {
-      if (key && key !== getAdminKey()) { setAdminKey(key); setAuthed(true); }
+      // The onboarding gate may have already stored the same key — always
+      // mark authed when a key exists, don't only react to a *change*.
+      if (key) { setAdminKey(key); setAuthed(true); }
     }).catch(() => {});
   }, []);
   const [tab, setTab] = useState('active');
