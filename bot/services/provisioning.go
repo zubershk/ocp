@@ -66,8 +66,11 @@ func ProvisionRestaurant(orgName, restName, slug, ownerName, ownerKeyHash string
 	 VALUES ($1,'Main Outlet','main',true,0) ON CONFLICT (restaurant_id, slug) DO NOTHING RETURNING id`, restID).Scan(&outletID)
 	if err == sql.ErrNoRows {
 		// outlet already exists for this restaurant — fetch it (idempotent retry)
-		_ = tx.QueryRow(`SELECT id FROM outlets WHERE restaurant_id=$1 AND slug='main'`, restID).Scan(&outletID)
+		refetchErr := tx.QueryRow(`SELECT id FROM outlets WHERE restaurant_id=$1 AND slug='main'`, restID).Scan(&outletID)
 		if outletID == 0 {
+			if refetchErr != nil {
+				return 0, 0, 0, 0, fmt.Errorf("outlet refetch: %w", refetchErr)
+			}
 			return 0, 0, 0, 0, fmt.Errorf("outlet: %w", err)
 		}
 	} else if err != nil {
@@ -193,14 +196,81 @@ func GetRestaurantBySlug(slug string) (int, error) {
 
 func GetOnboarding(restaurantID int) map[string]interface{} {
 	var step string
-	var completed []string
+	var completedRaw interface{}
 	var data []byte
 	var complete bool
-	err := database.DB.QueryRow(`SELECT current_step, completed_steps, data, is_complete FROM onboarding_progress WHERE restaurant_id=$1`, restaurantID).Scan(&step, &completed, &data, &complete)
+	err := database.DB.QueryRow(`SELECT current_step, completed_steps, data, is_complete FROM onboarding_progress WHERE restaurant_id=$1`, restaurantID).Scan(&step, &completedRaw, &data, &complete)
 	if err != nil {
 		return map[string]interface{}{"current_step": "business_info", "completed_steps": []string{}, "is_complete": false}
 	}
-	return map[string]interface{}{"current_step": step, "completed_steps": completed, "data": string(data), "is_complete": complete}
+	return map[string]interface{}{"current_step": step, "completed_steps": parseCompletedSteps(completedRaw), "data": string(data), "is_complete": complete}
+}
+
+// parseCompletedSteps handles three representations:
+//   - Postgres text[] scanned into []string by lib/pq
+//   - Postgres text[] scanned into []byte as an array literal {"a","b"} (#9)
+//   - embedded SQLite storing a JSON string ["a","b"]
+func parseCompletedSteps(raw interface{}) []string {
+	parse := func(b []byte) []string {
+		trimmed := strings.TrimSpace(string(b))
+		if strings.HasPrefix(trimmed, "[") {
+			var out []string
+			if json.Unmarshal([]byte(trimmed), &out) == nil {
+				return out
+			}
+		} else if strings.HasPrefix(trimmed, "{") {
+			return parsePGArray(trimmed)
+		}
+		return []string{}
+	}
+	switch v := raw.(type) {
+	case []string:
+		return v
+	case string:
+		return parse([]byte(v))
+	case []byte:
+		return parse(v)
+	}
+	return []string{}
+}
+
+// parsePGArray parses a PostgreSQL text[] literal like {"a","b","c\"d"}.
+func parsePGArray(s string) []string {
+	s = strings.TrimSpace(s)
+	if !strings.HasPrefix(s, "{") || !strings.HasSuffix(s, "}") {
+		return []string{}
+	}
+	inner := s[1 : len(s)-1]
+	if inner == "" {
+		return []string{}
+	}
+	var out []string
+	var cur strings.Builder
+	inQuotes := false
+	escaped := false
+	for _, r := range inner {
+		if escaped {
+			cur.WriteRune(r)
+			escaped = false
+			continue
+		}
+		if r == '\\' {
+			escaped = true
+			continue
+		}
+		if r == '"' {
+			inQuotes = !inQuotes
+			continue
+		}
+		if r == ',' && !inQuotes {
+			out = append(out, cur.String())
+			cur.Reset()
+			continue
+		}
+		cur.WriteRune(r)
+	}
+	out = append(out, cur.String())
+	return out
 }
 
 func SaveOnboarding(restaurantID int, payload map[string]interface{}) error {
@@ -231,9 +301,26 @@ func SaveOnboarding(restaurantID int, payload map[string]interface{}) error {
 			dataRaw = []byte("{}")
 		}
 	}
+	// completed_steps is TEXT[] on Postgres but has no native slice binding on
+	// embedded SQLite. Postgres parses a text parameter as an array literal;
+	// SQLite stores a JSON string that parseCompletedSteps reads back.
+	var stepsArg interface{}
+	if database.UseSQLite() {
+		b, _ := json.Marshal(completedSteps)
+		stepsArg = string(b)
+	} else {
+		parts := make([]string, len(completedSteps))
+		for i, s := range completedSteps {
+			// Escape backslash first, then quote (#20).
+			esc := strings.ReplaceAll(s, `\`, `\\`)
+			esc = strings.ReplaceAll(esc, `"`, `\"`)
+			parts[i] = `"` + esc + `"`
+		}
+		stepsArg = "{" + strings.Join(parts, ",") + "}"
+	}
 	_, err := database.DB.Exec(`INSERT INTO onboarding_progress (restaurant_id, current_step, completed_steps, data, is_complete)
 	 VALUES ($1,$2,$3,$4::jsonb,$5) ON CONFLICT (restaurant_id) DO UPDATE SET current_step=EXCLUDED.current_step, completed_steps=EXCLUDED.completed_steps, data=EXCLUDED.data, is_complete=EXCLUDED.is_complete, updated_at=NOW()`,
-		restaurantID, step, completedSteps, string(dataRaw), complete)
+		restaurantID, step, stepsArg, string(dataRaw), complete)
 	if err != nil {
 		return err
 	}
