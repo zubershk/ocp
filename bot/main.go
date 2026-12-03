@@ -532,9 +532,18 @@ func main() {
 	if os.Getenv("DESKTOP_MODE") == "true" || os.Getenv("DESKTOP_MODE") == "1" {
 		addr = "127.0.0.1:" + cfg.BotPort
 	}
+	// Cloud mode: keep this local bot as the UI/static host, but forward all
+	// API/admin calls to the hosted backend with the hosted admin key. The
+	// Electron SPA keeps talking to localhost, so no frontend changes, no
+	// browser CORS, and the existing single-build approach all still work.
+	var rootHandler http.Handler = router
+	if cp := handlers.NewCloudProxy(); cp != nil {
+		rootHandler = cp.Wrap(router)
+	}
+
 	srv := &http.Server{
 		Addr:           addr,
-		Handler:        router,
+		Handler:        rootHandler,
 		ReadTimeout:    time.Duration(cfg.ReadTimeoutSecs) * time.Second,
 		WriteTimeout:   time.Duration(cfg.WriteTimeoutSecs) * time.Second,
 		IdleTimeout:    time.Duration(cfg.IdleTimeoutSecs) * time.Second,
