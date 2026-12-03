@@ -13,10 +13,13 @@ contextBridge.exposeInMainWorld('electron', {
   navigate: (route) => ipcRenderer.send('navigate', route),
   setWindowTitle: (title) => ipcRenderer.send('set-window-title', title),
   onNavigate: (callback) => {
-    ipcRenderer.on('navigate-to', (_e, route) => callback(route));
-    return () => ipcRenderer.removeAllListeners('navigate-to');
+    const handler = (_e, route) => callback(route);
+    ipcRenderer.on('navigate-to', handler);
+    return () => ipcRenderer.removeListener('navigate-to', handler);
   },
   getAdminKey: () => ipcRenderer.invoke('get-admin-key'),
+  getDesktopConfig: () => ipcRenderer.invoke('get-desktop-config'),
+  setDesktopConfig: (patch) => ipcRenderer.invoke('set-desktop-config', patch),
   printReceipt: (html, options) => ipcRenderer.invoke('print-receipt', html, options),
   backupData: () => ipcRenderer.invoke('backup-data'),
 });
