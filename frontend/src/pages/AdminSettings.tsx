@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Save, Plus, Pencil, Trash2, MapPin, Phone, Clock, Store, AlertTriangle, Palette, FileText, Tag, Image, MessageSquare, Settings, Database } from 'lucide-react';
+import { Save, Plus, Pencil, Trash2, MapPin, Phone, Clock, Store, AlertTriangle, Palette, FileText, Tag, Image, MessageSquare, Settings, Database, RotateCcw } from 'lucide-react';
 import { adminFetch, getAdminKey } from '../services/api';
 import { useToast } from '../context/ToastContext';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
@@ -44,6 +44,38 @@ export default function AdminSettings() {
   const [showOutletModal, setShowOutletModal] = useState(false);
   const [outletForm, setOutletForm] = useState({ slug: '', name: '', address: '', phones: '', delivery_hours: '11:00 AM to 04:00 AM', online_ordering: true, sort_order: '0' });
   const [backingUp, setBackingUp] = useState(false);
+  const [desktopCfg, setDesktopCfg] = useState<{ mode: 'local' | 'cloud'; hostedApiUrl: string; hostedAdminKey: string } | null>(null);
+  const [hostedUrl, setHostedUrl] = useState('');
+  const [hostedKey, setHostedKey] = useState('');
+  const [switching, setSwitching] = useState(false);
+
+  const isDesktop = typeof window !== 'undefined' && Boolean((window as unknown as { electron?: { isDesktop?: boolean } }).electron?.isDesktop);
+
+  useEffect(() => {
+    if (!isDesktop) return;
+    const el = (window as unknown as { electron?: { getDesktopConfig?: () => Promise<{ mode: 'local' | 'cloud'; hostedApiUrl: string; hostedAdminKey: string }> } }).electron;
+    el?.getDesktopConfig?.().then((cfg) => {
+      setDesktopCfg(cfg);
+      setHostedUrl(cfg.hostedApiUrl || '');
+      setHostedKey(cfg.hostedAdminKey || '');
+    }).catch(() => undefined);
+  }, [isDesktop]);
+
+  const switchMode = async (mode: 'local' | 'cloud') => {
+    const el = (window as unknown as { electron?: { setDesktopConfig?: (patch: unknown) => Promise<unknown> } }).electron;
+    if (!el?.setDesktopConfig) return;
+    setSwitching(true);
+    try {
+      await el.setDesktopConfig(mode === 'cloud'
+        ? { mode: 'cloud', hostedApiUrl: hostedUrl, hostedAdminKey: hostedKey }
+        : { mode: 'local' });
+      toast.push({ type: 'success', title: 'Backend switched', message: 'Restarting connection…' });
+      setTimeout(() => window.location.reload(), 800);
+    } catch (e) {
+      toast.push({ type: 'error', title: 'Switch failed', message: e instanceof Error ? e.message : 'Unknown error' });
+      setSwitching(false);
+    }
+  };
 
   const outletsQuery = useQuery({
     queryKey: ['admin-outlets'],
@@ -129,6 +161,21 @@ export default function AdminSettings() {
       toast.push({ type: 'error', title: 'Backup failed', message: e instanceof Error ? e.message : 'Unknown error' });
     } finally {
       setBackingUp(false);
+    }
+  };
+
+  const handleReRunSetup = async () => {
+    try {
+      // Reset both flags so the desktop gate shows the wizard on next load.
+      localStorage.removeItem('ocp_desktop_onboarding_complete');
+      await adminFetch('/admin/onboarding', {
+        method: 'PUT',
+        body: JSON.stringify({ current_step: 'business_info', is_complete: false }),
+      }).catch(() => undefined);
+      toast.push({ type: 'success', title: 'Setup will restart', message: 'Reloading…' });
+      setTimeout(() => window.location.reload(), 400);
+    } catch (e) {
+      toast.push({ type: 'error', title: 'Could not reset setup', message: e instanceof Error ? e.message : 'Unknown error' });
     }
   };
 
@@ -325,6 +372,55 @@ export default function AdminSettings() {
         </Button>
         <p className="text-[11px] text-zinc-400 mt-2">Includes the SQLite DB plus WAL/SHM sidecars. Store the file safely — you’ll need it to restore after reinstalling.</p>
       </Card>
+
+      {/* Desktop-only: local vs hosted backend mode */}
+      {isDesktop && desktopCfg && (
+        <Card className="mt-6 p-6 border-border">
+          <h2 className="font-semibold flex items-center gap-2"><Database size={16} /> Backend Mode</h2>
+          <p className="text-xs text-zinc-500 mt-1">Choose where OCP stores and reads data.</p>
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <button type="button" onClick={() => desktopCfg.mode !== 'local' && switchMode('local')} disabled={switching}
+              aria-pressed={desktopCfg.mode === 'local'}
+              className={`rounded-xl border-2 p-4 text-left min-h-[44px] ${desktopCfg.mode === 'local' ? 'border-brand-600 bg-brand-50' : 'border-zinc-500 bg-white'}`}>
+              <span className="block font-semibold text-sm text-zinc-900">Local (this machine)</span>
+              <span className="block text-xs text-zinc-600 mt-1">Self-contained SQLite. No internet needed.</span>
+            </button>
+            <button type="button" onClick={() => desktopCfg.mode !== 'cloud' && switchMode('cloud')} disabled={switching || !hostedUrl.trim() || !hostedKey.trim()}
+              aria-pressed={desktopCfg.mode === 'cloud'}
+              className={`rounded-xl border-2 p-4 text-left min-h-[44px] ${desktopCfg.mode === 'cloud' ? 'border-brand-600 bg-brand-50' : 'border-zinc-500 bg-white'}`}>
+              <span className="block font-semibold text-sm text-zinc-900">Hosted account</span>
+              <span className="block text-xs text-zinc-600 mt-1">Same account as the web app.</span>
+            </button>
+          </div>
+          {desktopCfg.mode === 'cloud' && (
+            <div className="mt-4 space-y-3">
+              <div>
+                <label htmlFor="ocp-hosted-url" className="block text-xs font-medium text-zinc-700">Hosted API URL</label>
+                <input id="ocp-hosted-url" value={hostedUrl} onChange={(e) => setHostedUrl(e.target.value)} placeholder="https://app.yourdomain.com" className="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500" />
+              </div>
+              <div>
+                <label htmlFor="ocp-hosted-key" className="block text-xs font-medium text-zinc-700">Hosted admin key</label>
+                <input id="ocp-hosted-key" type="password" value={hostedKey} onChange={(e) => setHostedKey(e.target.value)} placeholder="Your hosted account key" className="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500" />
+              </div>
+              <Button onClick={() => switchMode('cloud')} disabled={switching || !hostedUrl.trim() || !hostedKey.trim()} className="inline-flex items-center gap-1.5">
+                <Database size={14} /> {switching ? 'Connecting…' : 'Connect'}
+              </Button>
+            </div>
+          )}
+          <p className="text-[11px] text-zinc-600 mt-3">Local mode keeps everything on this computer. Hosted mode uses your web account — requires internet and HTTPS.</p>
+        </Card>
+      )}
+
+      {/* Desktop-only: re-run the first-run setup wizard */}
+      {typeof window !== 'undefined' && Boolean((window as unknown as { electron?: { isDesktop?: boolean } }).electron?.isDesktop) && (
+        <Card className="mt-6 p-6 border-border">
+          <h2 className="font-semibold flex items-center gap-2"><RotateCcw size={16} /> Setup</h2>
+          <p className="text-xs text-zinc-500 mt-1">Re-run the first-run setup to change your restaurant, register or printer choices.</p>
+          <Button variant="outline" onClick={handleReRunSetup} className="inline-flex items-center gap-1.5 mt-3">
+            <RotateCcw size={14} /> Re-run setup
+          </Button>
+        </Card>
+      )}
 
       <p className="text-center text-[11px] text-zinc-400 mt-6">Edits are live — no restart. Bot and site read same tables.</p>
       {confirmDelete && (
