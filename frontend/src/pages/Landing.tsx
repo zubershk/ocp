@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import {
   motion, AnimatePresence, useScroll, useSpring, useInView, useMotionValue,
   useMotionTemplate, useTransform, animate, useReducedMotion,
@@ -10,7 +10,7 @@ import {
   Clock, BookOpen, ChevronLeft, ChevronRight, Play, Pause, ArrowUp, Star, Copy,
 } from '../components/fa-icons';
 import { useSocial, useSEO } from '../context/SiteSettingsContext';
-import { useRestaurantName } from '../context/RestaurantContext';
+import { apiGet } from '../services/api';
 
 function GithubIcon({ size = 16, className = '' }: { size?: number; className?: string }) {
   return (
@@ -113,6 +113,7 @@ const capabilities = [
   { icon: Users, title: 'Team roles', desc: 'Owner, manager, kitchen and viewer see only what they need.', img: '/screenshots/admin-settings.png' },
   { icon: BarChart3, title: 'Campaign runner', desc: 'Bulk messages to tagged segments with live delivery progress.', img: '/screenshots/campaign-dashboard.png' },
   { icon: Smartphone, title: 'Installable storefront', desc: 'A fast web menu with cart, checkout and order tracking.', img: '/screenshots/storefront-home.png' },
+  { icon: Terminal, title: 'POS terminal', desc: 'Counter billing, payments, holds, tables and printing — offline-friendly.', img: '/screenshots/admin-pos.png' },
 ];
 
 const useCaseHighlights: Record<string, string[]> = {
@@ -137,7 +138,7 @@ const navLinks = [
 
 // GitHub "latest/download/<name>" resolves to the newest release that has an
 // asset with that exact name, so this keeps working across version bumps.
-const desktopDownloadUrl = 'https://github.com/zubershk/ocp/releases/latest/download/OCP.Setup.1.0.7.exe';
+const desktopDownloadUrl = 'https://github.com/zubershk/ocp/releases/latest/download/OCP%20Setup%201.0.7.exe';
 const desktopReleaseUrl = 'https://github.com/zubershk/ocp/releases/latest';
 
 const steps = [
@@ -296,13 +297,13 @@ function Faq() {
     <div className="mx-auto max-w-3xl divide-y divide-[#e5e7eb] border-y border-[#e5e7eb]">
       {faqs.map((f, i) => (
         <div key={f.q}>
-          <button type="button" onClick={() => setOpen(open === i ? null : i)} className="flex w-full items-center justify-between gap-4 px-2 py-5 text-left text-base font-medium text-[#212121]">
+          <button type="button" id={`faq-button-${i}`} aria-expanded={open === i} aria-controls={`faq-panel-${i}`} onClick={() => setOpen(open === i ? null : i)} className="flex w-full items-center justify-between gap-4 px-2 py-5 text-left text-base font-medium text-[#212121]">
             {f.q}
             <motion.span animate={{ rotate: open === i ? 180 : 0 }} className="text-[#616161]"><ChevronDown size={16} /></motion.span>
           </button>
           <AnimatePresence initial={false}>
             {open === i && (
-              <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25 }}>
+              <motion.div id={`faq-panel-${i}`} role="region" aria-labelledby={`faq-button-${i}`} initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.25 }}>
                 <p className="max-w-2xl px-2 pb-5 text-sm leading-relaxed text-[#5a5a5a]">{f.a}</p>
               </motion.div>
             )}
@@ -318,9 +319,9 @@ function Faq() {
 export default function Landing() {
   const social = useSocial();
   const seo = useSEO();
-  const restaurantName = useRestaurantName();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [stars, setStars] = useState<number | null>(null);
+  const [liveRepo, setLiveRepo] = useState<{ stars: number | null; forks: number | null; issues: number | null; tag: string | null; win: string | null; mac: string | null; linux: string | null; fetchedAt: Date | null }>({ stars: null, forks: null, issues: null, tag: null, win: null, mac: null, linux: null, fetchedAt: null });
+  const [liveInstance, setLiveInstance] = useState<{ items: number; avg: number; reviews: number; fetchedAt: Date } | null>(null);
   const [copied, setCopied] = useState(false);
   const [useCaseIndex, setUseCaseIndex] = useState(0);
   const [useCasePaused, setUseCasePaused] = useState(false);
@@ -353,14 +354,61 @@ export default function Landing() {
     return () => window.removeEventListener('mousemove', move);
   }, [cursorX, cursorY]);
 
+  // Live GitHub data (stars/forks/issues + latest-release download URLs), polled every 60s while visible.
   useEffect(() => {
-    const controller = new AbortController();
-    fetch('https://api.github.com/repos/zubershk/ocp', { signal: controller.signal })
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((data: { stargazers_count?: number }) => setStars(data.stargazers_count ?? null))
-      .catch(() => { /* keep the static fallback */ });
-    return () => controller.abort();
-  }, []);
+    if (!pageVisible) return;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const [repoRes, relRes] = await Promise.all([
+          fetch('https://api.github.com/repos/zubershk/ocp'),
+          fetch('https://api.github.com/repos/zubershk/ocp/releases/latest'),
+        ]);
+        if (cancelled) return;
+        const repo = repoRes.ok ? await repoRes.json() : null;
+        const rel = relRes.ok ? await relRes.json() : null;
+        const assets: { name: string; browser_download_url: string }[] = Array.isArray(rel?.assets) ? rel.assets : [];
+        const find = (re: RegExp) => assets.find((a) => re.test(a.name))?.browser_download_url ?? null;
+        setLiveRepo({
+          stars: repo?.stargazers_count ?? null,
+          forks: repo?.forks_count ?? null,
+          issues: repo?.open_issues_count ?? null,
+          tag: rel?.tag_name ?? null,
+          win: find(/Setup.*\.exe$/i) ?? find(/\.exe$/i),
+          mac: find(/\.dmg$/i),
+          linux: find(/\.AppImage$/i),
+          fetchedAt: new Date(),
+        });
+      } catch { /* keep last live values / static fallbacks */ }
+    };
+    load();
+    const id = window.setInterval(load, 60_000);
+    return () => { cancelled = true; window.clearInterval(id); };
+  }, [pageVisible]);
+
+  // Live instance data (menu size + approved-review summary from this deployment's API), polled every 30s while visible.
+  useEffect(() => {
+    if (!pageVisible) return;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const [menu, reviews] = await Promise.all([
+          apiGet<{ items?: unknown[] }>('/api/menu'),
+          apiGet<{ summary?: { average?: number; count?: number } }>('/api/reviews/summary'),
+        ]);
+        if (cancelled) return;
+        setLiveInstance({
+          items: Array.isArray(menu.items) ? menu.items.length : 0,
+          avg: reviews.summary?.average ?? 0,
+          reviews: reviews.summary?.count ?? 0,
+          fetchedAt: new Date(),
+        });
+      } catch { /* API unreachable from this deploy — live strip stays hidden, no fake data */ }
+    };
+    load();
+    const id = window.setInterval(load, 30_000);
+    return () => { cancelled = true; window.clearInterval(id); };
+  }, [pageVisible]);
 
   useEffect(() => {
     if (!copied) return;
@@ -428,6 +476,7 @@ export default function Landing() {
         .layered-shadow { box-shadow: 0 84px 24px rgba(0,0,0,0), 0 54px 22px rgba(0,0,0,0.01), 0 30px 18px rgba(0,0,0,0.04), 0 13px 13px rgba(0,0,0,0.08), 0 3px 7px rgba(0,0,0,0.09); }
         @media (prefers-reduced-transparency: reduce) { nav { background: #1a0f08 !important; backdrop-filter: none !important; } }
         @media (prefers-reduced-motion: reduce) { .marquee-track { animation: none !important; } }
+        :focus-visible { outline: 2px solid #fb923c; outline-offset: 2px; }
       `}</style>
 
       <a href="#main" className="sr-only focus:not-sr-only fixed left-4 top-4 z-[80] rounded bg-[#c2410c] px-4 py-2 text-sm font-medium text-white">Skip to content</a>
@@ -441,7 +490,7 @@ export default function Landing() {
         <div className="relative mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto_1fr] items-center gap-4 px-5">
           <motion.div initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-[#c2410c]"><span className="font-heading text-sm text-white">O</span></div>
-            <span className="font-heading text-sm text-white sm:text-base">{restaurantName || 'Restaurant'}</span>
+            <span className="font-heading text-sm text-white sm:text-base">OCP</span>
           </motion.div>
           <div className="hidden items-center gap-6 text-sm text-white/70 lg:flex">
             {navLinks.map(([label, href]) => <a key={label} href={href} className="whitespace-nowrap py-2 transition-colors hover:text-white">{label}</a>)}
@@ -511,6 +560,17 @@ export default function Landing() {
               );
             })}
           </motion.div>
+          {liveInstance && (
+            <p className="relative z-10 mt-6 text-center text-sm text-white/70" role="status">
+              <span className="mr-2 inline-block h-2 w-2 animate-pulse rounded-full bg-emerald-400" aria-hidden="true" />
+              Live from this instance:{' '}
+              <strong className="font-medium text-white">{liveInstance.items} menu items</strong>
+              {liveInstance.reviews > 0 && (
+                <> · <strong className="font-medium text-white">{liveInstance.avg.toFixed(1)}★</strong> from {liveInstance.reviews} approved reviews</>
+              )}
+              {' · updated '}{liveInstance.fetchedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </p>
+          )}
           </motion.div>
         </div>
       </section>
@@ -518,7 +578,8 @@ export default function Landing() {
       {/* Powered by marquee */}
       <section className="overflow-hidden border-b border-white/10 bg-[#150b05] py-6">
         <p className="eyebrow mb-5 text-center text-white/70">Powered by</p>
-        <div className="marquee-track">
+        <p className="sr-only">Built with {technology.join(', ')}.</p>
+        <div className="marquee-track" aria-hidden="true">
           {[...technology, ...technology].map((t, i) => (
             <span key={`${t}-${i}`} className="mx-6 whitespace-nowrap font-heading text-lg text-white/70">{t}</span>
           ))}
@@ -540,7 +601,7 @@ export default function Landing() {
                 <Reveal key={f.title} delay={i * 0.08}>
                   <TiltCard className="h-full overflow-hidden rounded-lg border border-[#e5e7eb]">
                     <div className="aspect-[16/10] w-full border-b border-[#e5e7eb] bg-[#faf7f4]">
-                      <img src={f.img} alt="" className="h-full w-full object-contain" />
+                      <img src={f.img} alt={`${f.title} screenshot`} loading="lazy" decoding="async" width={800} height={500} className="h-full w-full object-contain" />
                     </div>
                     <div className="p-6">
                       <Icon size={20} strokeWidth={1.5} className="text-[#c2410c]" />
@@ -564,9 +625,14 @@ export default function Landing() {
               <h2 className="mt-4 font-heading text-[#212121]">Any food business that takes orders</h2>
               <p className="mt-4 text-base leading-relaxed text-[#616161]">Business type, hours, payment labels and branding are configuration — not code.</p>
 
-              <div className="mt-8 border-t border-[#e5e7eb]" role="tablist" aria-label="Business types">
+              <div className="mt-8 border-t border-[#e5e7eb]" role="tablist" aria-label="Business types" onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+                if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); goCase(1); }
+                else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); goCase(-1); }
+                else if (e.key === 'Home') { e.preventDefault(); jumpCase(0); }
+                else if (e.key === 'End') { e.preventDefault(); jumpCase(useCases.length - 1); }
+              }}>
                 {useCases.map((u, i) => (
-                  <button key={u.key} type="button" role="tab" aria-selected={i === useCaseIndex} onClick={() => jumpCase(i)}
+                  <button key={u.key} type="button" role="tab" id={`uc-tab-${i}`} aria-selected={i === useCaseIndex} aria-controls="uc-panel" tabIndex={i === useCaseIndex ? 0 : -1} onClick={() => jumpCase(i)}
                     className={`group flex w-full items-center gap-3 border-b border-[#e5e7eb] px-3 py-4 text-left transition-colors ${i === useCaseIndex ? 'bg-white text-[#c2410c]' : 'text-[#616161] hover:bg-white/60'}`}>
                     <span className="caption-mono w-6 shrink-0">0{i + 1}</span>
                     <span className="flex-1 text-sm font-medium">{u.title}</span>
@@ -588,7 +654,7 @@ export default function Landing() {
                 onFocus={() => setUseCasePaused(true)} onBlur={() => setUseCasePaused(false)}
                 role="region" aria-label="Business type carousel">
                 <AnimatePresence mode="wait" custom={caseDirection} initial={false}>
-                  <motion.div key={activeCase.key} custom={caseDirection}
+                  <motion.div key={activeCase.key} id="uc-panel" role="tabpanel" aria-labelledby={`uc-tab-${useCaseIndex}`} custom={caseDirection}
                     variants={{
                       enter: (d: number) => ({ x: d > 0 ? 70 : -70, opacity: 0 }),
                       center: { x: 0, opacity: 1 },
@@ -598,7 +664,7 @@ export default function Landing() {
                     transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
                     className="grid lg:grid-cols-[1.05fr_0.95fr]">
                     <div className="aspect-[16/10] w-full bg-[#faf7f4]">
-                      <img src={activeCase.img} alt="" className="h-full w-full object-contain" />
+                      <img src={activeCase.img} alt={`${activeCase.title} screenshot`} loading="lazy" decoding="async" width={800} height={500} className="h-full w-full object-contain" />
                     </div>
                     <div className="p-8 lg:p-10">
                       <ActiveIcon size={30} strokeWidth={1.5} className="text-[#c2410c]" />
@@ -657,7 +723,7 @@ export default function Landing() {
               <Reveal key={name} delay={i * 0.05}>
                 <motion.figure whileHover={{ y: -6 }} transition={{ type: 'spring', stiffness: 260, damping: 22 }} className="overflow-hidden rounded-lg border border-[#e5e7eb]">
                   <div className="aspect-[16/10] w-full border-b border-[#e5e7eb] bg-[#faf7f4]">
-                    <img src={`/screenshots/${name}.png`} alt={`OCP ${name.replace(/-/g, ' ')} screen`} className="h-full w-full object-contain" />
+                    <img src={`/screenshots/${name}.png`} alt={`OCP ${name.replace(/-/g, ' ')} screen`} loading="lazy" decoding="async" width={800} height={500} className="h-full w-full object-contain" />
                   </div>
                   <figcaption className="px-4 py-3 text-sm text-[#212121]">{name.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}</figcaption>
                 </motion.figure>
@@ -691,13 +757,32 @@ export default function Landing() {
                 ))}
               </ul>
               <div className="mt-9 flex flex-wrap gap-3">
-                <MagneticLink href={desktopDownloadUrl} external className="inline-flex items-center gap-2 rounded bg-[#c2410c] px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-[#f97316]">
-                  Download for Windows <ArrowRight size={15} />
+                <MagneticLink href={liveRepo.win ?? desktopDownloadUrl} external className="inline-flex items-center gap-2 rounded bg-[#c2410c] px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-[#f97316]">
+                  Download for Windows{liveRepo.tag ? ` ${liveRepo.tag}` : ''} <ArrowRight size={15} />
                 </MagneticLink>
+                {liveRepo.mac && (
+                  <MagneticLink href={liveRepo.mac} external className="inline-flex items-center gap-2 rounded border border-[#d8cdc4] px-5 py-3 text-sm font-medium text-[#212121] transition-colors hover:bg-white">
+                    macOS <ArrowRight size={15} />
+                  </MagneticLink>
+                )}
+                {liveRepo.linux && (
+                  <MagneticLink href={liveRepo.linux} external className="inline-flex items-center gap-2 rounded border border-[#d8cdc4] px-5 py-3 text-sm font-medium text-[#212121] transition-colors hover:bg-white">
+                    Linux <ArrowRight size={15} />
+                  </MagneticLink>
+                )}
                 <MagneticLink href={desktopReleaseUrl} external className="inline-flex items-center gap-2 rounded border border-[#d8cdc4] px-5 py-3 text-sm font-medium text-[#212121] transition-colors hover:bg-white">
                   All releases <ArrowRight size={15} />
                 </MagneticLink>
               </div>
+              {liveRepo.fetchedAt && (
+                <p className="mt-4 text-xs text-[#616161]" role="status">
+                  Live from GitHub{liveRepo.tag ? ` · latest ${liveRepo.tag}` : ''}
+                  {liveRepo.stars !== null ? ` · ${liveRepo.stars.toLocaleString()} stars` : ''}
+                  {liveRepo.forks !== null ? ` · ${liveRepo.forks.toLocaleString()} forks` : ''}
+                  {liveRepo.issues !== null ? ` · ${liveRepo.issues.toLocaleString()} open issues` : ''}
+                  {' · updated '}{liveRepo.fetchedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </p>
+              )}
             </Reveal>
             <Reveal delay={0.1}>
               <div className="overflow-hidden rounded-lg border border-[#e5e7eb] bg-[#1a0f08] shadow-lg">
@@ -725,7 +810,7 @@ export default function Landing() {
           <Reveal className="mx-auto max-w-2xl text-center">
             <p className="eyebrow text-[#c2410c]">Getting started</p>
             <h2 className="mt-4 font-heading text-[#212121]">From clone to first order</h2>
-            <p className="mt-4 text-base text-[#616161]">Three commands and one QR scan. No external account is needed to evaluate the whole stack locally.</p>
+            <p className="mt-4 text-base text-[#616161]">Three commands and one QR scan. No external account is needed to evaluate the whole stack locally. This is the server deployment — the desktop app above instead runs everything on your machine with embedded SQLite.</p>
           </Reveal>
 
           <div className="mt-12 grid gap-10 lg:grid-cols-[0.95fr_1.05fr] lg:gap-16">
@@ -778,7 +863,7 @@ export default function Landing() {
                           <CheckCircle2 size={12} className="text-[#c2410c]" /> {meta.outcome}
                         </p>
                       </div>
-                      <img src={meta.img} alt="" className="hidden h-24 w-32 shrink-0 rounded border border-[#e5e7eb] object-contain sm:block" />
+                      <img src={meta.img} alt={`${s.title} screenshot`} loading="lazy" decoding="async" width={256} height={192} className="hidden h-24 w-32 shrink-0 rounded border border-[#e5e7eb] object-contain sm:block" />
                     </div>
                   </Reveal>
                 );
@@ -875,7 +960,7 @@ export default function Landing() {
               <h2 className="mt-4 font-heading text-[#212121]">Built in the open, maintained in the open</h2>
               <p className="mt-4 text-base leading-relaxed text-[#616161]">AGPL-3.0 licensed, with a documented architecture, a production checklist and CI that checks every module.</p>
               <div className="mt-8 grid grid-cols-3 gap-4 border-y border-[#e5e7eb] py-5">
-                {[['License', 'AGPL-3.0'], ['Screenshots', '21'], ['Checks', 'Green CI']].map(([label, value]) => (
+                {[['License', 'AGPL-3.0'], ['Stars', liveRepo.stars !== null ? liveRepo.stars.toLocaleString() : '—'], ['Forks', liveRepo.forks !== null ? liveRepo.forks.toLocaleString() : '—']].map(([label, value]) => (
                   <div key={label}>
                     <p className="font-heading text-xl text-[#212121]">{value}</p>
                     <p className="caption-mono mt-1 text-[#616161]">{label}</p>
@@ -1073,7 +1158,7 @@ export default function Landing() {
               <a href="https://github.com/zubershk/ocp" target="_blank" rel="noopener noreferrer"
                 className="inline-flex min-h-11 items-center gap-2 rounded border border-white/25 bg-white/10 px-3 py-2 text-xs text-white transition-colors hover:bg-white/20">
                 <Star size={14} className="text-[#fdba74]" />
-                {stars === null ? 'Star on GitHub' : `${stars.toLocaleString()} ${stars === 1 ? 'star' : 'stars'}`}
+                {liveRepo.stars === null ? 'Star on GitHub' : `${liveRepo.stars.toLocaleString()} ${liveRepo.stars === 1 ? 'star' : 'stars'}`}
               </a>
               <button type="button"
                 onClick={() => {
@@ -1102,40 +1187,43 @@ export default function Landing() {
             <div role="navigation" aria-label="Product">
               <p className="eyebrow text-white/60">Product</p>
               <ul className="mt-4 space-y-2 text-sm text-white/90">
-                <li><a href="#features" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">Features</a></li>
-                <li><a href="#use-cases" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">Use cases</a></li>
-                <li><a href="#screenshots" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">Screenshots</a></li>
-                <li><a href="#pricing" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">Pricing</a></li>
+                <li><a href="#features" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Features</a></li>
+                <li><a href="#use-cases" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Use cases</a></li>
+                <li><a href="#screenshots" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Screenshots</a></li>
+                <li><a href="#pricing" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Pricing</a></li>
+                <li><a href="/r" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Live storefront demo</a></li>
+                <li><a href="/r/privacy" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Privacy</a></li>
+                <li><a href="/r/terms" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Terms</a></li>
               </ul>
             </div>
             <div role="navigation" aria-label="Resources">
               <p className="eyebrow text-white/60">Resources</p>
               <ul className="mt-4 space-y-2 text-sm text-white/90">
-                <li><a href="https://github.com/zubershk/ocp#readme" target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">Documentation</a></li>
-                <li><a href="https://github.com/zubershk/ocp/blob/master/docs/DEPLOYMENT.md" target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">Deployment</a></li>
-                <li><a href="https://github.com/zubershk/ocp/blob/master/docs/LOAD_TEST.md" target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">Load test</a></li>
-                <li><a href="https://github.com/zubershk/ocp/blob/master/docs/PRODUCTION_CHECKLIST.md" target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">Production checklist</a></li>
+                <li><a href="https://github.com/zubershk/ocp#readme" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Documentation</a></li>
+                <li><a href="https://github.com/zubershk/ocp/blob/master/docs/DEPLOYMENT.md" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Deployment</a></li>
+                <li><a href="https://github.com/zubershk/ocp/blob/master/docs/LOAD_TEST.md" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Load test</a></li>
+                <li><a href="https://github.com/zubershk/ocp/blob/master/docs/PRODUCTION_CHECKLIST.md" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Production checklist</a></li>
               </ul>
             </div>
             <div role="navigation" aria-label="Community">
               <p className="eyebrow text-white/60">Community</p>
               <ul className="mt-4 space-y-2 text-sm text-white/90">
-                <li><a href="https://github.com/zubershk/ocp" target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">GitHub</a></li>
-                <li><a href="https://github.com/zubershk/ocp/issues" target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">Issues</a></li>
-                <li><a href="https://github.com/zubershk/ocp/blob/master/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">Contributing</a></li>
-                <li><a href="https://github.com/zubershk/ocp/blob/master/SECURITY.md" target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">Security</a></li>
-                <li><a href="https://github.com/zubershk/ocp/issues/new/choose" target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">Get help</a></li>
+                <li><a href="https://github.com/zubershk/ocp" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">GitHub</a></li>
+                <li><a href="https://github.com/zubershk/ocp/issues" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Issues</a></li>
+                <li><a href="https://github.com/zubershk/ocp/blob/master/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Contributing</a></li>
+                <li><a href="https://github.com/zubershk/ocp/blob/master/SECURITY.md" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Security</a></li>
+                <li><a href="https://github.com/zubershk/ocp/issues/new/choose" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Get help</a></li>
               </ul>
             </div>
             <div role="navigation" aria-label="Follow">
               <p className="eyebrow text-white/60">Follow</p>
               <ul className="mt-4 space-y-2 text-sm text-white/90">
-                {social.instagram && <li><a href={social.instagram} target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">Instagram</a></li>}
-                {social.facebook && <li><a href={social.facebook} target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">Facebook</a></li>}
-                {social.twitter && <li><a href={social.twitter} target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">Twitter</a></li>}
-                {social.youtube && <li><a href={social.youtube} target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">YouTube</a></li>}
-                {social.whatsapp && <li><a href={social.whatsapp} target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">WhatsApp</a></li>}
-                {!social.instagram && !social.facebook && !social.twitter && !social.youtube && !social.whatsapp && <li><a href="https://github.com/zubershk/ocp" target="_blank" rel="noopener noreferrer" className="inline-block py-1 transition-colors hover:text-[#fff7ed]">GitHub</a></li>}
+                {social.instagram && <li><a href={social.instagram} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Instagram</a></li>}
+                {social.facebook && <li><a href={social.facebook} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Facebook</a></li>}
+                {social.twitter && <li><a href={social.twitter} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">Twitter</a></li>}
+                {social.youtube && <li><a href={social.youtube} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">YouTube</a></li>}
+                {social.whatsapp && <li><a href={social.whatsapp} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">WhatsApp</a></li>}
+                {!social.instagram && !social.facebook && !social.twitter && !social.youtube && !social.whatsapp && <li><a href="https://github.com/zubershk/ocp" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center py-1 transition-colors hover:text-[#fff7ed]">GitHub</a></li>}
               </ul>
             </div>
           </div>
