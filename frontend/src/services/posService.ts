@@ -294,8 +294,10 @@ export const posApi = {
   getAddonItems: (groupId: number) =>
     posFetch<{ addon_items: { id: number; group_id: number; menu_item_id: number; menu_item_name?: string; price_override: number | null; sort_order: number; active: boolean }[] }>(`/admin/addon-groups/${groupId}/items`).then(r => r.addon_items ?? []),
 
-  createOrder: (lines: DraftLine[], tableID: number, orderType: PosOrderType, meta?: PosCreateMeta) => {
-    const key = newIdempotencyKey();
+  createOrder: (lines: DraftLine[], tableID: number, orderType: PosOrderType, meta?: PosCreateMeta, idempotencyKey?: string) => {
+    // One key per cashier intent; reused on retry so a lost response can't
+    // create a duplicate order. Caller resets it after success.
+    const key = idempotencyKey ?? newIdempotencyKey();
     return posFetch<{ order: PosOrder }>('/admin/pos/orders', {
       method: 'POST',
       idempotencyKey: key,
