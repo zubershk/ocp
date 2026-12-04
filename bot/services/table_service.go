@@ -202,8 +202,9 @@ func AssignTableToOrder(orderID, tableID, restaurantID, outletID int) error {
 		tableID, restaurantID, outletID).Scan(&status)
 	if err == sql.ErrNoRows {
 		// Missing or foreign table: disambiguate for a useful error.
+		// Query the SAME transaction, not database.DB (single-conn safety).
 		var tr, toID int
-		if lerr := database.DB.QueryRow(
+		if lerr := tx.QueryRow(
 			`SELECT restaurant_id, outlet_id FROM tables WHERE id = $1`, tableID).Scan(&tr, &toID); lerr == sql.ErrNoRows {
 			return ErrTableNotFound
 		} else if lerr != nil {

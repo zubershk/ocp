@@ -109,35 +109,43 @@ func GetWACartFor(phone string, restaurantID int) ([]WACartLine, error) {
 	return lines, rows.Err()
 }
 
+func waRID(restaurantID []int) int {
+	if len(restaurantID) > 0 && restaurantID[0] != 0 {
+		return restaurantID[0]
+	}
+	return ResolveRestaurant(0)
+}
+
 // RemoveFromWACart deletes one line by id, scoped to the owner.
-func RemoveFromWACart(phone string, lineID int) error {
+func RemoveFromWACart(phone string, lineID int, restaurantID ...int) error {
 	if database.DB == nil {
 		return nil
 	}
+	rid := waRID(restaurantID)
 	_, err := database.DB.Exec(
-		`DELETE FROM whatsapp_cart_items WHERE id = $1 AND customer_phone = $2`,
-		lineID, phone)
+		`DELETE FROM whatsapp_cart_items WHERE id = $1 AND customer_phone = $2 AND restaurant_id = $3`,
+		lineID, phone, rid)
 	return err
 }
 
 // ClearWACart empties the customer's cart.
-func ClearWACart(phone string) error {
+func ClearWACart(phone string, restaurantID ...int) error {
 	if database.DB == nil {
 		return nil
 	}
-	_, err := database.DB.Exec(`DELETE FROM whatsapp_cart_items WHERE customer_phone = $1`, phone)
+	_, err := database.DB.Exec(`DELETE FROM whatsapp_cart_items WHERE customer_phone = $1 AND restaurant_id = $2`, phone, waRID(restaurantID))
 	return err
 }
 
 // WACartCount returns total quantity across lines.
-func WACartCount(phone string) (int, error) {
+func WACartCount(phone string, restaurantID ...int) (int, error) {
 	if database.DB == nil {
 		return 0, nil
 	}
 	var n int
 	err := database.DB.QueryRow(
-		`SELECT COALESCE(SUM(quantity),0) FROM whatsapp_cart_items WHERE customer_phone = $1`,
-		phone).Scan(&n)
+		`SELECT COALESCE(SUM(quantity),0) FROM whatsapp_cart_items WHERE customer_phone = $1 AND restaurant_id = $2`,
+		phone, waRID(restaurantID)).Scan(&n)
 	if err == sql.ErrNoRows {
 		return 0, nil
 	}
@@ -145,27 +153,28 @@ func WACartCount(phone string) (int, error) {
 }
 
 // UpdateWACartLine sets an absolute quantity for one line; 0 removes it.
-func UpdateWACartLine(phone string, lineID, qty int) error {
+func UpdateWACartLine(phone string, lineID, qty int, restaurantID ...int) error {
 	if qty <= 0 {
-		return RemoveFromWACart(phone, lineID)
+		return RemoveFromWACart(phone, lineID, restaurantID...)
 	}
 	_, err := database.DB.Exec(`
 		UPDATE whatsapp_cart_items
 		SET quantity = $1, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $2 AND customer_phone = $3
-	`, qty, lineID, phone)
+		WHERE id = $2 AND customer_phone = $3 AND restaurant_id = $4
+	`, qty, lineID, phone, waRID(restaurantID))
 	return err
 }
 
 // GetWACartLineByID fetches one line scoped to its owner.
-func GetWACartLineByID(phone string, lineID int) (*WACartLine, error) {
+func GetWACartLineByID(phone string, lineID int, restaurantID ...int) (*WACartLine, error) {
+	rid := waRID(restaurantID)
 	row := database.DB.QueryRow(`
 		SELECT `+waCartColumns+`
 		FROM whatsapp_cart_items wc
 		JOIN menu_items mi ON mi.id = wc.menu_item_id AND mi.restaurant_id = $3
 		LEFT JOIN menu_crusts mc ON mc.slug = wc.crust AND mc.restaurant_id = $3
-		WHERE wc.id = $1 AND wc.customer_phone = $2
-	`, lineID, phone, ResolveRestaurant(0))
+		WHERE wc.id = $1 AND wc.customer_phone = $2 AND wc.restaurant_id = $3
+	`, lineID, phone, rid)
 	l, _, err := scanWALine(row)
 	if err != nil {
 		return nil, err
