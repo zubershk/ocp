@@ -3,6 +3,7 @@ package services
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -516,14 +517,33 @@ func (s *OrderService) GetOrderItemsByOrderIDs(ids []int) (map[int][]models.Orde
 	return result, nil
 }
 
-func (s *OrderService) UpdateOrderStatus(orderID int, status string) error {
-	_, err := database.DB.Exec(`
-		UPDATE orders SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2
-	`, status, orderID)
+func (s *OrderService) UpdateOrderStatus(orderID int, status string, restaurantID ...int) error {
+	// Safe primitive: validate status + transition, tenant-scope, and check
+	// RowsAffected. (No current caller; exported hardening.)
+	if !ValidStatus[status] {
+		return fmt.Errorf("invalid status %q", status)
+	}
+	var current string
+	var rid int
+	rid = ResolveRestaurant(0)
+	if len(restaurantID) > 0 && restaurantID[0] != 0 {
+		rid = restaurantID[0]
+	}
+	if err := database.DB.QueryRow(`SELECT status, restaurant_id FROM orders WHERE id = $1`, orderID).Scan(&current, &rid); err != nil {
+		return err
+	}
+	if err := ValidateTransition(current, status); err != nil {
+		return err
+	}
+	res, err := database.DB.Exec(`
+		UPDATE orders SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND restaurant_id = $3 AND status = $4
+	`, status, orderID, rid, current)
 	if err != nil {
 		return err
 	}
-
+	if n, _ := res.RowsAffected(); n != 1 {
+		return fmt.Errorf("order not found or status changed concurrently")
+	}
 	_, err = database.DB.Exec(`
 		INSERT INTO order_events (order_id, event_type, description)
 		VALUES ($1, $2, $3)
