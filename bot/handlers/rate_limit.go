@@ -44,7 +44,7 @@ func pgAllow(key string, limit int, window time.Duration) bool {
 		RETURNING count
 	`, key, secs).Scan(&count)
 	if err != nil {
-		return true // fail open
+		return false // F9: fail closed on shared-limiter error (local limiter still applies)
 	}
 	return count <= limit
 }
