@@ -68,6 +68,15 @@ interface AdminOrder {
 }
 
 function prettyStatus(s: string) { return s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()); }
+function currencySymbolFor(code?: string): string {
+  switch ((code || '').toUpperCase()) {
+    case 'USD': return '$';
+    case 'EUR': return '€';
+    case 'GBP': return '£';
+    case 'INR': return '₹';
+    default: return code ? code : '₹';
+  }
+}
 function timeAgo(iso: string) {
   const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
   if (m < 1) return 'now';
@@ -196,10 +205,12 @@ export default function Admin() {
       // Fetch restaurant info from admin config
       let restaurantName = 'Restaurant';
       let restaurantAddress = '';
+      let currencySymbol = '₹';
       try {
-        const cfgData = await adminFetch<{ name?: string; address?: string }>('/admin/config');
+        const cfgData = await adminFetch<{ name?: string; address?: string; currency?: string; currency_symbol?: string }>('/admin/config');
         restaurantName = cfgData?.name || restaurantName;
         restaurantAddress = cfgData?.address || '';
+        currencySymbol = cfgData?.currency_symbol || currencySymbolFor(cfgData?.currency) || currencySymbol;
       } catch {
         // Fall back to defaults
       }
@@ -207,6 +218,15 @@ export default function Admin() {
       const paperWidth = printerQuery.data?.printer_config?.paper_width || template?.paper_width || 80;
       const el = (window as unknown as { electron?: { printReceipt?: (html: string, options?: { silent?: boolean; printBackground?: boolean; deviceName?: string }) => Promise<{ ok: boolean; error?: string }> } }).electron;
       const isDesktop = !!el?.printReceipt;
+
+      // HTML-escape untrusted text before embedding in print HTML.
+      const esc = (v: unknown): string =>
+        String(v ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
 
       // Helper to replace template variables
       const replaceVars = (text: string): string => {
@@ -218,16 +238,17 @@ export default function Admin() {
           const price = it.line_total || it.subtotal || 0;
           const qty = it.quantity || 0;
           const lines: string[] = [];
+          const safeName = esc(name);
           if (name.length > nameWidth) {
             // Wrap on word boundaries so long dish names are never cut
-            // mid-word.
+            // mid-word. `name` is escaped AFTER wrapping (don't break tags).
             const wrapped = wrapLabel(name, nameWidth);
-            lines.push(`${wrapped[0].padEnd(nameWidth)} ${String(qty).padStart(3)} ₹${price.toFixed(2).padStart(7)}`);
+            lines.push(`${esc(wrapped[0].padEnd(nameWidth))} ${String(qty).padStart(3)} ${currencySymbol}${price.toFixed(2).padStart(7)}`);
             for (const chunk of wrapped.slice(1)) {
-              lines.push(`${indent}${chunk}`);
+              lines.push(`${indent}${esc(chunk)}`);
             }
           } else {
-            lines.push(`${name.padEnd(nameWidth)} ${String(qty).padStart(3)} ₹${price.toFixed(2).padStart(7)}`);
+            lines.push(`${safeName.padEnd(nameWidth)} ${String(qty).padStart(3)} ${currencySymbol}${price.toFixed(2).padStart(7)}`);
           }
           // Combo lines are billed at the combo price; list what was
           // picked inside so the kitchen ticket shows the actual items.
@@ -235,34 +256,36 @@ export default function Admin() {
           for (const ci of combo) {
             const label = `${ci.quantity} x ${ci.name}${ci.size && ci.size !== 'regular' ? ` (${ci.size})` : ''}`;
             for (const chunk of wrapLabel(label, Math.max(8, nameWidth - indent.length))) {
-              lines.push(`${indent}${chunk}`);
+              lines.push(`${indent}${esc(chunk)}`);
             }
           }
           return lines.join('\n');
         }).join('\n');
 
+        // Use replacement FUNCTIONS so `$&`/`$'`/`$\``/`$1` in values aren't
+        // interpreted; HTML-escape untrusted values before insertion.
         return text
-          .replace(/\{\{brand_name\}\}/g, restaurantName)
-          .replace(/\{\{restaurant_address\}\}/g, restaurantAddress)
-          .replace(/\{\{order_number\}\}/g, order.order_number || '')
-          .replace(/\{\{customer_name\}\}/g, order.customer_name || '')
-          .replace(/\{\{customer_phone\}\}/g, order.customer_phone || '')
-          .replace(/\{\{customer_address\}\}/g, order.address || '')
-          .replace(/\{\{customer_landmark\}\}/g, order.landmark || '')
-          .replace(/\{\{order_type\}\}/g, order.order_type || '')
-          .replace(/\{\{payment_method\}\}/g, (order.payment_method || '').toUpperCase())
-          .replace(/\{\{status\}\}/g, order.status || '')
-          .replace(/\{\{date_time\}\}/g, new Date(order.created_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }))
-          .replace(/\{\{subtotal\}\}/g, Number(order.subtotal || 0).toFixed(2))
-          .replace(/\{\{delivery_fee\}\}/g, Number(order.delivery_fee || 0).toFixed(2))
-          .replace(/\{\{discount\}\}/g, Number(order.discount || 0).toFixed(2))
-          .replace(/\{\{total\}\}/g, Number(order.total || 0).toFixed(2))
-          .replace(/\{\{currency_subtotal\}\}/g, '₹' + Number(order.subtotal || 0).toFixed(2))
-          .replace(/\{\{currency_delivery_fee\}\}/g, '₹' + Number(order.delivery_fee || 0).toFixed(2))
-          .replace(/\{\{currency_discount\}\}/g, '₹' + Number(order.discount || 0).toFixed(2))
-          .replace(/\{\{currency_total\}\}/g, '₹' + Number(order.total || 0).toFixed(2))
-          .replace(/\{\{items_list\}\}/g, itemsList)
-          .replace(/\{\{footer\}\}/g, template?.footer || 'Thank you for your order!');
+          .replace(/\{\{brand_name\}\}/g, () => esc(restaurantName))
+          .replace(/\{\{restaurant_address\}\}/g, () => esc(restaurantAddress))
+          .replace(/\{\{order_number\}\}/g, () => esc(order.order_number || ''))
+          .replace(/\{\{customer_name\}\}/g, () => esc(order.customer_name || ''))
+          .replace(/\{\{customer_phone\}\}/g, () => esc(order.customer_phone || ''))
+          .replace(/\{\{customer_address\}\}/g, () => esc(order.address || ''))
+          .replace(/\{\{customer_landmark\}\}/g, () => esc(order.landmark || ''))
+          .replace(/\{\{order_type\}\}/g, () => esc(order.order_type || ''))
+          .replace(/\{\{payment_method\}\}/g, () => esc((order.payment_method || '').toUpperCase()))
+          .replace(/\{\{status\}\}/g, () => esc(order.status || ''))
+          .replace(/\{\{date_time\}\}/g, () => esc(new Date(order.created_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' })))
+          .replace(/\{\{subtotal\}\}/g, () => Number(order.subtotal || 0).toFixed(2))
+          .replace(/\{\{delivery_fee\}\}/g, () => Number(order.delivery_fee || 0).toFixed(2))
+          .replace(/\{\{discount\}\}/g, () => Number(order.discount || 0).toFixed(2))
+          .replace(/\{\{total\}\}/g, () => Number(order.total || 0).toFixed(2))
+          .replace(/\{\{currency_subtotal\}\}/g, () => currencySymbol + Number(order.subtotal || 0).toFixed(2))
+          .replace(/\{\{currency_delivery_fee\}\}/g, () => currencySymbol + Number(order.delivery_fee || 0).toFixed(2))
+          .replace(/\{\{currency_discount\}\}/g, () => currencySymbol + Number(order.discount || 0).toFixed(2))
+          .replace(/\{\{currency_total\}\}/g, () => currencySymbol + Number(order.total || 0).toFixed(2))
+          .replace(/\{\{items_list\}\}/g, () => itemsList)
+          .replace(/\{\{footer\}\}/g, () => esc(template?.footer || 'Thank you for your order!'));
       };
 
       // Build HTML from template elements (or default layout)
@@ -293,11 +316,11 @@ export default function Admin() {
           } else if (el.type === 'spacer') {
             bodyHtml += `<div style="height:${(el.spacer_lines || 2) * 10}px;"></div>`;
           } else if (el.type === 'qr') {
-            bodyHtml += `<div style="text-align:center;margin:${marginTop}px 0 ${marginBottom}px 0;font-size:9px;">[QR: ${replaceVars(el.qr_value || el.text || '')}]</div>`;
+            bodyHtml += `<div style="text-align:center;margin:${marginTop}px 0 ${marginBottom}px 0;font-size:9px;">[QR: ${esc(replaceVars(el.qr_value || el.text || ''))}]</div>`;
           } else {
             // text
             const rawText = el.text || '';
-            let text = replaceVars(rawText);
+            let text = replaceVars(esc(rawText));
             // Handle multi-line text (like items_list) - use pre to preserve formatting
             if (text.includes('\n')) {
               text = text.split('\n').map((line: string) =>
@@ -311,33 +334,33 @@ export default function Admin() {
         // Fallback default layout
         const items = order.items || [];
         const itemRows = items.map((it: any) => {
-          const row = `<tr><td>${it.name}</td><td style="text-align:center">${it.quantity}</td><td style="text-align:right">₹${Number(it.line_total || it.subtotal || 0).toFixed(2)}</td></tr>`;
+          const row = `<tr><td>${esc(it.name)}</td><td style="text-align:center">${esc(it.quantity)}</td><td style="text-align:right">${currencySymbol}${Number(it.line_total || it.subtotal || 0).toFixed(2)}</td></tr>`;
           // Combo lines: list what was picked inside the combo.
           const combo = Array.isArray(it.combo) ? it.combo : [];
           if (combo.length === 0) return row;
           const detail = combo
             .map((ci: any) => {
               const label = `${ci.quantity} x ${ci.name}${ci.size && ci.size !== 'regular' ? ` (${ci.size})` : ''}`;
-              return `<tr><td colspan="3" style="padding-left:8px">${label}</td></tr>`;
+              return `<tr><td colspan="3" style="padding-left:8px">${esc(label)}</td></tr>`;
             })
             .join('');
           return row + detail;
         }).join('');
         bodyHtml = `
-          <div style="text-align:center;font-weight:bold;font-size:16px;margin:4px 0;">${template?.header || restaurantName}</div>
-          ${restaurantAddress ? `<div style="text-align:center;font-size:9px;margin:2px 0;">${restaurantAddress}</div>` : ''}
+          <div style="text-align:center;font-weight:bold;font-size:16px;margin:4px 0;">${esc(template?.header || restaurantName)}</div>
+          ${restaurantAddress ? `<div style="text-align:center;font-size:9px;margin:2px 0;">${esc(restaurantAddress)}</div>` : ''}
           <div style="border-top:1px dashed #000;margin:4px 0;"></div>
-          <div>Order #${order.order_number}</div>
-          <div>${new Date(order.created_at).toLocaleString()}</div>
-          ${order.customer_name ? `<div>Customer: ${order.customer_name}</div>` : ''}
-          ${order.customer_phone ? `<div>Phone: ${order.customer_phone}</div>` : ''}
-          ${order.address ? `<div>Address: ${order.address}</div>` : ''}
-          ${order.landmark ? `<div>Landmark: ${order.landmark}</div>` : ''}
-          <div>Type: ${order.order_type} | Payment: ${(order.payment_method || '').toUpperCase()}</div>
+          <div>Order #${esc(order.order_number || '')}</div>
+          <div>${esc(new Date(order.created_at).toLocaleString())}</div>
+          ${order.customer_name ? `<div>Customer: ${esc(order.customer_name)}</div>` : ''}
+          ${order.customer_phone ? `<div>Phone: ${esc(order.customer_phone)}</div>` : ''}
+          ${order.address ? `<div>Address: ${esc(order.address)}</div>` : ''}
+          ${order.landmark ? `<div>Landmark: ${esc(order.landmark)}</div>` : ''}
+          <div>Type: ${esc(order.order_type || '')} | Payment: ${esc((order.payment_method || '').toUpperCase())}</div>
           <div style="border-top:1px dashed #000;margin:4px 0;"></div>
           <table style="width:100%;border-collapse:collapse;">${itemRows}</table>
           <div style="border-top:1px dashed #000;margin:4px 0;"></div>
-          <div style="text-align:center;">${template?.footer || 'Thank you for your order!'}</div>
+          <div style="text-align:center;">${esc(template?.footer || 'Thank you for your order!')}</div>
         `;
       }
 
@@ -350,12 +373,15 @@ export default function Admin() {
       }
 
       // Non-desktop fallback: open a print preview window.
-      const w = window.open('', '_blank', 'width=400,height=600');
+      // `noopener` prevents the print window from reaching window.opener
+      // (it shares origin); `noreferrer`. bodyHtml is HTML-escaped above.
+      const w = window.open('', '_blank', 'width=400,height=600,noopener,noreferrer');
       if (!w) {
         toast.push({ type: 'error', title: 'Popup blocked', message: 'Please allow popups for this site to print receipts' });
         return;
       }
-      w.document.write(`<!DOCTYPE html><html><head><title>Receipt ${order.order_number}</title>
+      w.opener = null;
+      w.document.write(`<!DOCTYPE html><html><head><title>Receipt ${esc(order.order_number || '')}</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: 'Courier New', monospace; font-size: 8px; width: ${paperWidth}mm; max-width: ${paperWidth}mm; margin: 0 auto; padding: 1mm; overflow-wrap: break-word; word-wrap: break-word; }
@@ -403,6 +429,10 @@ ${bodyHtml}
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: number; status: string }) => adminFetch(`/admin/orders/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin-orders'] }),
+    onError: (e: Error) => {
+      toast.push({ type: 'error', title: 'Status update failed', message: e.message });
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+    },
   });
 
   const orders = ordersQuery.data ?? [];
@@ -503,7 +533,21 @@ ${bodyHtml}
   const urgentCountUp = useCountUp(kpi.urgent);
   const throughputCountUp = useCountUp(orders.length);
 
-  const logout = () => { try { localStorage.removeItem('ocp_admin_key'); } catch {} setAuthed(false); setKeyInput(''); };
+  const logout = () => { try { setAdminKey(''); } catch {} setAuthed(false); setKeyInput(''); };
+
+  // Re-run desktop auto-auth when key changes / after sign-out so desktop
+  // users aren't stranded on the key gate.
+  useEffect(() => {
+    const reauth = () => {
+      const el = (window as unknown as { electron?: { isDesktop?: boolean; getAdminKey?: () => Promise<string> } }).electron;
+      if (!el?.isDesktop || !el.getAdminKey) return;
+      el.getAdminKey().then((key) => {
+        if (key && key !== getAdminKey()) { setAdminKey(key); setAuthed(true); }
+      }).catch(() => {});
+    };
+    window.addEventListener('ocp-admin-key-changed', reauth);
+    return () => window.removeEventListener('ocp-admin-key-changed', reauth);
+  }, []);
 
   if (!authed) {
     return (
@@ -675,7 +719,7 @@ ${bodyHtml}
         </Card>
 
         {ordersQuery.isError && (
-          <div className="mt-4 px-4 py-3 rounded-xl bg-destructive/10 border border-destructive/20 text-sm text-destructive flex items-center gap-2"><XCircle size={16} />{(ordersQuery.error as Error).message.includes('401') ? 'Unauthorized — sign out and re-enter the admin key.' : (ordersQuery.error as Error).message}</div>
+          <div className="mt-4 px-4 py-3 rounded-xl bg-destructive/10 border border-destructive/20 text-sm text-destructive flex items-center gap-2"><XCircle size={16} />{(ordersQuery.error as { status?: number; message?: string }).status === 401 || (ordersQuery.error as { message?: string }).message?.includes('401') ? 'Unauthorized — sign out and re-enter the admin key.' : (ordersQuery.error as Error).message}</div>
         )}
 
         {/* Content */}
