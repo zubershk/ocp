@@ -179,13 +179,17 @@ func ComputeSummaryFromLedger(orderID int) (PaymentSummary, error) {
 
 	// Sum all positive amounts = paid (DECIMAL reads as rupees first).
 	var paidRupees float64
-	database.DB.QueryRow(`
-		SELECT COALESCE(SUM(amount), 0) FROM order_payments WHERE order_id = $1 AND amount > 0`, orderID).Scan(&paidRupees)
+	if err := database.DB.QueryRow(`
+		SELECT COALESCE(SUM(amount), 0) FROM order_payments WHERE order_id = $1 AND amount > 0`, orderID).Scan(&paidRupees); err != nil {
+		return PaymentSummary{}, err
+	}
 
 	// Sum absolute value of negative amounts = refunded.
 	var refundedRupees float64
-	database.DB.QueryRow(`
-		SELECT COALESCE(SUM(ABS(amount)), 0) FROM order_payments WHERE order_id = $1 AND amount < 0`, orderID).Scan(&refundedRupees)
+	if err := database.DB.QueryRow(`
+		SELECT COALESCE(SUM(ABS(amount)), 0) FROM order_payments WHERE order_id = $1 AND amount < 0`, orderID).Scan(&refundedRupees); err != nil {
+		return PaymentSummary{}, err
+	}
 
 	paid := paiseFromDecimal(paidRupees)
 	refunded := paiseFromDecimal(refundedRupees)

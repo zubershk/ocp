@@ -44,15 +44,47 @@ func NormalizeIdempotencyKey(key string) (string, error) {
 	return key, nil
 }
 
-// IsUniqueViolation reports whether err is a Postgres unique-violation
-// on the named constraint. Used to detect a concurrent duplicate that
-// won the INSERT race after our pre-check.
+// IsUniqueViolation reports whether err is a unique-violation on the named
+// constraint. Used to detect a concurrent duplicate that won the INSERT race
+// after our pre-check. Recognizes BOTH Postgres ("duplicate key ... <name>")
+// and SQLite ("UNIQUE constraint failed: table.column") error shapes; on
+// SQLite the named constraint is mapped to the reported table.column form.
 func IsUniqueViolation(err error, constraint string) bool {
 	if err == nil || constraint == "" {
 		return false
 	}
 	msg := err.Error()
-	return strings.Contains(msg, "duplicate key") && strings.Contains(msg, constraint)
+	// Postgres unique violation.
+	if strings.Contains(msg, "duplicate key") && strings.Contains(msg, constraint) {
+		return true
+	}
+	// SQLite unique violation.
+	if !strings.Contains(strings.ToLower(msg), "unique constraint failed") {
+		return false
+	}
+	if strings.Contains(msg, constraint) {
+		return true
+	}
+	if needles, ok := sqliteUniqueCols[constraint]; ok {
+		for _, n := range needles {
+			if strings.Contains(msg, n) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// sqliteUniqueCols maps Postgres constraint names to the SQLite
+// "table.column[, table.column]" substrings reported in UNIQUE errors.
+var sqliteUniqueCols = map[string][]string{
+	"uq_orders_idempotency_restaurant":   {"orders.idempotency_key"},
+	"uq_orders":                          {"orders.idempotency_key"},
+	"uq_order_payments_idempotency":      {"order_payments.idempotency_key"},
+	"uq_order_payments_idempotency_key":  {"order_payments.idempotency_key"},
+	"uq_open_order_per_table":            {"orders.table_id"},
+	"uq_addon_groups_restaurant_item_name": {"addon_groups.restaurant_id, addon_groups.menu_item_id, addon_groups.name"},
+	"message_key":                        {"message_key"},
 }
 
 // ValidPaymentMethods are the ledger-accepted methods for money in.

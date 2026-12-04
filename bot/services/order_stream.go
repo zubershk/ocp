@@ -59,7 +59,12 @@ func broadcastOrderStatusLocal(orderID int, orderNumber, status string) {
 }
 
 // StreamOrderEvents handles GET /api/orders/:id/stream — long-lived SSE feed for a single order.
-func StreamOrderEvents(c *gin.Context, orderID int) {
+func StreamOrderEvents(c *gin.Context, orderID int, restaurantID ...int) {
+	// Tenant for tenant-scoped order reads.
+	streamRID := 0
+	if len(restaurantID) > 0 {
+		streamRID = restaurantID[0]
+	}
 	// Disable the global WriteTimeout for this long-lived SSE connection.
 	_ = http.NewResponseController(c.Writer).SetWriteDeadline(time.Time{})
 
@@ -89,7 +94,7 @@ func StreamOrderEvents(c *gin.Context, orderID int) {
 
 	// initial state
 	lastStatus := ""
-	if o, err := defaultOrderService.GetOrderByID(orderID, 0); err == nil && o != nil {
+	if o, err := defaultOrderService.GetOrderByID(orderID, streamRID); err == nil && o != nil {
 		lastStatus = o.Status
 		writeOrderSSE(c, orderStreamEvent{Type: "order.snapshot", At: time.Now().UTC(), OrderID: orderID, OrderNumber: o.OrderNumber, Status: o.Status})
 		flusher.Flush()
@@ -123,7 +128,7 @@ func StreamOrderEvents(c *gin.Context, orderID int) {
 			writeOrderSSE(c, ev)
 			flusher.Flush()
 		case <-statusChan:
-			if o, err := defaultOrderService.GetOrderByID(orderID, 0); err == nil && o != nil {
+			if o, err := defaultOrderService.GetOrderByID(orderID, streamRID); err == nil && o != nil {
 				if o.Status != lastStatus {
 					lastStatus = o.Status
 					writeOrderSSE(c, orderStreamEvent{Type: "order.status", At: time.Now().UTC(), OrderID: orderID, OrderNumber: o.OrderNumber, Status: o.Status})
