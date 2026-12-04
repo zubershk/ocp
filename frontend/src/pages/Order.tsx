@@ -68,7 +68,7 @@ export default function Order() {
         setOrder(o);
         setState(o ? 'ready' : 'missing');
         setLastUpdate(new Date());
-      }).catch(() => { if (alive) setState('missing'); });
+      }).catch(() => { /* transient network/5xx: keep current state, polling retries; only a 404 (null) means missing */ });
     };
 
     fetchOrder();
@@ -100,10 +100,10 @@ export default function Order() {
             if (done) break;
             buf += dec.decode(value, { stream: true });
             let idx: number;
-            while ((idx = buf.indexOf('\\n\\n')) >= 0) {
+            while ((idx = buf.indexOf('\n\n')) >= 0) {
               const chunk = buf.slice(0, idx);
               buf = buf.slice(idx + 2);
-              for (const line of chunk.split('\\n')) {
+              for (const line of chunk.split('\n')) {
                 const t = line.trim();
                 if (!t.startsWith('data:')) continue;
                 try {

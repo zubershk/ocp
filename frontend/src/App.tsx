@@ -24,6 +24,7 @@ import Locations from './pages/Locations';
 import FAQ from './pages/FAQ';
 import Reviews from './pages/Reviews';
 import Contact from './pages/Contact';
+import PublicPage from './pages/PublicPage';
 import Privacy from './pages/Privacy';
 import Terms from './pages/Terms';
 import Login from './pages/Login';
@@ -187,7 +188,7 @@ function AppRoutes() {
     )}
     <Routes location={location} key={location.pathname}>
       {/* Desktop app: redirect landing page to admin panel */}
-      <Route path="/" element={<Navigate to="/admin" replace />} />
+      <Route path="/" element={isDesktop ? <Navigate to="/admin" replace /> : <PageShell><Landing /></PageShell>} />
       <Route path="/verify-email" element={<PageShell><TokenAction mode="verify-email" /></PageShell>} />
       <Route path="/reset-password" element={<PageShell><TokenAction mode="reset-password" /></PageShell>} />
       <Route path="/r" element={<PageShell><Layout><Home /></Layout></PageShell>} />
@@ -204,6 +205,7 @@ function AppRoutes() {
       <Route path="/r/contact" element={<PageShell><Layout><Contact /></Layout></PageShell>} />
       <Route path="/r/privacy" element={<PageShell><Layout><Privacy /></Layout></PageShell>} />
       <Route path="/r/terms" element={<PageShell><Layout><Terms /></Layout></PageShell>} />
+      <Route path="/page/:slug" element={<PageShell><Layout><PublicPage /></Layout></PageShell>} />
       <Route path="/r/login" element={<PageShell><Layout><Login /></Layout></PageShell>} />
       <Route path="/r/register" element={<PageShell><Layout><Register /></Layout></PageShell>} />
       <Route path="/r/verify-email" element={<PageShell><TokenAction mode="verify-email" /></PageShell>} />
@@ -231,6 +233,11 @@ function AppRoutes() {
       <Route path="/r/:restaurantSlug/reset-password" element={<PageShell><TokenAction mode="reset-password" /></PageShell>} />
       <Route path="/r/:restaurantSlug/account" element={<PageShell><Layout><Account /></Layout></PageShell>} />
       <Route path="/admin" element={<AdminSuspense><AdminPageShell><Admin /></AdminPageShell></AdminSuspense>} />
+      <Route path="/admin/login" element={<Navigate to="/admin" replace />} />
+      <Route path="/admin/audit" element={<Navigate to="/admin/logs" replace />} />
+      <Route path="/admin/printer-template" element={<Navigate to="/admin/printer/template" replace />} />
+      <Route path="/admin/locations" element={<Navigate to="/admin/settings" replace />} />
+      <Route path="/admin/contact" element={<Navigate to="/admin/footer" replace />} />
       <Route path="/admin/catalog" element={<AdminSuspense><AdminPageShell><AdminCatalog /></AdminPageShell></AdminSuspense>} />
       <Route path="/admin/chats" element={<AdminSuspense><AdminPageShell><AdminLiveChat /></AdminPageShell></AdminSuspense>} />
       <Route path="/admin/settings" element={<AdminSuspense><AdminPageShell><AdminSettings /></AdminPageShell></AdminSuspense>} />
@@ -255,6 +262,7 @@ function AppRoutes() {
       <Route path="/admin/combos" element={<AdminSuspense><AdminPageShell><AdminCombos /></AdminPageShell></AdminSuspense>} />
       <Route path="/admin/coupons" element={<AdminSuspense><AdminPageShell><AdminCoupons /></AdminPageShell></AdminSuspense>} />
       <Route path="/pos" element={<AdminSuspense><RealtimeProvider><div><ConnBanner /><POS /></div></RealtimeProvider></AdminSuspense>} />
+      <Route path="/admin/*" element={<AdminSuspense><AdminPageShell><div className="p-6 text-center text-sm text-zinc-500">Admin page not found. <a href="/admin" className="text-orange-600 underline">Back to dashboard</a>.</div></AdminPageShell></AdminSuspense>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </>
