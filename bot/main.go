@@ -208,7 +208,17 @@ func main() {
 	router.Use(handlers.MetricsMiddleware())
 	router.Use(services.TenantResolverMiddleware(cfg.BaseDomain, cfg.TrustedProxies))
 	if os.Getenv("METRICS_ENABLED") != "0" {
-		router.GET("/metrics", handlers.MetricsHandler)
+		// /metrics exposes route inventory + DB/traffic counters; require the
+		// admin key rather than serving it publicly.
+		metricsAuth := func(c *gin.Context) {
+			provided := c.GetHeader("X-Admin-Key")
+			if cfg.BotAdminKey == "" || subtle.ConstantTimeCompare([]byte(provided), []byte(cfg.BotAdminKey)) != 1 {
+				c.AbortWithStatus(http.StatusUnauthorized)
+				return
+			}
+			c.Next()
+		}
+		router.GET("/metrics", metricsAuth, handlers.MetricsHandler)
 	}
 	// Open-source media — tenant-aware: <dir>/<restaurant_id>/<file>.
 	// In desktop mode uploads live in userData (STORAGE_LOCAL_DIR) so they
@@ -371,21 +381,21 @@ func main() {
 		adminGroup.GET("/broadcast/jobs/:id", adminHandler.BroadcastJobStatus)
 		// Site settings admin endpoints
 		adminGroup.GET("/site-settings", siteHandler.GetSiteSettingsAdmin)
-		adminGroup.PUT("/site-settings/:key", siteHandler.UpdateSiteSetting)
+		adminGroup.PUT("/site-settings/:key", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("settings.update"), siteHandler.UpdateSiteSetting)
 		adminGroup.GET("/site-pages", siteHandler.ListPages)
 		adminGroup.GET("/site-pages/:slug", siteHandler.GetPageAdmin)
-		adminGroup.PUT("/site-pages/:slug", siteHandler.UpsertPage)
-		adminGroup.DELETE("/site-pages/:slug", siteHandler.DeletePage)
+		adminGroup.PUT("/site-pages/:slug", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("settings.update"), siteHandler.UpsertPage)
+		adminGroup.DELETE("/site-pages/:slug", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("settings.update"), siteHandler.DeletePage)
 		adminGroup.GET("/menu-categories", siteHandler.GetMenuCategoriesAdmin)
-		adminGroup.POST("/menu-categories", siteHandler.CreateCategory)
-		adminGroup.PUT("/menu-categories/:id", siteHandler.UpdateCategory)
-		adminGroup.DELETE("/menu-categories/:id", siteHandler.DeleteCategory)
+		adminGroup.POST("/menu-categories", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("menu.update"), siteHandler.CreateCategory)
+		adminGroup.PUT("/menu-categories/:id", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("menu.update"), siteHandler.UpdateCategory)
+		adminGroup.DELETE("/menu-categories/:id", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("menu.update"), siteHandler.DeleteCategory)
 		adminGroup.GET("/offers", siteHandler.GetOffers)
-		adminGroup.PUT("/offers", siteHandler.UpdateOffers)
+		adminGroup.PUT("/offers", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("settings.update"), siteHandler.UpdateOffers)
 		adminGroup.GET("/banners", siteHandler.GetBanners)
-		adminGroup.PUT("/banners", siteHandler.UpdateBanners)
+		adminGroup.PUT("/banners", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("settings.update"), siteHandler.UpdateBanners)
 		adminGroup.GET("/family-packs", siteHandler.GetFamilyPacks)
-		adminGroup.PUT("/family-packs", siteHandler.UpdateFamilyPacks)
+		adminGroup.PUT("/family-packs", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("settings.update"), siteHandler.UpdateFamilyPacks)
 		adminGroup.GET("/events/stream", func(c *gin.Context) { services.StreamEvents(c) })
 		adminGroup.GET("/uploads", adminHandler.ListUploads)
 		adminGroup.DELETE("/uploads/:name", adminHandler.RequireRole("owner", "manager"), adminHandler.DeleteUpload)

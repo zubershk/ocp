@@ -120,7 +120,7 @@ func pgFailedAuthAllow(key string) bool {
 		RETURNING count
 	`, key, 60).Scan(&count)
 	if err != nil {
-		return true // fail open
+		return false // F9: fail closed on admin failed-auth limiter error
 	}
 	limit, _ := strconv.Atoi(os.Getenv("ADMIN_FAILED_AUTH_LIMIT"))
 	if limit <= 0 {
@@ -572,9 +572,10 @@ func (h *AdminHandler) BroadcastJobStatus(c *gin.Context) {
 	var status string
 	var success, failed, total int
 	var results, errorText sql.NullString
+	// Tenant-scoped: a caller may only read jobs belonging to its restaurant.
 	err = database.DB.QueryRow(`
 		SELECT status, success, failed, total, COALESCE(results::text,''), COALESCE(error,'')
-		FROM broadcast_jobs WHERE id=$1`, id).Scan(&status, &success, &failed, &total, &results, &errorText)
+		FROM broadcast_jobs WHERE id=$1 AND restaurant_id=$2`, id, services.ResolveRestaurant(c.GetInt("restaurantID"))).Scan(&status, &success, &failed, &total, &results, &errorText)
 	if err == sql.ErrNoRows {
 		c.JSON(http.StatusNotFound, gin.H{"error": "job not found"})
 		return
@@ -620,7 +621,16 @@ func (h *AdminHandler) claimBroadcastJob() (broadcastJob, bool) {
 	var job broadcastJob
 	var phonesJSON string
 	var imageURL, idemBase sql.NullString
-	err := database.DB.QueryRow(`
+	// Claim atomically inside ONE transaction: SELECT ... FOR UPDATE SKIP
+	// LOCKED + conditional UPDATE + COMMIT. A bare SELECT ... FOR UPDATE
+	// outside a tx releases the lock immediately and lets two workers send
+	// the same campaign twice.
+	tx, err := database.DB.Begin()
+	if err != nil {
+		return job, false
+	}
+	defer tx.Rollback()
+	err = tx.QueryRow(`
 		SELECT id, restaurant_id, phones, message, COALESCE(image_url,''), COALESCE(idempotency_base,''), status
 		FROM broadcast_jobs WHERE status='queued' ORDER BY id
 		FOR UPDATE SKIP LOCKED LIMIT 1
@@ -628,10 +638,19 @@ func (h *AdminHandler) claimBroadcastJob() (broadcastJob, bool) {
 	if err != nil {
 		return job, false
 	}
+	res, err := tx.Exec(`UPDATE broadcast_jobs SET status='processing', started_at=NOW(), updated_at=NOW() WHERE id=$1 AND status='queued'`, job.ID)
+	if err != nil {
+		return job, false
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return job, false
+	}
+	if err := tx.Commit(); err != nil {
+		return job, false
+	}
 	job.ImageURL = imageURL.String
 	job.IdempotencyBase = idemBase.String
 	_ = json.Unmarshal([]byte(phonesJSON), &job.Phones)
-	_, _ = database.DB.Exec(`UPDATE broadcast_jobs SET status='processing', started_at=NOW(), updated_at=NOW() WHERE id=$1`, job.ID)
 	return job, true
 }
 
@@ -682,16 +701,18 @@ func (h *AdminHandler) processBroadcastJob(job broadcastJob) {
 				dest = "91" + phone
 			}
 			var sendErr error
+			// Send on the job's tenant WhatsApp instance, not the global default.
+			evo := h.evolutionClient.ForRestaurant(job.RestaurantID)
 			if job.ImageURL != "" {
-				sendErr = h.evolutionClient.SendMedia(dest, job.ImageURL, "image", job.Message)
+				sendErr = evo.SendMedia(dest, job.ImageURL, "image", job.Message)
 			} else {
-				sendErr = h.evolutionClient.SendText(dest, job.Message)
+				sendErr = evo.SendText(dest, job.Message)
 			}
 			r := result{Phone: phone, OK: sendErr == nil}
 			if sendErr != nil {
 				r.Error = sendErr.Error()
 			} else {
-				_ = services.SaveWhatsAppMessage(phone, "out", job.Message, "")
+				_ = services.SaveWhatsAppMessageFor(phone, "out", job.Message, "", job.RestaurantID)
 			}
 			if idemKey != "" && r.OK {
 				_, _ = database.DB.Exec(`INSERT INTO broadcast_idem (key, job_id, phone, ok, error) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`, idemKey, job.ID, phone, r.OK, r.Error)
@@ -1383,6 +1404,20 @@ func (h *AdminHandler) CreatePOSOrder(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "order must contain at least one item"})
 		return
 	}
+	// F3: complimentary orders are a discount, not a create-time field. Require
+	// pos.apply_discount + the Complimentary feature; never trust the body alone.
+	if draft.IsComplimentary {
+		role := c.GetString("adminRole")
+		orgID := c.GetInt("orgID")
+		if role != "owner" && !h.hasPermissions(orgID, role, []string{"pos.apply_discount"}) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden — complimentary requires pos.apply_discount"})
+			return
+		}
+		if !services.LoadPOSConfigFor(restaurantID).Features.Complimentary {
+			c.JSON(http.StatusForbidden, gin.H{"error": "complimentary feature is disabled"})
+			return
+		}
+	}
 	key := c.GetHeader("Idempotency-Key")
 	if key == "" {
 		key = c.GetHeader("idempotency-key")
@@ -1631,11 +1666,21 @@ func (h *AdminHandler) TakePaymentPOSOrder(c *gin.Context) {
 	// Attribute the payment to the calling cashier when the body omits
 	// it: received_by is a FK to users, so a bare 0 would violate it.
 	receivedBy := req.ReceivedBy
-	if receivedBy == 0 {
+	sessionReceivedBy := func() int {
 		if au, _ := c.Get("adminUser"); au != nil {
 			if a, ok := au.(*adminUserCtx); ok && a != nil {
-				receivedBy = a.ID
+				return a.ID
 			}
+		}
+		return 0
+	}
+	if receivedBy == 0 {
+		receivedBy = sessionReceivedBy()
+	} else if receivedBy > 0 {
+		// F7: received_by (cashier attribution) must belong to caller's org.
+		var uorg int
+		if e := database.DB.QueryRow(`SELECT organization_id FROM users WHERE id=$1`, receivedBy).Scan(&uorg); e != nil || uorg != c.GetInt("orgID") {
+			receivedBy = sessionReceivedBy()
 		}
 	}
 	restaurantID := c.GetInt("restaurantID")
@@ -1682,11 +1727,21 @@ func (h *AdminHandler) RefundPOSOrder(c *gin.Context) {
 	restaurantID := c.GetInt("restaurantID")
 	outletID := c.GetInt("outletID")
 	receivedBy := req.ReceivedBy
-	if receivedBy == 0 {
+	sessionReceivedBy := func() int {
 		if au, _ := c.Get("adminUser"); au != nil {
 			if a, ok := au.(*adminUserCtx); ok && a != nil {
-				receivedBy = a.ID
+				return a.ID
 			}
+		}
+		return 0
+	}
+	if receivedBy == 0 {
+		receivedBy = sessionReceivedBy()
+	} else if receivedBy > 0 {
+		// F7: received_by (cashier attribution) must belong to caller's org.
+		var uorg int
+		if e := database.DB.QueryRow(`SELECT organization_id FROM users WHERE id=$1`, receivedBy).Scan(&uorg); e != nil || uorg != c.GetInt("orgID") {
+			receivedBy = sessionReceivedBy()
 		}
 	}
 	paymentID, replayed, err := services.RefundPayment(req.ID, id, restaurantID, outletID, req.Amount, req.Reference, receivedBy, key)
@@ -2461,8 +2516,26 @@ func (h *AdminHandler) DeleteAdminUser(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid ID"})
 		return
 	}
+	orgID := c.GetInt("orgID")
+	// Never let an owner delete themselves or the organization's last owner.
+	if u, _ := c.Get("tenantUser"); u != nil {
+		if tu, ok := u.(*tenantUser); ok && tu != nil && tu.UserID == id {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "cannot delete your own account"})
+			return
+		}
+	}
+	var targetRole string
+	_ = database.DB.QueryRow(`SELECT role FROM users WHERE id=$1 AND organization_id=$2`, id, orgID).Scan(&targetRole)
+	if targetRole == "owner" {
+		var owners int
+		_ = database.DB.QueryRow(`SELECT COUNT(*) FROM users WHERE organization_id=$1 AND role='owner' AND active=true`, orgID).Scan(&owners)
+		if owners <= 1 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "cannot delete the last owner"})
+			return
+		}
+	}
 	res, err := database.DB.Exec(`DELETE FROM users WHERE id=$1 AND organization_id=$2`,
-		id, c.GetInt("orgID"))
+		id, orgID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": safeError(err)})
 		return
@@ -2544,7 +2617,7 @@ func (h *AdminHandler) GetAnalytics(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load analytics"})
 		return
 	}
-	c.Header("Cache-Control", "public, max-age=60")
+	c.Header("Cache-Control", "private, max-age=60")
 	c.JSON(http.StatusOK, result)
 }
 
@@ -2556,8 +2629,12 @@ func (h *AdminHandler) GetAnalyticsCohort(c *gin.Context) {
 			months = v
 		}
 	}
-	result, _ := services.GetCohort(rid, months)
-	c.Header("Cache-Control", "public, max-age=120")
+	result, err := services.GetCohort(rid, months)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load cohort"})
+		return
+	}
+	c.Header("Cache-Control", "private, max-age=120")
 	c.JSON(http.StatusOK, result)
 }
 
@@ -2574,8 +2651,12 @@ func (h *AdminHandler) GetAnalyticsFunnel(c *gin.Context) {
 			to = t
 		}
 	}
-	result, _ := services.GetFunnel(rid, from, to)
-	c.Header("Cache-Control", "public, max-age=60")
+	result, err := services.GetFunnel(rid, from, to)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load funnel"})
+		return
+	}
+	c.Header("Cache-Control", "private, max-age=60")
 	c.JSON(http.StatusOK, result)
 }
 
@@ -2596,8 +2677,12 @@ func (h *AdminHandler) GetAnalyticsBreakdown(c *gin.Context) {
 			to = t
 		}
 	}
-	result, _ := services.GetBreakdown(rid, dim, from, to)
-	c.Header("Cache-Control", "public, max-age=60")
+	result, err := services.GetBreakdown(rid, dim, from, to)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load breakdown"})
+		return
+	}
+	c.Header("Cache-Control", "private, max-age=60")
 	c.JSON(http.StatusOK, gin.H{"breakdown": result})
 }
 
@@ -3345,42 +3430,44 @@ func (h *AdminHandler) UpdateCrust(c *gin.Context) {
 		c.JSON(400, gin.H{"error": "invalid id"})
 		return
 	}
+	// F5: pointers + presence so a partial update does NOT reset omitted
+	// prices to 0 / clear active / reset sort order.
 	var req struct {
-		Slug         string  `json:"slug"`
-		Name         string  `json:"name"`
-		Description  string  `json:"description"`
-		PriceRegular float64 `json:"price_regular"`
-		PriceMedium  float64 `json:"price_medium"`
-		PriceLarge   float64 `json:"price_large"`
-		Active       bool    `json:"active"`
-		SortOrder    int     `json:"sort_order"`
+		Slug         *string  `json:"slug"`
+		Name         *string  `json:"name"`
+		Description  *string  `json:"description"`
+		PriceRegular *float64 `json:"price_regular"`
+		PriceMedium  *float64 `json:"price_medium"`
+		PriceLarge   *float64 `json:"price_large"`
+		Active       *bool    `json:"active"`
+		SortOrder    *int     `json:"sort_order"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(400, gin.H{"error": "invalid JSON"})
 		return
 	}
-	if len(req.Slug) > 60 || len(req.Name) > 100 {
+	if req.Slug != nil && len(*req.Slug) > 60 || req.Name != nil && len(*req.Name) > 100 {
 		c.JSON(400, gin.H{"error": "slug max 60, name max 100"})
 		return
 	}
-	if len(req.Description) > 1000 {
+	if req.Description != nil && len(*req.Description) > 1000 {
 		c.JSON(400, gin.H{"error": "description too long (max 1000)"})
 		return
 	}
-	for _, p := range []float64{req.PriceRegular, req.PriceMedium, req.PriceLarge} {
-		if p < 0 || p > 100000 {
+	for _, p := range []*float64{req.PriceRegular, req.PriceMedium, req.PriceLarge} {
+		if p != nil && (*p < 0 || *p > 100000) {
 			c.JSON(400, gin.H{"error": "crust price must be 0..100000"})
 			return
 		}
 	}
-	if req.SortOrder < -10000 || req.SortOrder > 10000 {
+	if req.SortOrder != nil && (*req.SortOrder < -10000 || *req.SortOrder > 10000) {
 		c.JSON(400, gin.H{"error": "sort order out of range"})
 		return
 	}
 	res, err := database.DB.Exec(`
-		UPDATE menu_crusts SET slug=$1, name=$2, description=$3,
-		       price_regular=$4, price_medium=$5, price_large=$6,
-		       active=$7, sort_order=$8
+		UPDATE menu_crusts SET slug=COALESCE($1,slug), name=COALESCE($2,name), description=COALESCE($3,description),
+		       price_regular=COALESCE($4,price_regular), price_medium=COALESCE($5,price_medium), price_large=COALESCE($6,price_large),
+		       active=COALESCE($7,active), sort_order=COALESCE($8,sort_order)
 		WHERE id=$9 AND restaurant_id=$10
 	`, req.Slug, req.Name, req.Description, req.PriceRegular, req.PriceMedium, req.PriceLarge, req.Active, req.SortOrder, id,
 		services.ResolveRestaurant(c.GetInt("restaurantID")))
@@ -3392,7 +3479,11 @@ func (h *AdminHandler) UpdateCrust(c *gin.Context) {
 		c.JSON(404, gin.H{"error": "crust not found"})
 		return
 	}
-	auditLog(c, "update_crust", "updated crust: "+req.Name, req.Name)
+	auditName := ""
+	if req.Name != nil {
+		auditName = *req.Name
+	}
+	auditLog(c, "update_crust", "updated crust: "+auditName, auditName)
 	c.JSON(200, gin.H{"ok": true})
 }
 
