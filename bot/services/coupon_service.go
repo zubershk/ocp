@@ -39,12 +39,17 @@ type CouponConfig struct {
 	Code         string    `json:"code"`
 	Type         string    `json:"type"`
 	Value        float64   `json:"value"`
-	MinSubtotal  float64   `json:"min_subtotal"`
+	MinSubtotal  *float64  `json:"min_subtotal"`
 	MaxDiscount  *float64  `json:"max_discount,omitempty"`
 	UsageLimit   *int      `json:"usage_limit,omitempty"`
 	StartsAt     *time.Time `json:"starts_at,omitempty"`
 	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
-	IsActive     bool      `json:"is_active"`
+	IsActive     *bool     `json:"is_active"`
+	// F5 clearing: explicitly null-out previously set optional fields.
+	ClearMaxDiscount bool `json:"clear_max_discount"`
+	ClearUsageLimit  bool `json:"clear_usage_limit"`
+	ClearStartsAt    bool `json:"clear_starts_at"`
+	ClearExpiresAt   bool `json:"clear_expires_at"`
 }
 
 type CouponApplyResult struct {
@@ -77,6 +82,8 @@ func NewCouponService() *CouponService {
 	return &CouponService{}
 }
 
+func minSubtotalValue(p *float64) float64 { if p == nil { return 0 }; return *p }
+
 func (s *CouponService) Create(cfg *CouponConfig) (*Coupon, error) {
 	cfg.Code = strings.ToUpper(strings.TrimSpace(cfg.Code))
 	if cfg.Code == "" {
@@ -91,7 +98,7 @@ func (s *CouponService) Create(cfg *CouponConfig) (*Coupon, error) {
 	if cfg.Type == string(CouponTypePercentage) && cfg.Value > 100 {
 		return nil, &CouponValidationError{Code: cfg.Code, Message: "percentage value must be between 0 and 100"}
 	}
-	if cfg.MinSubtotal < 0 {
+	if cfg.MinSubtotal != nil && *cfg.MinSubtotal < 0 {
 		return nil, &CouponValidationError{Code: cfg.Code, Message: "minimum subtotal must be >= 0"}
 	}
 	if cfg.MaxDiscount != nil && *cfg.MaxDiscount < 0 {
@@ -115,7 +122,7 @@ func (s *CouponService) Create(cfg *CouponConfig) (*Coupon, error) {
 		INSERT INTO coupons (restaurant_id, code, type, value, min_subtotal, max_discount, usage_limit, used_count, starts_at, expires_at, is_active, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, $10, $11, $11)
 	`,
-		rid, cfg.Code, cfg.Type, cfg.Value, cfg.MinSubtotal, cfg.MaxDiscount, cfg.UsageLimit, startsAt, cfg.ExpiresAt, cfg.IsActive, now,
+		rid, cfg.Code, cfg.Type, cfg.Value, minSubtotalValue(cfg.MinSubtotal), cfg.MaxDiscount, cfg.UsageLimit, startsAt, cfg.ExpiresAt, cfg.IsActive != nil && *cfg.IsActive, now,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create coupon: %w", err)
@@ -259,16 +266,25 @@ func (s *CouponService) Update(id, restaurantID int, cfg *CouponConfig) (*Coupon
 		argIdx++
 	}
 	if cfg.Value > 0 {
-		if cfg.Type == string(CouponTypePercentage) && cfg.Value > 100 {
+		// F5: check percentage cap against the EFFECTIVE type (existing if not changed).
+		effType := cfg.Type
+		if effType == "" {
+			effType = existing.Type
+		}
+		if effType == string(CouponTypePercentage) && cfg.Value > 100 {
 			return nil, &CouponValidationError{Code: cfg.Code, Message: "percentage value must be between 0 and 100"}
 		}
 		setParts = append(setParts, fmt.Sprintf("value = $%d", argIdx))
 		args = append(args, cfg.Value)
 		argIdx++
 	}
-	if cfg.MinSubtotal >= 0 {
+	// F5: only update min_subtotal when provided; don't reset it to 0 on partial update.
+	if cfg.MinSubtotal != nil {
+		if *cfg.MinSubtotal < 0 {
+			return nil, &CouponValidationError{Code: cfg.Code, Message: "minimum subtotal must be >= 0"}
+		}
 		setParts = append(setParts, fmt.Sprintf("min_subtotal = $%d", argIdx))
-		args = append(args, cfg.MinSubtotal)
+		args = append(args, *cfg.MinSubtotal)
 		argIdx++
 	}
 	if cfg.MaxDiscount != nil {
@@ -291,10 +307,24 @@ func (s *CouponService) Update(id, restaurantID int, cfg *CouponConfig) (*Coupon
 		args = append(args, *cfg.ExpiresAt)
 		argIdx++
 	}
-	if cfg.IsActive {
+	// F5: is_active is a *bool; explicitly allow setting it false (and true).
+	if cfg.IsActive != nil {
 		setParts = append(setParts, fmt.Sprintf("is_active = $%d", argIdx))
-		args = append(args, cfg.IsActive)
+		args = append(args, *cfg.IsActive)
 		argIdx++
+	}
+	// F5 clearing: explicitly null-out previously set optional fields.
+	if cfg.ClearMaxDiscount {
+		setParts = append(setParts, fmt.Sprintf("max_discount = NULL"))
+	}
+	if cfg.ClearUsageLimit {
+		setParts = append(setParts, fmt.Sprintf("usage_limit = NULL"))
+	}
+	if cfg.ClearStartsAt {
+		setParts = append(setParts, fmt.Sprintf("starts_at = NULL"))
+	}
+	if cfg.ClearExpiresAt {
+		setParts = append(setParts, fmt.Sprintf("expires_at = NULL"))
 	}
 
 	if len(setParts) == 0 {
