@@ -437,6 +437,11 @@ func (s *WebsiteOrderService) CreateFor(req *WebsiteOrderRequest, idempotencyKey
 	// authoritative subtotal and the tenant's coupon row; an invalid,
 	// expired, not-yet-active or exhausted coupon is a client error (400),
 	// never a silently ignored field.
+	// F6: enforce MinOrderAmount server-side on every website order path.
+	if biz.MinOrderAmount > 0 && subtotalPaise < rounding(biz.MinOrderAmount) {
+		return nil, badRequest("order subtotal below minimum order amount %.2f", biz.MinOrderAmount)
+	}
+
 	couponCode := strings.ToUpper(strings.TrimSpace(req.CouponCode))
 	discountPaise := int64(0)
 	if couponCode != "" {
@@ -526,7 +531,10 @@ func (s *WebsiteOrderService) CreateFor(req *WebsiteOrderRequest, idempotencyKey
 		orderAccessToken(), rid, outletID,
 	).Scan(&orderID, &createdAt, &accessToken)
 	if err != nil {
-		if strings.Contains(err.Error(), "uq_orders") && idempotencyKey != "" {
+		if IsUniqueViolation(err, "uq_orders") && idempotencyKey != "" {
+			// Roll back first: with a single connection, a nested DB query on
+			// the open transaction would deadlock.
+			_ = tx.Rollback()
 			if existing, getErr := s.getByIdepotencyKeyFor(idempotencyKey, rid); getErr == nil && existing != nil {
 				existing.Replayed = true
 				return existing, nil
@@ -702,13 +710,35 @@ func (s *WebsiteOrderService) CancelFor(identifier, token string, restaurantID i
 	if time.Since(order.CreatedAt) > 5*time.Minute {
 		return ErrCancellationWindowExpired
 	}
-	_, err = database.DB.Exec(`UPDATE orders SET status='cancelled', updated_at=NOW() WHERE id=$1 AND restaurant_id=$2`, order.ID, rid)
+	// Atomic cancel: re-lock the row inside a tx, require still-cancellable
+	// status, and verify exactly one row was updated.
+	tx, err := database.DB.Begin()
 	if err != nil {
 		return err
 	}
-	_, err = database.DB.Exec(`INSERT INTO order_events (order_id, event_type, description) VALUES ($1, 'cancelled', 'Cancelled by customer')`, order.ID)
+	defer tx.Rollback()
+	var status string
+	if err := tx.QueryRow(`SELECT status FROM orders WHERE id=$1 AND restaurant_id=$2 FOR UPDATE`, order.ID, rid).Scan(&status); err != nil {
+		return err
+	}
+	if status != "placed" && status != "confirmed" {
+		return ErrOrderNotCancellable
+	}
+	res, err := tx.Exec(`UPDATE orders SET status='cancelled', updated_at=NOW() WHERE id=$1 AND restaurant_id=$2 AND status IN ('placed','confirmed')`, order.ID, rid)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return ErrOrderNotCancellable
+	}
+	if _, err := tx.Exec(`INSERT INTO order_events (order_id, event_type, description) VALUES ($1, 'cancelled', 'Cancelled by customer')`, order.ID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
 	BroadcastOrderStatus(order.ID, order.OrderNumber, "cancelled")
-	return err
+	return nil
 }
 
 // Get resolves an order by numeric ID or order number, with items.
@@ -794,6 +824,7 @@ func (s *WebsiteOrderService) getByIDFor(orderID, restaurantID int) (*WebsiteOrd
 	defer itemRows.Close()
 
 	o.Items = []WebsiteOrderLine{}
+	comboIDs := []int{}
 	for itemRows.Next() {
 		var (
 			line        WebsiteOrderLine
@@ -819,13 +850,26 @@ func (s *WebsiteOrderService) getByIDFor(orderID, restaurantID int) (*WebsiteOrd
 			if err := json.Unmarshal(comboJSON, &comboItems); err == nil {
 				line.ComboItems = comboItems
 			}
-			// Resolve the combo slug for display.
-			_ = database.DB.QueryRow(`SELECT slug FROM combos WHERE id = $1 AND restaurant_id = $2`, line.ComboID, rid).Scan(&line.ComboSlug)
+			comboIDs = append(comboIDs, line.ComboID)
 		}
 		o.Items = append(o.Items, line)
 	}
 	if err := itemRows.Err(); err != nil {
 		return nil, err
+	}
+	// Drain+close itemRows before issuing further queries (single-conn safety).
+	_ = itemRows.Close()
+	// Resolve combo slugs only after the item rows are drained.
+	comboSlugs := map[int]string{}
+	for _, cid := range comboIDs {
+		var slug string
+		_ = database.DB.QueryRow(`SELECT slug FROM combos WHERE id = $1 AND restaurant_id = $2`, cid, rid).Scan(&slug)
+		comboSlugs[cid] = slug
+	}
+	for i := range o.Items {
+		if o.Items[i].ComboID > 0 {
+			o.Items[i].ComboSlug = comboSlugs[o.Items[i].ComboID]
+		}
 	}
 	evRows, err := database.DB.Query(`
 		SELECT id, order_id, event_type, COALESCE(description,''), created_at
