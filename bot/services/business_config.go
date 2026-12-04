@@ -196,6 +196,13 @@ func LoadBusinessConfigFor(restaurantID int) *BusinessConfig {
 	}
 
 	// Apply defaults for empty fields
+	// F4 defense-in-depth: clamp financial fields even if a raw row exists.
+	if cfg.DeliveryFee < 0 {
+		cfg.DeliveryFee = 0
+	}
+	if cfg.MinOrderAmount < 0 {
+		cfg.MinOrderAmount = 0
+	}
 	if cfg.OrderPrefix == "" {
 		cfg.OrderPrefix = "ORD"
 	}

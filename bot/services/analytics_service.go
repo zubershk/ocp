@@ -289,7 +289,7 @@ func GetCohort(restaurantID int, months int) (map[string]interface{}, error) {
 		GROUP BY 1,2 ORDER BY 1,2
 	`, rid, months)
 	if err != nil {
-		return map[string]interface{}{"cohorts": []interface{}{}}, nil
+		return nil, err
 	}
 	defer rows.Close()
 	type cell struct {

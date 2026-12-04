@@ -21,7 +21,9 @@ func NewSiteSettingsHandler() *SiteSettingsHandler {
 }
 
 // publicKeys are the settings keys exposed to the public API.
-var publicKeys = []string{"brand", "seo", "social", "footer", "homepage", "contact", "printer_config"}
+// printer_config is intentionally NOT public: it reveals internal printer
+// host/port. It is served only via authenticated admin endpoints.
+var publicKeys = []string{"brand", "seo", "social", "footer", "homepage", "contact"}
 
 // --- Public endpoints ---
 
@@ -176,6 +178,13 @@ func (h *SiteSettingsHandler) UpdateSiteSetting(c *gin.Context) {
 		return
 	}
 	rid := services.ResolveRestaurant(c.GetInt("restaurantID"))
+	// F4: financial/business config must go through validated endpoints
+	// (PUT /admin/business-config → SaveBusinessConfig, PUT /admin/pos/config → SavePOSConfig),
+	// never raw JSONB via site-settings. `settings.update` is not `menu.update`.
+	if key == "bot_config" || key == "pos_config" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "use PUT /admin/business-config or PUT /admin/pos/config; raw " + key + " is not accepted"})
+		return
+	}
 	// Upsert: create if not exists, update if exists.
 	// Unique constraint is on (key, restaurant_id) since migration 022.
 	_, err := database.DB.Exec(
