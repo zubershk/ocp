@@ -77,6 +77,11 @@ func resolveTenant(au *adminUserCtx) (*tenantUser, error) {
 		if err != nil {
 			return nil, err
 		}
+		// Keep the user id so user_outlets assignments are still enforced
+		// for legacy users (migration 021 backfills them into users).
+		if au.ID != 0 {
+			tu.UserID = au.ID
+		}
 		tu.OrgID = orgID
 		tu.ViaEnvOwner = au.ID == 0
 	}
@@ -108,17 +113,28 @@ func resolveOutlet(tu *tenantUser, raw string) error {
 	if rid != tu.RestaurantID {
 		return errInvalidOutlet()
 	}
-	if tu.UserID != 0 {
-		var assignedCount int
-		if err := database.DB.QueryRow(`SELECT COUNT(*) FROM user_outlets WHERE user_id=$1`, tu.UserID).Scan(&assignedCount); err == nil && assignedCount > 0 {
-			var has int
-			_ = database.DB.QueryRow(`SELECT COUNT(*) FROM user_outlets WHERE user_id=$1 AND outlet_id=$2`, tu.UserID, id).Scan(&has)
-			if has == 0 {
-				return errInvalidOutlet()
-			}
-		}
+	if err := enforceUserOutlet(tu, id); err != nil {
+		return err
 	}
 	tu.OutletID = id
+	return nil
+}
+
+// enforceUserOutlet rejects an outlet the user isn't assigned to. Users with
+// no explicit assignments (assignedCount == 0) are unrestricted.
+func enforceUserOutlet(tu *tenantUser, outletID int) error {
+	if tu.UserID == 0 {
+		return nil
+	}
+	var assignedCount int
+	if err := database.DB.QueryRow(`SELECT COUNT(*) FROM user_outlets WHERE user_id=$1`, tu.UserID).Scan(&assignedCount); err != nil || assignedCount == 0 {
+		return nil
+	}
+	var has int
+	_ = database.DB.QueryRow(`SELECT COUNT(*) FROM user_outlets WHERE user_id=$1 AND outlet_id=$2`, tu.UserID, outletID).Scan(&has)
+	if has == 0 {
+		return errInvalidOutlet()
+	}
 	return nil
 }
 
@@ -148,6 +164,14 @@ func TenantMiddleware() gin.HandlerFunc {
 		}
 		if raw := c.GetHeader("X-Outlet-ID"); raw != "" {
 			if err := resolveOutlet(tu, raw); err != nil {
+				c.JSON(http.StatusForbidden, gin.H{"error": "invalid or inaccessible outlet"})
+				c.Abort()
+				return
+			}
+		} else {
+			// No explicit outlet: still validate the resolved default against
+			// the caller's user_outlets assignments.
+			if err := enforceUserOutlet(tu, tu.OutletID); err != nil {
 				c.JSON(http.StatusForbidden, gin.H{"error": "invalid or inaccessible outlet"})
 				c.Abort()
 				return

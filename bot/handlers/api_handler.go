@@ -227,8 +227,14 @@ func (h *ApiHandler) CancelOrder(c *gin.Context) {
 	id := c.Param("id")
 	token := c.GetHeader("X-Order-Token")
 	rid, _ := services.RequireRestaurant(c)
-	if bearerPhone := customerPhoneFromBearer(c); bearerPhone != "" {
-		// allow bearer-owned orders too
+	if token == "" {
+		// Bearer-owned orders: a logged-in customer cancels their own order
+		// without the per-order token. Verify ownership.
+		if bearerPhone := customerPhoneFromBearer(c); bearerPhone != "" {
+			if owned, e := services.CustomerOrderByIdentifier(bearerPhone, id, rid); e == nil && owned != nil {
+				token = owned.AccessToken
+			}
+		}
 	}
 	if err := h.orders.Cancel(id, token, rid); err != nil {
 		// Never expose raw DB error text to an anonymous caller.
@@ -256,7 +262,7 @@ func (h *ApiHandler) StreamOrder(c *gin.Context) {
 	order, err := h.orders.GetFor(id, token, rid)
 	if err != nil || order == nil {
 		if bearerPhone := customerPhoneFromBearer(c); bearerPhone != "" {
-			if owned, e := services.CustomerOrderByIdentifier(bearerPhone, id); e == nil && owned != nil {
+			if owned, e := services.CustomerOrderByIdentifier(bearerPhone, id, rid); e == nil && owned != nil {
 				order = owned
 			}
 		}
@@ -265,7 +271,7 @@ func (h *ApiHandler) StreamOrder(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "order not found"})
 		return
 	}
-	services.StreamOrderEvents(c, order.ID)
+	services.StreamOrderEvents(c, order.ID, rid)
 }
 
 // GetOrder handles GET /api/orders/:id (numeric ID or order number).
@@ -286,7 +292,7 @@ func (h *ApiHandler) GetOrder(c *gin.Context) {
 	}
 	// SaaS fallback: authenticated customer owns this order?
 	if bearerPhone := customerPhoneFromBearer(c); bearerPhone != "" {
-		if owned, err := services.CustomerOrderByIdentifier(bearerPhone, c.Param("id")); err == nil && owned != nil {
+		if owned, err := services.CustomerOrderByIdentifier(bearerPhone, c.Param("id"), rid); err == nil && owned != nil {
 			owned.AccessToken = ""
 			c.JSON(http.StatusOK, gin.H{"order": owned})
 			return
@@ -534,3 +540,4 @@ func customerPhoneFromBearer(c *gin.Context) string {
 	}
 	return phone
 }
+
