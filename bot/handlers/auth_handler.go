@@ -128,17 +128,13 @@ func (h *AuthHandler) UpdateMe(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to request email verification"})
 			return
 		}
-		fields["email"] = strings.TrimSpace(req.Email)
-		// Only clear the verified flag when the verified-email flow is active.
-		// customer_service_append.go now honours this field (previously dropped).
-		if services.EmailVerificationRequired() {
-			fields["email_verified"] = "false"
-		}
+		fields["email"] = strings.TrimSpace(strings.ToLower(req.Email))
+		// Always clear verified on any email change (not only when the
+		// verified-email flow is active); re-verification re-sets it.
+		fields["email_verified"] = "false"
 	}
-	if strings.TrimSpace(req.Phone) != "" {
-		// Allow adding/updating phone for email-registered accounts
-		fields["whatsapp_number"] = strings.TrimSpace(req.Phone)
-	}
+	// Phone is NOT changed here: adding/updating whatsapp_number requires
+	// OTP verification through the dedicated flow, not unverified PATCH.
 	if strings.TrimSpace(req.DefaultAddress) != "" {
 		fields["default_address"] = strings.TrimSpace(req.DefaultAddress)
 	}
