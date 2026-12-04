@@ -47,7 +47,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             >
               <Icon size={16} className="shrink-0" />
               <div className="flex-1 min-w-0 flex items-center gap-2">
-                <span className="flex-1 min-w-0">{t.title}</span>
+                <span className="flex-1 min-w-0"><span className="block">{t.title}</span>{t.message ? <span className="block text-xs opacity-90 mt-0.5">{t.message}</span> : null}</span>
                 {/* Progress bar for auto-dismiss */}
                 <div className="h-1 w-12 rounded-full bg-white/20 shrink-0 flex-shrink-0">
                   <div
