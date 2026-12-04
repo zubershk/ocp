@@ -28,9 +28,15 @@ func init() {
 	// Register functions on OUR driver instance (constructed drivers don't share
 	// the package-level registry used by sql.Open("sqlite", ...)).
 	_ = sqliteDriver.RegisterScalarFunction("ocp_uuid", 0, func(ctx *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
-		return randomUUID(), nil
+		id, err := randomUUID()
+		if err != nil {
+			return nil, err
+		}
+		return id, nil
 	})
-	_ = sqliteDriver.RegisterScalarFunction("REGEXP_REPLACE", 4, func(ctx *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+	// Postgres regexp_replace takes 3 args (source, pattern, replacement) or 4
+	// (+ flags). Register variadic (narg -1) so both forms are accepted.
+	_ = sqliteDriver.RegisterScalarFunction("REGEXP_REPLACE", -1, func(ctx *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
 		if len(args) < 3 {
 			return nil, nil
 		}
@@ -48,6 +54,17 @@ func init() {
 			return false, nil
 		}
 		re, err := regexp.Compile(fmt.Sprintf("%v", args[1]))
+		if err != nil {
+			return false, nil
+		}
+		return re.MatchString(fmt.Sprintf("%v", args[0])), nil
+	})
+	// Postgres ~* (case-insensitive regex match).
+	_ = sqliteDriver.RegisterScalarFunction("ocp_iregex", 2, func(ctx *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		if len(args) < 2 {
+			return false, nil
+		}
+		re, err := regexp.Compile("(?i)" + fmt.Sprintf("%v", args[1]))
 		if err != nil {
 			return false, nil
 		}
@@ -121,24 +138,32 @@ var (
 	// Postgres date arithmetic -> SQLite datetime() modifiers.
 	reInterval     = regexp.MustCompile(`(?i)(CURRENT_DATE|CURRENT_TIMESTAMP|NOW\(\))\s*-\s*INTERVAL\s+'(\d+)\s+(day|days|hour|hours|minute|minutes|month|months|week|weeks)'`)
 	reIntervalAdd  = regexp.MustCompile(`(?i)(\$\d+|CURRENT_DATE|CURRENT_TIMESTAMP|NOW\(\))\s*\+\s*INTERVAL\s+'(\d+)\s+(day|days|hour|hours|minute|minutes|month|months|week|weeks)'`)
-	reIntervalMult = regexp.MustCompile(`(?i)INTERVAL\s+'1\s+month'\s*\*\s*\$(\d+)`)
+	// X - INTERVAL '1 month' * $N -> datetime(X, '-' || CAST($N AS TEXT) || ' month')
+	reIntervalMult = regexp.MustCompile(`(?i)([\w.()',\s]+?)\s*-\s*INTERVAL\s+'1\s+month'\s*\*\s*\$(\d+)`)
 	reExtractEpoch = regexp.MustCompile(`(?i)EXTRACT\s*\(\s*EPOCH\s+FROM\s*\(([^)]*(?:\([^)]*\)[^)]*)*)\)\s*\)`)
 	reExtractHour  = regexp.MustCompile(`(?i)EXTRACT\s*\(\s*HOUR\s+FROM\s+(\w+)\s*\)`)
 	reDateTrunc    = regexp.MustCompile(`(?i)date_trunc\s*\(\s*'(day|month|year)'\s*,\s*([a-zA-Z_][\w.]*)\s*\)`)
 	reToChar       = regexp.MustCompile(`(?i)to_char\s*\(\s*([^,]+?)(?:::date)?\s*,\s*'YYYY-MM-DD'\s*\)`)
 	reToCharMonth  = regexp.MustCompile(`(?i)to_char\s*\(\s*([^,]+?)(?:::date)?\s*,\s*'YYYY-MM'\s*\)`)
 	reGenSeries    = regexp.MustCompile(`(?is)generate_series\s*\(\s*(\$\d+)(?:::date)?\s*,\s*(\$\d+)(?:::date)?\s*,\s*'1 day'\s*\)`)
-	reCastedDate   = regexp.MustCompile(`(?i)(\w+)\s*::date`)
+	reCastedDate   = regexp.MustCompile(`(?i)([\w.]+|\$\d+)\s*::date`)
 	reUpdateAlias  = regexp.MustCompile(`(?is)\bUPDATE\s+(\w+)\s+([a-z][a-z0-9]*)\s+SET\b`)
 	reCreateFunc   = regexp.MustCompile(`(?is)CREATE\s+(OR REPLACE\s+)?FUNCTION.*?LANGUAGE\s+plpgsql\s*;`)
 	reCreateTrigger = regexp.MustCompile(`(?is)CREATE\s+TRIGGER\s+\w+.*?;\s*$`)
 	reExcluded     = regexp.MustCompile(`(?i)\bEXCLUDED\.`)
+	// Postgres row-lock clauses (no-op on SQLite).
+	reRowLock      = regexp.MustCompile(`(?i)\s+FOR\s+(UPDATE|NO\s+KEY\s+UPDATE|SHARE|KEY\s+SHARE)\b(?:\s+OF\s+[\w\s,.]+?)?(?:\s+(?:NOWAIT|SKIP\s+LOCKED))?`)
 )
 
 // translate converts a PostgreSQL statement into SQLite-compatible SQL.
 func translate(sql string) string {
 	// $1 placeholders already work in modernc sqlite.
 	s := sql
+
+	// Postgres row locking is a no-op on SQLite: the engine serializes writers.
+	// Strip FOR UPDATE / FOR NO KEY UPDATE / FOR SHARE (+ OF ..., NOWAIT,
+	// SKIP LOCKED). SQLite has no such clauses and would reject the syntax.
+	s = reRowLock.ReplaceAllString(s, "")
 
 	// UPDATE table alias SET ... FROM ... -> SQLite doesn't support UPDATE aliases.
 	// Rewrite "UPDATE tbl alias" to "UPDATE tbl" and all alias.column to tbl.column.
@@ -175,13 +200,10 @@ func translate(sql string) string {
 	// Postgres E'...' escape strings -> plain SQLite strings (decode backslash escapes).
 	s = reEString.ReplaceAllStringFunc(s, func(m string) string {
 		inner := reEString.FindStringSubmatch(m)[1]
-		inner = strings.ReplaceAll(inner, `\n`, "\n")
-		inner = strings.ReplaceAll(inner, `\r`, "\r")
-		inner = strings.ReplaceAll(inner, `\t`, "\t")
-		inner = strings.ReplaceAll(inner, `\U0001F355`, "🍕")
-		inner = strings.ReplaceAll(inner, `\'`, "'")
-		inner = strings.ReplaceAll(inner, `\\`, `\`)
-		return "'" + inner + "'"
+		decoded := decodeEString(inner)
+		// Re-escape single quotes for SQLite string literal form.
+		escaped := strings.ReplaceAll(decoded, "'", "''")
+		return "'" + escaped + "'"
 	})
 
 	// Keep ON CONFLICT targets: SQLite supports "ON CONFLICT(cols) DO UPDATE".
@@ -203,8 +225,15 @@ func translate(sql string) string {
 		s = "DELETE FROM " + m[1] + " WHERE id IN (SELECT " + m[2] + ".id FROM " + m[1] + " " + m[2] + ", " + m[3] + " " + m[4] + " WHERE " + m[5] + ")"
 	}
 
-	// Postgres regex operator ~ -> ocp_regex(value, pattern) custom function.
-	s = reRegexOp.ReplaceAllString(s, "ocp_regex($1, $2)")
+	// Postgres regex operator ~ -> ocp_regex(value, pattern); ~* -> case-insensitive.
+	s = reRegexOp.ReplaceAllStringFunc(s, func(m string) string {
+		g := reRegexOp.FindStringSubmatch(m)
+		fn := "ocp_regex"
+		if strings.Contains(g[0], "~*") {
+			fn = "ocp_iregex"
+		}
+		return fn + "(" + g[1] + ", " + g[2] + ")"
+	})
 	// Postgres allows multiple "ADD COLUMN" clauses in one ALTER TABLE;
 	// SQLite needs one statement each.
 	if m := reMultiAddCol.FindStringSubmatch(s); m != nil && strings.Count(m[2], "ADD COLUMN") > 1 {
@@ -320,6 +349,15 @@ func translate(sql string) string {
 	s = reNumeric.ReplaceAllString(s, "NUMERIC")
 	s = reBoolean.ReplaceAllString(s, "INTEGER")
 
+	// generate_series -> recursive CTE. Run BEFORE ::date handling so its
+	// optional (?:::date)? captures still match.
+	s = reGenSeries.ReplaceAllString(s, "(WITH RECURSIVE d(x) AS (SELECT $1 UNION ALL SELECT date(x,'+1 day') FROM d WHERE x < $2) SELECT x AS d FROM d)")
+
+	// Postgres ::date -> SQLite date(col). Must run BEFORE the generic
+	// ::cast stripping below, otherwise reCast removes ::date first and the
+	// column compares as a raw timestamp string (silently wrong results).
+	s = reCastedDate.ReplaceAllString(s, "date($1)")
+
 	// Casts.
 	s = reCast.ReplaceAllString(s, "")
 
@@ -341,6 +379,13 @@ func translate(sql string) string {
 		"minute": "minute", "minutes": "minute", "month": "month", "months": "month",
 		"week": "day", "weeks": "day",
 	}
+	// X - INTERVAL '1 month' * $N -> datetime(X, '-N month'). Run FIRST so
+	// reInterval can't partially match `X - INTERVAL '1 month'`. Preserve the
+	// bound parameter; SQLite string concatenation is ||, not arithmetic +.
+	s = reIntervalMult.ReplaceAllStringFunc(s, func(m string) string {
+		g := reIntervalMult.FindStringSubmatch(m)
+		return "datetime(" + strings.TrimSpace(g[1]) + ", '-' || CAST($" + g[2] + " AS TEXT) || ' month')"
+	})
 	s = reInterval.ReplaceAllStringFunc(s, func(m string) string {
 		g := reInterval.FindStringSubmatch(m)
 		unit := g[3]
@@ -367,8 +412,15 @@ func translate(sql string) string {
 		}
 		return "datetime(" + expr + ",'+" + g[2] + " " + unitMap[unit] + "')"
 	})
-	s = reIntervalMult.ReplaceAllString(s, "datetime('now','-'+CAST($1 AS TEXT)+' month')")
-	s = reExtractEpoch.ReplaceAllString(s, "CAST(strftime('%s', $1) AS INTEGER)")
+	// EXTRACT(EPOCH FROM x) -> unix seconds. A subtraction (a - b) must compute
+	// a duration, not subtract numeric prefixes of two timestamp strings.
+	s = reExtractEpoch.ReplaceAllStringFunc(s, func(m string) string {
+		inner := strings.TrimSpace(reExtractEpoch.FindStringSubmatch(m)[1])
+		if a, b, ok := splitEpochSubtraction(inner); ok {
+			return "(CAST(strftime('%s'," + epochArg(a) + ") AS INTEGER) - CAST(strftime('%s'," + epochArg(b) + ") AS INTEGER))"
+		}
+		return "CAST(strftime('%s'," + inner + ") AS INTEGER)"
+	})
 	s = reExtractHour.ReplaceAllString(s, "CAST(strftime('%H', $1) AS INTEGER)")
 	s = reDateTrunc.ReplaceAllStringFunc(s, func(m string) string {
 		g := reDateTrunc.FindStringSubmatch(m)
@@ -382,8 +434,7 @@ func translate(sql string) string {
 	})
 	s = reToChar.ReplaceAllString(s, "strftime('%Y-%m-%d', $1)")
 	s = reToCharMonth.ReplaceAllString(s, "strftime('%Y-%m', $1)")
-	s = reGenSeries.ReplaceAllString(s, "(WITH RECURSIVE d(x) AS (SELECT $1 UNION ALL SELECT date(x,'+1 day') FROM d WHERE x < $2) SELECT x AS d FROM d)")
-	s = reCastedDate.ReplaceAllString(s, "date($1)")
+	// reCastedDate + reGenSeries already applied before reCast above.
 
 	// EXCLUDED.x -> a placeholder column reference; SQLite uses excluded.x (same word,
 	// case-insensitive) so this is mostly fine. Keep as-is.
@@ -511,35 +562,180 @@ func splitStatements(sql string) []string {
 	return out
 }
 
-// stripSQLComments removes -- line comments and /* block */ comments.
+// stripSQLComments removes -- line comments and /* block */ comments while
+// leaving comment markers inside single-quoted string literals untouched.
 func stripSQLComments(s string) string {
 	var out strings.Builder
-	lines := strings.Split(s, "\n")
-	for _, line := range lines {
-		// strip block comments crudely (none span lines in our migrations after functions are removed)
-		for {
-			i := strings.Index(line, "/*")
-			if i < 0 {
-				break
+	inQuote := false
+	inLine := false
+	inBlock := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if inLine {
+			if c == '\n' {
+				inLine = false
+				out.WriteByte(c)
 			}
-			j := strings.Index(line[i:], "*/")
-			if j < 0 {
-				line = line[:i]
-				break
+			continue
+		}
+		if inBlock {
+			if c == '*' && i+1 < len(s) && s[i+1] == '/' {
+				inBlock = false
+				i++
 			}
-			line = line[:i] + line[i+j+2:]
+			continue
 		}
-		if idx := strings.Index(line, "--"); idx >= 0 {
-			line = line[:idx]
+		if inQuote {
+			out.WriteByte(c)
+			if c == '\'' {
+				// escaped quote ''
+				if i+1 < len(s) && s[i+1] == '\'' {
+					out.WriteByte('\'')
+					i++
+				} else {
+					inQuote = false
+				}
+			}
+			continue
 		}
-		out.WriteString(line)
-		out.WriteByte('\n')
+		if c == '\'' {
+			inQuote = true
+			out.WriteByte(c)
+			continue
+		}
+		if c == '-' && i+1 < len(s) && s[i+1] == '-' {
+			inLine = true
+			i++
+			continue
+		}
+		if c == '/' && i+1 < len(s) && s[i+1] == '*' {
+			inBlock = true
+			i++
+			continue
+		}
+		out.WriteByte(c)
 	}
 	return out.String()
 }
 
 func isAlphaNum(b byte) bool {
 	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+}
+
+// decodeEString decodes Postgres E'...' backslash escapes. Supports \n \r \t
+// \b \f \v \a \\ \' \" \uXXXX \UXXXXXXXX \xHH octal, and unknown escapes.
+func decodeEString(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c != '\\' || i+1 >= len(s) {
+			b.WriteByte(c)
+			continue
+		}
+		n := s[i+1]
+		i++
+		switch n {
+		case 'n':
+			b.WriteByte('\n')
+		case 'r':
+			b.WriteByte('\r')
+		case 't':
+			b.WriteByte('\t')
+		case 'b':
+			b.WriteByte(0x08)
+		case 'f':
+			b.WriteByte(0x0c)
+		case 'v':
+			b.WriteByte(0x0b)
+		case 'a':
+			b.WriteByte(0x07)
+		case '\\':
+			b.WriteByte('\\')
+		case '\'':
+			b.WriteByte('\'')
+		case '"':
+			b.WriteByte('"')
+		case 'u':
+			if v, adv, ok := readHex(s, i+1, 4); ok {
+				b.WriteString(string(rune(v)))
+				i += adv
+			} else {
+				b.WriteByte(n)
+			}
+		case 'U':
+			if v, adv, ok := readHex(s, i+1, 8); ok {
+				b.WriteString(string(rune(v)))
+				i += adv
+			} else {
+				b.WriteByte(n)
+			}
+		case 'x':
+			if v, adv, ok := readHex(s, i+1, 2); ok {
+				b.WriteByte(byte(v))
+				i += adv
+			} else {
+				b.WriteByte(n)
+			}
+		default:
+			if n >= '0' && n <= '7' {
+				v := int(n - '0')
+				count := 1
+				for count < 3 && i+1 < len(s) && s[i+1] >= '0' && s[i+1] <= '7' {
+					v = v*8 + int(s[i+1]-'0')
+					i++
+					count++
+				}
+				b.WriteByte(byte(v))
+			} else {
+				b.WriteByte(n)
+			}
+		}
+	}
+	return b.String()
+}
+
+func readHex(s string, start, n int) (val int, adv int, ok bool) {
+	if start+n > len(s) {
+		return 0, 0, false
+	}
+	v, err := strconv.ParseUint(s[start:start+n], 16, 32)
+	if err != nil {
+		return 0, 0, false
+	}
+	return int(v), n, true
+}
+
+// epochArg maps a SQL expression to a SQLite time value for strftime('%s',...).
+func epochArg(expr string) string {
+	e := strings.TrimSpace(expr)
+	if strings.EqualFold(e, "NOW()") || strings.EqualFold(e, "CURRENT_TIMESTAMP") {
+		return "'now'"
+	}
+	return e
+}
+
+// splitEpochSubtraction splits "a - b" at top level (not inside parens).
+func splitEpochSubtraction(s string) (a, b string, ok bool) {
+	depth := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		case '-':
+			if depth == 0 {
+				left := strings.TrimSpace(s[:i])
+				right := strings.TrimSpace(s[i+1:])
+				if left != "" && right != "" {
+					return left, right, true
+				}
+			}
+		}
+	}
+	return "", "", false
 }
 
 // ── driver implementation ──

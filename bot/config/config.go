@@ -92,8 +92,13 @@ type DeploymentConfig struct {
 func Load() *Config {
 	deliveryFee, _ := strconv.ParseFloat(getEnv("DELIVERY_FEE", "0"), 64)
 	minOrderAmount, _ := strconv.ParseFloat(getEnv("MIN_ORDER_AMOUNT", "0"), 64)
-	botDatabaseURL := getEnv("BOT_DATABASE_URL", "postgresql://postgres:root@localhost:5432/orange_cheese_pizza_bot?sslmode=require")
-	if !strings.Contains(botDatabaseURL, "sslmode=") {
+	// No safe default: missing means fatal (Validate enforces it), never a
+	// silent localhost + guessable-credential connection.
+	botDatabaseURL := getEnv("BOT_DATABASE_URL", "")
+	// Only PostgreSQL URLs need an sslmode; embedded SQLite (sqlite:///file:)
+	// must not have one appended (it would corrupt the SQLite file URI).
+	if botDatabaseURL != "" && !strings.Contains(botDatabaseURL, "sslmode=") &&
+		!strings.HasPrefix(botDatabaseURL, "sqlite:") && !strings.HasPrefix(botDatabaseURL, "file:") {
 		sslMode := getEnv("PGSSLMODE", getEnv("POSTGRES_SSLMODE", "require"))
 		if strings.Contains(botDatabaseURL, "?") {
 			botDatabaseURL += "&sslmode=" + sslMode
