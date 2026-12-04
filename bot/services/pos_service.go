@@ -40,11 +40,11 @@ type CanonicalPriceResult struct {
 
 // rounding rounds a float64 price (in rupees) to the nearest paise.
 func rounding(rupees float64) int64 {
-	// Use round-half-to-even (bankers rounding) to avoid float drift.
-	// Multiply by 100, add 0.5, floor, then mod.
+	// Round half up (toward +inf) to integer paise; negative values are
+	// rounded toward zero (ceil). Not banker's rounding.
 	val := rupees * 100
 	if val < 0 {
-		return int64(math.Ceil(val)) // ceil for negative -> round away from zero
+		return int64(math.Ceil(val))
 	}
 	return int64(math.Floor(val + 0.5))
 }
@@ -509,9 +509,13 @@ func resolveAddonsSnapshot(tx *sql.Tx, item DraftItem, restaurantID int) ([]map[
 		if grpMenuItem != item.MenuItemID {
 			return nil, fmt.Errorf("addon group %d does not belong to menu item %d", ad.GroupID, item.MenuItemID)
 		}
-		if gi.sizeScope != "all" && gi.sizeScope != strings.ToLower(strings.TrimSpace(item.Size)) && gi.sizeScope != "regular" && strings.TrimSpace(item.Size) == "" {
-			// allow regular default when size empty
-		} else if gi.sizeScope != "all" && gi.sizeScope != strings.ToLower(strings.TrimSpace(item.Size)) {
+		// Normalize empty size to "regular" once, then a single scope check.
+		size := strings.ToLower(strings.TrimSpace(item.Size))
+		if size == "" {
+			size = "regular"
+		}
+		scope := strings.ToLower(strings.TrimSpace(gi.sizeScope))
+		if scope != "all" && scope != size {
 			return nil, fmt.Errorf("addon group %q not available for size %q", gi.name, item.Size)
 		}
 		groups[ad.GroupID] = gi
@@ -546,7 +550,10 @@ func resolveAddonsSnapshot(tx *sql.Tx, item DraftItem, restaurantID int) ([]map[
 		if priceOverride.Valid {
 			price = priceOverride.Float64
 		} else {
-			_ = tx.QueryRow(`SELECT price FROM menu_items WHERE id=$1`, ad.MenuItemID).Scan(&price)
+			// A failed price lookup must not silently price the addon at 0.
+			if err := tx.QueryRow(`SELECT price FROM menu_items WHERE id=$1`, ad.MenuItemID).Scan(&price); err != nil {
+				return nil, fmt.Errorf("addon price lookup failed for menu item %d: %w", ad.MenuItemID, err)
+			}
 		}
 		out = append(out, map[string]interface{}{
 			"group_id": gi.id, "menu_item_id": ad.MenuItemID, "name": itName, "quantity": 1, "price": price,
@@ -589,7 +596,9 @@ func canonicalDraftLine(tx *sql.Tx, item DraftItem, restaurantID int) (unitPaise
 		menuItem.PriceLarge = &v
 	}
 	menuItem.BuildPriceBySize()
-	unitPaise, _, err = PricingFromItemFor(menuItem, size, crust, restaurantID)
+	// Price against the same transaction (not database.DB): with a single
+	// connection, a nested DB query inside an open tx would deadlock.
+	unitPaise, _, err = pricingFromItemQ(tx, menuItem, size, crust, restaurantID)
 	if err != nil {
 		return 0, "", "", "", err
 	}
@@ -1264,17 +1273,35 @@ func (s *POSOrderService) ApplyDiscount(orderID, restaurantID, outletID, discoun
 	if rule.RestaurantID != orderRestaurantID {
 		return fmt.Errorf("discount does not belong to current restaurant")
 	}
-	// Validate the discount belongs to the order's restaurant and is active.
-	// We simply link the discount via orders.discount_id.
-	_, err = database.DB.Exec(`
-		UPDATE orders SET discount_id = $2 WHERE id = $1 AND restaurant_id = $3
-	`, orderID, discountID, orderRestaurantID)
+	// Full validation: active, time window, min-subtotal, percent range.
+	var orderSubtotal float64
+	_ = database.DB.QueryRow(`SELECT COALESCE(subtotal,0) FROM orders WHERE id=$1`, orderID).Scan(&orderSubtotal)
+	orderSubtotalPaise := rounding(orderSubtotal)
+	if ok, reason := ValidateDiscountRules(*rule, orderSubtotalPaise, time.Now()); !ok {
+		return fmt.Errorf("discount not applicable: %s", reason)
+	}
+	// Atomic: lock order + re-check mutability + link + recalc in one tx.
+	tx, err := database.DB.Begin()
 	if err != nil {
 		return err
 	}
-	// Server owns the resulting totals.
-	_, err = RecalculateOrderTotals(orderID, restaurantID)
-	return err
+	defer tx.Rollback()
+	var lockStatus string
+	if err := tx.QueryRow(`SELECT status FROM orders WHERE id=$1 AND restaurant_id=$2 AND outlet_id=$3 FOR UPDATE`, orderID, restaurantID, outletID).Scan(&lockStatus); err != nil {
+		return err
+	}
+	if !CanMutateOrder(lockStatus) {
+		return fmt.Errorf("%w: cannot apply discount to %q order", ErrInvalidOrderTransition, lockStatus)
+	}
+	if _, err = tx.Exec(`
+		UPDATE orders SET discount_id = $2 WHERE id = $1 AND restaurant_id = $3
+	`, orderID, discountID, orderRestaurantID); err != nil {
+		return err
+	}
+	if _, err = recalculateOrderTotalsTx(tx, orderID, restaurantID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // SetTable assigns a table to an order. Verifies the table belongs to

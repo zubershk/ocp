@@ -146,7 +146,9 @@ func ListActiveDiscounts(restaurantID int, currentTime time.Time) ([]DiscountRul
 		if err != nil {
 			return nil, err
 		}
-		ok, _ := ValidateDiscountRules(*r, 0, currentTime) // subtotal checked by caller
+		// MinSubtotal is enforced later against the real order subtotal
+		// (loadDiscountForRecalc); don't drop every min_subtotal>0 rule here.
+		ok, _ := ValidateDiscountRules(*r, r.MinSubtotal, currentTime)
 		if ok {
 			rules = append(rules, *r)
 		}
