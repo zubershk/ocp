@@ -51,10 +51,14 @@ func atOI(s string) int {
 	return n
 }
 
-func randomUUID() string {
+func randomUUID() (string, error) {
 	var b [16]byte
-	_, _ = rand.Read(b[:])
+	if _, err := rand.Read(b[:]); err != nil {
+		// Never emit an all-zero UUID on RNG failure: callers insert these as
+		// primary keys, so collisions would silently corrupt data.
+		return "", err
+	}
 	b[6] = (b[6] & 0x0f) | 0x40 // version 4
 	b[8] = (b[8] & 0x3f) | 0x80 // variant
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
 }

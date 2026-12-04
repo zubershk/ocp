@@ -190,14 +190,25 @@ func RunMigrations() error {
 	// PL/pgSQL DO blocks that we strip. After ALL migrations have run (columns
 	// now exist), backfill any NULL tenant IDs to the bootstrap restaurant.
 	if UseSQLite() {
+		// Postgres backfills restaurant_id inside PL/pgSQL DO blocks that we
+		// strip on SQLite; replay them here. The table list must cover EVERY
+		// tenant-scoped table (e.g. menu_crusts would otherwise lose all
+		// crusts; admin_audit_log uses organization_id, handled separately).
+		bootstrapRestaurant := `(SELECT id FROM restaurants ORDER BY id LIMIT 1)`
 		for _, table := range []string{
 			"bot_messages", "site_settings", "site_pages", "menu_items",
-			"menu_categories", "customers", "reviews", "orders", "order_items",
+			"menu_categories", "menu_crusts", "customers", "reviews", "orders", "order_items",
 			"restaurant_config", "carts", "customer_states", "whatsapp_cart_items",
 			"whatsapp_conversations", "whatsapp_messages", "customer_otps",
 			"customer_sessions", "processed_messages", "restaurant_outlets",
 		} {
-			_, _ = DB.Exec(`UPDATE ` + table + ` SET restaurant_id = (SELECT id FROM restaurants ORDER BY id LIMIT 1) WHERE restaurant_id IS NULL`)
+			if _, err := DB.Exec(`UPDATE ` + table + ` SET restaurant_id = ` + bootstrapRestaurant + ` WHERE restaurant_id IS NULL`); err != nil {
+				log.Printf("tenant backfill failed for %s: %v", table, err)
+			}
+		}
+		// admin_audit_log is keyed by organization_id, not restaurant_id.
+		if _, err := DB.Exec(`UPDATE admin_audit_log SET organization_id = (SELECT id FROM organizations ORDER BY id LIMIT 1) WHERE organization_id IS NULL`); err != nil {
+			log.Printf("tenant backfill failed for admin_audit_log: %v", err)
 		}
 	}
 	return nil
