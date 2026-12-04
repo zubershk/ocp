@@ -221,9 +221,12 @@ func recalculateOrderTotalsTx(q dbQuerier, orderID, restaurantID int) (PriceSumm
 	dType, dValue := loadDiscountForRecalc(q, discountID, restaurantID, subtotalPaise, time.Now())
 
 	var taxPercent float64
-	_ = q.QueryRow(
+	// A failed tax lookup must not silently under-charge: surface it.
+	if err := q.QueryRow(
 		`SELECT COALESCE(tax_percent, 0) FROM restaurants WHERE id = $1`,
-		restaurantID).Scan(&taxPercent)
+		restaurantID).Scan(&taxPercent); err != nil {
+		return summary, fmt.Errorf("tax lookup failed: %w", err)
+	}
 	taxPercentPaise := int64(taxPercent * 100) // 5% -> 500
 
 	discountPaise, taxPaise, totalPaise := ComputeTotalsFromLines(subtotalPaise, dType, dValue, taxPercentPaise)
@@ -231,10 +234,10 @@ func recalculateOrderTotalsTx(q dbQuerier, orderID, restaurantID int) (PriceSumm
 
 	_, err = q.Exec(`
 		UPDATE orders
-		SET subtotal = $2, discount = $3, tax_amount = $4, total = $5,
+		SET subtotal = $3, discount = $4, tax_amount = $5, total = $6,
 		    updated_at = CURRENT_TIMESTAMP
-		WHERE id = $1`,
-		orderID,
+		WHERE id = $1 AND restaurant_id = $2`,
+		orderID, restaurantID,
 		paiseToRupees(subtotalPaise), paiseToRupees(discountPaise),
 		paiseToRupees(taxPaise), paiseToRupees(totalPaise))
 	if err != nil {

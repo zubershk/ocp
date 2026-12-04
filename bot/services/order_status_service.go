@@ -31,10 +31,11 @@ func getOrderByIDTx(q queryRower, id, restaurantID int) (*models.Order, error) {
 	err := q.QueryRow(`
 		SELECT id, order_number, customer_name, customer_phone, order_type, COALESCE(address,''), COALESCE(landmark,''), payment_method,
 		       subtotal, delivery_fee, discount, total, status, created_at, updated_at,
-		       tax_amount, discount_id, source, table_id, guest_count, container_charge, tip_amount, is_complimentary, advance_at
+		       tax_amount, discount_id, source, table_id, guest_count, container_charge, tip_amount, is_complimentary, advance_at,
+		       restaurant_id, outlet_id
 		FROM orders WHERE id = $1 AND restaurant_id = $2 FOR UPDATE
 	`, id, restaurantID).Scan(&order.ID, &order.OrderNumber, &order.CustomerName, &order.CustomerPhone, &order.OrderType, &order.Address, &order.Landmark, &order.PaymentMethod, &order.Subtotal, &order.DeliveryFee, &order.Discount, &order.Total, &order.Status, &order.CreatedAt, &order.UpdatedAt,
-		&order.TaxAmount, &discountID, &order.Source, &tableID, &order.GuestCount, &order.ContainerCharge, &order.TipAmount, &order.IsComplimentary, &advanceAt)
+		&order.TaxAmount, &discountID, &order.Source, &tableID, &order.GuestCount, &order.ContainerCharge, &order.TipAmount, &order.IsComplimentary, &advanceAt, &order.RestaurantID, &order.OutletID)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -135,6 +136,9 @@ func ValidateTransition(from, to string) error {
 
 // StatusUpdateText renders the customer-facing WhatsApp status ping.
 func StatusUpdateText(status, orderNumber string) string {
+	if status == "" {
+		return ""
+	}
 	pretty := strings.ReplaceAll(strings.ToUpper(status[:1])+status[1:], "_", " ")
 	var lineKey string
 	switch status {
@@ -193,6 +197,36 @@ func ApplyStatusChange(orderID int, newStatus string, evolution *EvolutionClient
 	}
 	if err := ValidateTransition(order.Status, newStatus); err != nil {
 		return nil, WhatsAppOutcome{}, err
+	}
+
+	// F1: POS-sourced orders share this table but must honor the same financial
+	// invariants as the POS endpoints. A generic status change can't bypass them.
+	if order.Source == SourcePOS {
+		totalPaise := rounding(order.Total)
+		switch newStatus {
+		case "completed":
+			if !CanMutateOrder(order.Status) {
+				return nil, WhatsAppOutcome{}, ErrInvalidOrderTransition
+			}
+			paidPaise, refundedPaise, duePaise, lerr := ledgerDueTx(tx, orderID, order.Total)
+			if lerr != nil {
+				return nil, WhatsAppOutcome{}, lerr
+			}
+			if duePaise > 0 {
+				return nil, WhatsAppOutcome{}, fmt.Errorf("%w: %d paise due", ErrOrderHasDue, duePaise)
+			}
+			if _, overpaidPaise := splitDue(totalPaise, paidPaise, refundedPaise); overpaidPaise > 0 {
+				return nil, WhatsAppOutcome{}, fmt.Errorf("%w: %d paise", ErrOrderOverpaid, overpaidPaise)
+			}
+		case "cancelled":
+			var paidCount int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM order_payments WHERE order_id = $1 AND amount > 0`, orderID).Scan(&paidCount); err != nil {
+				return nil, WhatsAppOutcome{}, err
+			}
+			if paidCount > 0 {
+				return nil, WhatsAppOutcome{}, ErrOrderHasPayments
+			}
+		}
 	}
 
 	fromStatus := order.Status
@@ -279,3 +313,4 @@ func normalizeWhatsAppDest(phone string, cfg *config.Config) string {
 		return ""
 	}
 }
+
