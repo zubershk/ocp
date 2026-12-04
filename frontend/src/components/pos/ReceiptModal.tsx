@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { CheckCircle2, Printer, Undo2 } from 'lucide-react';
+import { extractReceiptHtml, wrapPrintDocument } from './printDocument';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
 import { Modal } from '../ui/Modal';
@@ -13,6 +14,7 @@ import {
   type PosOrder,
 } from '../../services/posService';
 import type { RecordedPayment } from './types';
+import { useToast } from '../../context/ToastContext';
 
 export default function ReceiptModal({
   open,
@@ -23,6 +25,7 @@ export default function ReceiptModal({
   outletName,
   onNewSale,
   currencySymbol = '₹',
+  onResyncLedger,
 }: {
   open: boolean;
   onClose: () => void;
@@ -32,14 +35,19 @@ export default function ReceiptModal({
   outletName: string;
   onNewSale?: () => void;
   currencySymbol?: string;
+  onResyncLedger?: (id: number) => Promise<unknown>;
 }) {
+  const toast = useToast();
   const [refundId, setRefundId] = useState<number | null>(null);
   const [refundAmount, setRefundAmount] = useState('');
   const [refunding, setRefunding] = useState(false);
   const [refundMsg, setRefundMsg] = useState<string | null>(null);
+  // One idempotency key per refund intent; reused on retry, reset on success.
+  const refundKeyRef = useRef<string | null>(null);
 
   const submitRefund = async () => {
     if (order == null || refundId == null) return;
+    if (refunding) return; // no re-entrancy
     const paise = Math.round(Number(refundAmount) * 100);
     if (!Number.isFinite(paise) || paise <= 0) {
       setRefundMsg('Enter a positive refund amount');
@@ -47,14 +55,19 @@ export default function ReceiptModal({
     }
     setRefunding(true);
     setRefundMsg(null);
+    if (refundKeyRef.current == null) refundKeyRef.current = newIdempotencyKey();
+    const key = refundKeyRef.current;
     try {
-      const r = await posApi.refundPayment(order.id, refundId, paise, 'pos-counter', newIdempotencyKey());
+      const r = await posApi.refundPayment(order.id, refundId, paise, 'pos-counter', key);
       setRefundMsg(`Refund recorded (#${r.payment_id})${r.replayed ? ' — replayed' : ''}`);
       setRefundId(null);
       setRefundAmount('');
+      refundKeyRef.current = null; // reset only after success
+      await onResyncLedger?.(order.id); // re-sync payments/due/overpaid
     } catch (e) {
       const { status, message } = posErrorMessage(e);
       setRefundMsg(status === 403 ? 'Not permitted for your role' : message);
+      // keep refundKeyRef for retry of the SAME payment
     } finally {
       setRefunding(false);
     }
@@ -87,7 +100,7 @@ export default function ReceiptModal({
               <div className="font-bold">{outletName || 'Receipt'}</div>
               <div className="font-bold mt-1">Order #{order.order_number}</div>
               <div className="text-xs text-zinc-500">
-                {order.order_type.replace('_', ' ')} · {order.status} ·{' '}
+                {order.order_type.replace(/_/g, ' ')} · {order.status} ·{' '}
                 {new Date(order.created_at).toLocaleString('en-IN')}
               </div>
             </div>
@@ -175,8 +188,8 @@ export default function ReceiptModal({
           <div className="flex gap-1.5 mt-3 print:hidden">
             <Button variant="secondary" className="flex-1" icon={<Printer size={15} />} onClick={() => {
               const el=(window as unknown as {electron?:{printReceipt?:(html:string,options?:{silent?:boolean;printBackground?:boolean})=>Promise<{ok:boolean;error?:string}>}}).electron;
-              const html = document.querySelector('.print-receipt')?.outerHTML || '';
-              if(el?.printReceipt){ el.printReceipt(html, { silent: true, printBackground: true }).catch((e)=>console.error('Print failed', e)); }
+              const html = wrapPrintDocument(extractReceiptHtml(document), 'Receipt');
+              if(el?.printReceipt){ el.printReceipt(html, { silent: true, printBackground: true }).then((r)=>{ if(r && r.ok===false) toast.push({type:'error',title:'Print failed',message:r.error||'Could not print receipt'}); }).catch((e)=>{ console.error('Print failed', e); toast.push({type:'error',title:'Print failed',message:(e as Error).message}); }); }
               else { window.print(); }
             }}>
               Print
@@ -195,7 +208,7 @@ export default function ReceiptModal({
                         type="button"
                         aria-label={`Refund ${p.method} ${formatCurrency(toRupees(p.amountPaise), currencySymbol)}`}
                         onClick={() => {
-                          setRefundId(p.paymentId);
+                          setRefundId(p.paymentId); refundKeyRef.current = null; setRefundAmount('');
                           setRefundAmount(toRupees(p.amountPaise).toFixed(2));
                           setRefundMsg(null);
                         }}

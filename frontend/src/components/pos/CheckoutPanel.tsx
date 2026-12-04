@@ -60,6 +60,7 @@ export default function CheckoutPanel({
   ledgerReady,
   onResyncLedger,
   payRequest,
+  onPayRequestConsumed,
   compact,
   onPaid,
   onCompleted,
@@ -78,7 +79,8 @@ export default function CheckoutPanel({
   overpaidPaise: number;
   ledgerReady: boolean;
   onResyncLedger: (id: number) => Promise<LedgerSummary | null>;
-  payRequest: { key: number; method?: PosPayMethod } | null;
+  payRequest: { key: number; method?: PosPayMethod; orderId?: number } | null;
+  onPayRequestConsumed?: () => void;
   compact?: boolean;
   onPaid: (p: RecordedPayment, duePaise: number, overpaidPaise: number) => void;
   onCompleted: () => void;
@@ -117,16 +119,29 @@ export default function CheckoutPanel({
   const [payKey, setPayKey] = useState(() => newIdempotencyKey());
   const [payDue, setPayDue] = useState<number | null>(null);
   const [discOpen, setDiscOpen] = useState(false);
+
+  // Reset payment-dialog state when the order changes (no key remount).
+  useEffect(() => {
+    setPayDue(null);
+    setPayOpen(false);
+    setPayKey(newIdempotencyKey());
+    setTendered('');
+    setPayErr(null);
+  }, [orderId]);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (payRequest == null) return;
+    // Only consume a request addressed to THIS order.
+    if (payRequest.orderId != null && payRequest.orderId !== orderId) return;
     if (!orderOpen) return;
     if (!canPay) {
       setNotice('Pay needs a manager key.');
+      onPayRequestConsumed?.();
       return;
     }
+    const reqKey = payRequest.key;
     void (async () => {
       const ledger = await onResyncLedger(orderId);
       setPayDue(ledger?.due_paise ?? due);
@@ -135,8 +150,10 @@ export default function CheckoutPanel({
       setTendered('');
       setPayErr(null);
       setPayOpen(true);
+      // Consume so it can't re-fire for the next order.
+      if (reqKey === payRequest.key) onPayRequestConsumed?.();
     })();
-  }, [payRequest, orderOpen, canPay]);
+  }, [payRequest, orderOpen, canPay, orderId]);
 
   const collectPaise = payDue ?? due;
   const dueRupees = toRupees(collectPaise);
@@ -188,10 +205,32 @@ export default function CheckoutPanel({
     setBusy('complete');
     setNotice(null);
     try {
+      if (!orderOpen) { setNotice('Order is not open.'); return; }
+      // Completable only when confirmed. If it slipped back to draft/held, retry confirm/resume.
+      if (order?.status !== 'confirmed') {
+        try {
+          if (order?.status === 'held') await posApi.resumeOrder(orderId);
+          await posApi.confirmOrder(orderId);
+          await orderQuery.refetch();
+        } catch (e) {
+          setNotice('Order not confirmed: ' + posErrorMessage(e).message);
+          return;
+        }
+      }
       const ledger = await onResyncLedger(orderId);
-      const overpaid = ledger?.overpaid_paise ?? overpaidPaise;
+      // Don't complete blindly when the ledger couldn't be refreshed.
+      if (!ledger) {
+        setNotice('Could not refresh the payment ledger. Refresh and try again.');
+        return;
+      }
+      const overpaid = ledger.overpaid_paise ?? overpaidPaise;
       if (overpaid > 0) {
         setNotice(`Overpaid ${formatCurrency(toRupees(overpaid), currencySymbol)} — refund before completing.`);
+        return;
+      }
+      // Ensure nothing is still due before completing.
+      if ((ledger.due_paise ?? 0) > 0) {
+        setNotice('Order still has a balance due. Take payment before completing.');
         return;
       }
       await posApi.completeOrder(orderId);
@@ -210,6 +249,7 @@ export default function CheckoutPanel({
       await posApi.applyDiscount(orderId, discountId);
       setDiscOpen(false);
       await orderQuery.refetch();
+      await onResyncLedger(orderId); // re-sync due/overpaid/payments
     } catch (e) {
       setNotice(posErrorMessage(e).message);
     } finally {
@@ -223,6 +263,7 @@ export default function CheckoutPanel({
     try {
       await posApi.removeDiscount(orderId);
       await orderQuery.refetch();
+      await onResyncLedger(orderId);
     } catch (e) {
       setNotice(posErrorMessage(e).message);
     } finally {
@@ -426,6 +467,7 @@ export default function CheckoutPanel({
           busy={busy === 'discount'}
           onPick={applyDiscount}
           onRemove={order && order.discount > 0 ? removeDiscount : null}
+          currencySymbol={currencySymbol}
         />
       </Modal>
     </div>
