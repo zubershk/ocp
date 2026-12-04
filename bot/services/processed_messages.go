@@ -26,15 +26,18 @@ func IsMessageProcessed(messageID string) bool {
 // another replica/request already claimed it (skip as duplicate).
 // Eliminates the cross-replica check-then-mark race of the old two-call API.
 func TryClaimMessage(messageID string) bool {
-	if messageID == "" || database.DB == nil {
-		return false // no ID / no DB: fail open toward handling
+	if messageID == "" {
+		return true // no ID: nothing to dedupe on, process it
+	}
+	if database.DB == nil {
+		return true // no DB: fail OPEN toward handling, never silence
 	}
 	res, err := database.DB.Exec(
 		`INSERT INTO processed_messages (message_id) VALUES ($1) ON CONFLICT DO NOTHING`,
 		messageID,
 	)
 	if err != nil {
-		return false
+		return true // transient DB fault: process rather than silently drop
 	}
 	n, err := res.RowsAffected()
 	return err == nil && n > 0

@@ -116,7 +116,13 @@ func init() {
 			cutoff := time.Now().Add(-30 * time.Minute)
 			for phone, t := range custLocks.ages {
 				if t.Before(cutoff) {
-					delete(custLocks.m, phone)
+					// Only evict a mutex that is NOT currently held; deleting
+					// an in-use lock would let two goroutines serialize-claim
+					// the same customer concurrently.
+					if mu := custLocks.m[phone]; mu != nil && mu.TryLock() {
+						mu.Unlock()
+						delete(custLocks.m, phone)
+					}
 					delete(custLocks.ages, phone)
 				}
 			}
