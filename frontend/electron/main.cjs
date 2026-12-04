@@ -50,7 +50,7 @@ function getDataDir() {
 function startEvolution() {
   return new Promise((resolve) => {
     const evoPath = getEvolutionPath();
-    if (!fs.existsSync(evoPath)) {
+    if (!evoPath || !fs.existsSync(evoPath)) {
       console.warn('Evolution GO binary not found — WhatsApp gateway disabled.');
       resolve();
       return;
@@ -64,7 +64,9 @@ function startEvolution() {
         ...process.env,
         SERVER_PORT: String(EVOLUTION_PORT),
         DATABASE_URL: `file:${dataDir}/evolution.db`,
-        GLOBAL_API_KEY: 'desktop-key',
+        // evolution-go expects GLOBAL_API_KEY; the bot sends EVOLUTION_API_KEY
+        // (getSecrets().evolutionKey). They MUST match or API calls 401.
+        GLOBAL_API_KEY: getSecrets().evolutionKey,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -86,15 +88,33 @@ function startEvolution() {
 
 // ── Per-install secrets (never ship a shared key in a released binary) ──
 let installSecrets = null;
+const SECRET_FIELDS = ['adminKey', 'otpPepper', 'webhookSecret', 'evolutionKey'];
+
 function getSecrets() {
   if (installSecrets) return installSecrets;
-  const file = path.join(getDataDir(), 'secrets.json');
-  try {
-    if (fs.existsSync(file)) {
-      installSecrets = JSON.parse(fs.readFileSync(file, 'utf8'));
-      return installSecrets;
+  const dir = getDataDir();
+  const file = path.join(dir, 'secrets.json');
+
+  if (fs.existsSync(file)) {
+    // Hard-fail on a corrupt/invalid file instead of silently regenerating
+    // (which would orphan existing encrypted data / sessions).
+    let parsed;
+    try {
+      parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (e) {
+      throw new Error(`secrets.json is corrupt (${e.message}); refusing to start. ` +
+        `Restore it from backup or remove it to generate a fresh install (existing data may not decrypt).`);
     }
-  } catch (e) { console.error('Failed to read secrets:', e); }
+    for (const f of SECRET_FIELDS) {
+      if (typeof parsed?.[f] !== 'string' || parsed[f].length === 0) {
+        throw new Error(`secrets.json is missing/invalid field "${f}"; refusing to start.`);
+      }
+    }
+    installSecrets = parsed;
+    return installSecrets;
+  }
+
+  // First run: generate and persist ATOMICALLY (temp file + rename) with 0600.
   installSecrets = {
     adminKey: crypto.randomBytes(32).toString('hex'),
     otpPepper: crypto.randomBytes(32).toString('hex'),
@@ -108,9 +128,11 @@ function getSecrets() {
     try { fs.writeFileSync(path.join(getDataDir(), 'secrets.json'), JSON.stringify(installSecrets), { mode: 0o600 }); } catch {}
   }
   try {
-    fs.mkdirSync(getDataDir(), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(file, JSON.stringify(installSecrets), { mode: 0o600 });
-  } catch (e) { console.error('Failed to persist secrets:', e); }
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    atomicWriteFileSync(file, JSON.stringify(installSecrets), 0o600);
+  } catch (e) {
+    throw new Error(`Failed to persist secrets: ${e.message}`);
+  }
   return installSecrets;
 }
 
@@ -177,6 +199,20 @@ function setDesktopConfig(patch) {
   }
   desktopConfigCache = next;
   return next;
+}
+
+// Write a file atomically: write temp in same dir, fsync, rename.
+function atomicWriteFileSync(file, data, mode = 0o600) {
+  const tmp = file + '.tmp-' + process.pid + '-' + Date.now();
+  const fd = fs.openSync(tmp, 'w', mode);
+  try {
+    fs.writeFileSync(fd, data);
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmp, file);
+  try { fs.chmodSync(file, mode); } catch {}
 }
 
 // ── Backend lifecycle (embedded SQLite — no external DB needed) ──
@@ -280,17 +316,39 @@ function startBackend() {
       }, 500);
     }
 
-    startBot();
+
+    // Probe port 8090 BEFORE spawning: refuse to bind onto a foreign backend
+    // (leftover bot, dev server) that would silently serve another DB.
+    probePortFree(BOT_PORT).then((free) => {
+      if (!free) { reject(new Error(`Port ${BOT_PORT} is already in use by another process; refusing to start`)); return; }
+      startBot();
+    }).catch((err) => reject(err));
   });
 }
 
-let stopping = false;
-function stopBackend() {
+// Resolve true if nothing is already listening on 127.0.0.1:port.
+function probePortFree(port) {
   return new Promise((resolve) => {
-    stopping = true;
+    const req = http.get({ host: '127.0.0.1', port, path: '/health', timeout: 1000 }, (res) => {
+      res.resume();
+      resolve(false); // something answered -> port busy
+    });
+    req.on('error', () => resolve(true)); // connection refused -> free
+    req.on('timeout', () => { req.destroy(); resolve(true); });
+  });
+}
+
+// (child killed on timeout inside the health-poll above)
+
+let stopping = false;
+// Stop ONLY the bot (e.g. for a consistent backup snapshot). Never kills
+// Evolution GO, so WhatsApp stays connected across a backup. Resolves after
+// the process exits (and a short port-release grace) to avoid stop races.
+function stopBot() {
+  stopping = true;
+  return new Promise((resolve) => {
     if (botProcess) {
       if (botProcess.exitCode !== null) {
-        // Process already exited
         botProcess = null;
         resolve();
       } else {
@@ -299,13 +357,17 @@ function stopBackend() {
           // Give Windows time to release port 8090 after process exit
           setTimeout(resolve, 5000);
         });
-        botProcess.kill('SIGTERM'); // SIGTERM works on Windows via CTRL+C event
+        try { botProcess.kill('SIGTERM'); } catch {}
       }
     } else {
       resolve();
     }
+  });
+}
+function stopBackend() {
+  return stopBot().then(() => {
     if (evolutionProcess) {
-      evolutionProcess.kill(); // No signal argument — uses TerminateProcess on Windows
+      try { evolutionProcess.kill('SIGTERM'); } catch {}
       evolutionProcess = null;
     }
   });
@@ -357,11 +419,32 @@ function createWindow() {
     return { action: 'deny' };
   });
   // Prevent in-window navigation to external sites (keep the app shell local).
+  // Compare parsed ORIGINS, not string prefixes (`http://localhost:8090@evil`
+  // has host evil, not localhost).
   mainWindow.webContents.on('will-navigate', (event, url) => {
     const appOrigin = `http://localhost:${BOT_PORT}`;
-    if (!url.startsWith(appOrigin)) {
+    let targetOrigin = null;
+    try { targetOrigin = new URL(url).origin; } catch { targetOrigin = null; }
+    if (targetOrigin !== appOrigin) {
       event.preventDefault();
       if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    }
+  });
+
+  // A renderer `beforeunload` (e.g. POS unsaved-cart guard) calls preventDefault
+  // which Electron surfaces here. Ask the user; don't silently cancel quit.
+  // NOTE: backend is stopped in `will-quit`, only after quit isn't cancelled.
+  mainWindow.webContents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      buttons: ['Leave', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'Unsaved work',
+      message: 'You have unsaved work. Leave anyway?',
+    });
+    if (choice === 0) {
+      event.preventDefault(); // allow the unload/quit to proceed
     }
   });
 }
@@ -475,12 +558,13 @@ function registerIPC() {
     // Allowlist schemes to prevent arbitrary OS URL launching.
     if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url);
     else if (typeof url === 'string' && /^tel:/i.test(url)) shell.openExternal(url);
+    else if (typeof url === 'string' && /^mailto:/i.test(url)) shell.openExternal(url);
   });
   ipcMain.handle('get-admin-key', () => {
     // In cloud mode the renderer must use the hosted account key (the local
     // machine key is meaningless to the hosted backend).
     const cfg = getDesktopConfig();
-    return cfg.mode === 'cloud' ? cfg.hostedAdminKey : getSecrets().adminKey;
+    return cfg.mode === 'cloud' ? cfg.hostedAdminKey : (process.env.BOT_ADMIN_KEY || getSecrets().adminKey);
   });
   ipcMain.handle('get-desktop-config', () => getDesktopConfig());
   ipcMain.handle('set-desktop-config', async (_e, patch) => {
@@ -506,12 +590,31 @@ function registerIPC() {
     const win = new BrowserWindow({
       show: false,
       parent: mainWindow,
-      webPreferences: { offscreen: true, nodeIntegration: false },
+      webPreferences: {
+        offscreen: true,
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+        // No preload bridge in the print window.
+        webSecurity: true,
+      },
+    });
+    // Print window must not navigate away, open windows, or load remote content.
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-navigate', (event, url) => {
+      if (!url.startsWith('data:')) event.preventDefault();
     });
     try {
+      // `loadURL` already resolves after the page has loaded; awaiting a
+      // second `did-finish-load` would hang forever. Register any listener
+      // BEFORE loading. `print()` is callback-based — wrap it in a promise.
       await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html || ''));
-      await new Promise((r) => win.webContents.once('did-finish-load', r));
-      await win.webContents.print({ silent: options.silent !== false, printBackground: true, deviceName: options.deviceName });
+      await new Promise((resolve, reject) => {
+        win.webContents.print(
+          { silent: options.silent !== false, printBackground: true, deviceName: options.deviceName },
+          (success, failureReason) => { if (success) resolve(); else reject(new Error(failureReason || 'print failed')); }
+        );
+      });
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err.message };
@@ -526,16 +629,45 @@ function registerIPC() {
       filters: [{ name: 'SQLite database', extensions: ['db'] }],
     });
     if (!filePath) return { ok: false, cancelled: true };
+    const dataDir = getDataDir();
+    const dbFile = path.join(dataDir, 'ocp.db');
+    const outDir = path.dirname(filePath);
+    const tmpBase = path.join(outDir, '.ocp-backup-tmp-' + process.pid + '-' + Date.now());
+    const tmpDb = tmpBase + '.db';
+    // Stop the bot during copy for a consistent, non-torn snapshot.
+    const wasRunning = Boolean(botProcess);
+    let stopped = false;
     try {
-      // Copy the DB plus WAL/SHM sidecars so no committed data is lost.
-      const dbFile = path.join(getDataDir(), 'ocp.db');
-      for (const suffix of ['', '-wal', '-shm']) {
+      if (wasRunning) { await stopBot(); stopped = true; await new Promise((r) => setTimeout(r, 400)); }
+
+      // Consistent single-file snapshot if the bot can checkpoint; else copy
+      // db + wal + shm together. Copy into a temp file first, then rename
+      // atomically into place.
+      if (fs.existsSync(dbFile)) fs.copyFileSync(dbFile, tmpDb);
+      for (const suffix of ['-wal', '-shm']) {
         const src = dbFile + suffix;
-        if (fs.existsSync(src)) fs.copyFileSync(src, filePath + suffix);
+        if (fs.existsSync(src)) fs.copyFileSync(src, tmpDb + suffix);
       }
+      // Verify the temp copy is non-empty.
+      const stat = fs.statSync(tmpDb);
+      if (!stat.size) throw new Error('backup copy is empty');
+      fs.renameSync(tmpDb, filePath);
+      for (const suffix of ['-wal', '-shm']) {
+        const tmpSide = tmpDb + suffix;
+        if (fs.existsSync(tmpSide)) fs.renameSync(tmpSide, filePath + suffix);
+      }
+      // Include per-install secrets so a restored backup can decrypt/reuse them.
+      const secretsSrc = path.join(dataDir, 'secrets.json');
+      if (fs.existsSync(secretsSrc)) fs.copyFileSync(secretsSrc, filePath + '.secrets.json');
       return { ok: true, path: filePath };
     } catch (err) {
+      for (const p of [tmpDb, tmpDb + '-wal', tmpDb + '-shm']) { try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {} }
       return { ok: false, error: err.message };
+    } finally {
+      if (stopped) {
+        stopping = false;
+        try { await startBackend(); } catch (e) { console.error('Backup restart failed:', e && e.message); }
+      }
     }
   });
 }
@@ -609,31 +741,34 @@ function registerNativeMenu() {
 // Single instance lock: prevent two embedded bots fighting over port 8090.
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
+  // Another instance owns the lock: quit immediately and DO NOT start a
+  // second backend or window.
   app.quit();
 } else {
   app.on('second-instance', () => {
     if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); }
   });
-}
 
-app.whenReady().then(async () => {
-  try {
-    registerIPC();
-    registerNativeMenu();
-    // Evolution GO (WhatsApp) is optional — only start when explicitly enabled.
-    if (process.env.OCP_ENABLE_WHATSAPP === '1') {
-      await startEvolution();
+  // All startup runs ONLY in the lock-holding instance.
+  app.whenReady().then(async () => {
+    try {
+      registerIPC();
+      registerNativeMenu();
+      // Evolution GO (WhatsApp) is optional — only start when explicitly enabled.
+      if (process.env.OCP_ENABLE_WHATSAPP === '1') {
+        await startEvolution();
+      }
+      await startBackend();
+      createWindow();
+      createTray();
+      // Check for updates on startup (asks user permission before downloading).
+      checkForUpdates();
+    } catch (err) {
+      dialog.showErrorBox('Startup Error', `Failed to start: ${err.message}`);
+      app.quit();
     }
-    await startBackend();
-    createWindow();
-    createTray();
-    // Check for updates on startup (asks user permission before downloading).
-    checkForUpdates();
-  } catch (err) {
-    dialog.showErrorBox('Startup Error', `Failed to start: ${err.message}`);
-    app.quit();
-  }
-});
+  });
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
@@ -644,7 +779,18 @@ app.on('window-all-closed', () => {
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
 });
-app.on('before-quit', () => stopBackend());
+// Only stop the backend once quitting is actually happening, NOT in
+// before-quit: a renderer `beforeunload` can cancel the quit, which would
+// otherwise leave the app running against a dead backend.
+// Async quit: stop children, then re-quit. `will-quit` is cancellable, so
+// preventDefault once, await stopBackend(), then app.quit() (guard re-entry).
+let quitFinal = false;
+app.on('will-quit', (event) => {
+  if (quitFinal) return;
+  event.preventDefault();
+  quitFinal = true;
+  (async () => { try { await stopBackend(); } finally { app.quit(); } })();
+});
 
 process.on('uncaughtException', (err) => {
   console.error('Uncaught exception:', err);
