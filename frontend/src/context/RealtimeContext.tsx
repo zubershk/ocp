@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
-import { getAdminKey } from '../services/api';
+import { getAdminKey, apiBaseUrl, tenantHeaders } from '../services/api';
 
 export interface RealtimeEvent {
   type: string;
@@ -29,7 +29,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
   const connect = useCallback(() => {
     const key = getAdminKey();
-    if (!key) return;
+    if (!key) { setLive(false); return; }
     abortRef.current?.abort();
     if (timerRef.current) clearTimeout(timerRef.current);
     const ctrl = new AbortController();
@@ -37,8 +37,8 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
     (async () => {
       try {
-        const res = await fetch(STREAM_URL, {
-          headers: { Accept: 'text/event-stream', 'X-Admin-Key': key },
+        const res = await fetch(`${apiBaseUrl}${STREAM_URL}`, {
+          headers: { Accept: 'text/event-stream', 'X-Admin-Key': key, ...tenantHeaders() },
           signal: ctrl.signal,
         });
         if (!res.ok || !res.body) throw new Error(`stream ${res.status}`);
@@ -84,9 +84,18 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     const onStorage = (e: StorageEvent) => {
       if (e.key === 'ocp_admin_key') connect();
     };
+    // `storage` doesn't fire in the window that wrote it; setAdminKey emits
+    // this custom event. On key change/clear, abort the old stream + reconnect.
+    const onKeyChanged = () => {
+      abortRef.current?.abort();
+      if (timerRef.current) clearTimeout(timerRef.current);
+      connect();
+    };
     window.addEventListener('storage', onStorage);
+    window.addEventListener('ocp-admin-key-changed', onKeyChanged);
     return () => {
       window.removeEventListener('storage', onStorage);
+      window.removeEventListener('ocp-admin-key-changed', onKeyChanged);
       abortRef.current?.abort();
       if (timerRef.current) clearTimeout(timerRef.current);
     };

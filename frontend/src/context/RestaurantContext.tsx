@@ -123,7 +123,12 @@ export function useDeliveryHours() {
   if (!config?.opening_hours) return '';
   try {
     const hours = JSON.parse(config.opening_hours);
-    const first = Object.values(hours)[0] as { open: string; close: string };
+    // Schema A: { hours: "11:00 AM to 04:00 AM" } (what Admin writes) or a bare string.
+    if (typeof hours === 'string') return hours;
+    if (hours && typeof hours.hours === 'string') return hours.hours;
+    // Schema B: { mon: {open,close}, ... } or { open, close }.
+    const vals = hours && typeof hours === 'object' ? Object.values(hours) : [];
+    const first = (vals[0] ?? hours) as { open?: string; close?: string };
     if (first?.open && first?.close) {
       const fmt = (t: string) => {
         const [h, m] = t.split(':').map(Number);

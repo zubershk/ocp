@@ -21,7 +21,7 @@ function getTenantSlug(): string | null {
 // custom-domain deployments resolve tenants from Host and need neither.
 const TENANT_HEADER_MODE = import.meta.env.VITE_TENANT_HEADER === '1';
 
-function tenantHeaders(): Record<string, string> {
+export function tenantHeaders(): Record<string, string> {
   if (!TENANT_HEADER_MODE) return {};
   const slug = getTenantSlug();
   return slug ? { 'X-Tenant-Slug': slug } : {};
@@ -69,12 +69,31 @@ const ADMIN_KEY_STORAGE = 'ocp_admin_key';
 
 export function getAdminKey(): string {
   if (typeof localStorage === 'undefined') return '';
-  return localStorage.getItem(ADMIN_KEY_STORAGE) ?? '';
+  try {
+    return localStorage.getItem(ADMIN_KEY_STORAGE) ?? '';
+  } catch {
+    return ''; // storage blocked (SecurityError); treat as no key
+  }
 }
+
+export const ADMIN_KEY_CHANGED_EVENT = 'ocp-admin-key-changed';
 
 export function setAdminKey(key: string): void {
   if (typeof localStorage === 'undefined') return;
-  localStorage.setItem(ADMIN_KEY_STORAGE, key);
+  try {
+    if (key === '') {
+      localStorage.removeItem(ADMIN_KEY_STORAGE); // clear, not empty-string
+    } else {
+      localStorage.setItem(ADMIN_KEY_STORAGE, key);
+    }
+  } catch {
+    // storage full/blocked; still notify listeners below.
+  }
+  // `storage` does not fire in the window that wrote it; dispatch a custom
+  // event so in-page consumers (e.g. realtime SSE) can react / reconnect.
+  try {
+    window.dispatchEvent(new CustomEvent(ADMIN_KEY_CHANGED_EVENT, { detail: key }));
+  } catch {}
 }
 
 export class ApiError extends Error {
