@@ -282,27 +282,28 @@ func VerifyOTPFor(phone, code, name string, restaurantID int) (string, *Customer
 		return "", nil, err
 	}
 	if time.Now().After(expiresAt) {
-		tx.Exec(`DELETE FROM customer_otps WHERE phone=$1 AND restaurant_id=$2`, normalized, rid)
+		_, _ = tx.Exec(`DELETE FROM customer_otps WHERE phone=$1 AND restaurant_id=$2`, normalized, rid)
 		_ = tx.Commit()
 		return "", nil, &ValidationError{Msg: "code expired — request a new one"}
 	}
 	if attempts >= 3 {
-		tx.Exec(`DELETE FROM customer_otps WHERE phone=$1 AND restaurant_id=$2`, normalized, rid)
+		_, _ = tx.Exec(`DELETE FROM customer_otps WHERE phone=$1 AND restaurant_id=$2`, normalized, rid)
 		_ = tx.Commit()
 		return "", nil, &ValidationError{Msg: "too many attempts — request a new code"}
 	}
 	if len(stored) == 6 {
 		if subtle.ConstantTimeCompare([]byte(stored), []byte(code)) != 1 {
-			tx.Exec(`UPDATE customer_otps SET attempts=attempts+1 WHERE id=$1`, rowID)
-			_ = tx.Commit()
+			// Best-effort; but only return after committing the attempts increment.
+			_, _ = tx.Exec(`UPDATE customer_otps SET attempts=attempts+1 WHERE id=$1`, rowID)
+			if err := tx.Commit(); err != nil { return "", nil, err }
 			return "", nil, &ValidationError{Msg: "incorrect code"}
 		}
 	} else if subtle.ConstantTimeCompare([]byte(stored), []byte(hashHex(code))) != 1 {
-		tx.Exec(`UPDATE customer_otps SET attempts=attempts+1 WHERE id=$1`, rowID)
-		_ = tx.Commit()
+		_, _ = tx.Exec(`UPDATE customer_otps SET attempts=attempts+1 WHERE id=$1`, rowID)
+		if err := tx.Commit(); err != nil { return "", nil, err }
 		return "", nil, &ValidationError{Msg: "incorrect code"}
 	}
-	tx.Exec(`DELETE FROM customer_otps WHERE phone=$1 AND restaurant_id=$2`, normalized, rid)
+	if _, err := tx.Exec(`DELETE FROM customer_otps WHERE phone=$1 AND restaurant_id=$2`, normalized, rid); err != nil { return "", nil, err }
 	if err := tx.Commit(); err != nil {
 		return "", nil, err
 	}
@@ -357,6 +358,12 @@ func ValidateSessionFor(token string, restaurantID int) (string, *Customer, erro
 	if err != nil {
 		return "", nil, err
 	}
+	// Reject expired sessions: expiry must be enforceable, not silently
+	// renewed. A stolen or idle token cannot be revived past expires_at.
+	if !expiresAt.After(time.Now()) {
+		_, _ = database.DB.Exec(`DELETE FROM customer_sessions WHERE token=$1`, hashed)
+		return "", nil, fmt.Errorf("invalid token")
+	}
 	// Sliding rotation: if more than half the TTL has elapsed, extend expiry to now+TTL.
 	// This keeps active users logged in without extending idle sessions indefinitely.
 	ttl := sessionTTL()
@@ -393,7 +400,11 @@ func ValidateSessionFor(token string, restaurantID int) (string, *Customer, erro
 		if sessRid.Valid && sessRid.Int64 != 0 {
 			cust, cerr = getCustomerFor(phone, int(sessRid.Int64))
 		} else {
-			cust, cerr = getCustomer(phone)
+			rid := restaurantID
+			if rid == 0 {
+				rid = ResolveRestaurant(0)
+			}
+			cust, cerr = getCustomer(phone, rid)
 		}
 	}
 	if cerr != nil {
@@ -415,9 +426,9 @@ func DeleteSession(token string) error {
 
 // CustomerOrderByIdentifier fetches an order if it belongs to phone (either 10-digit or 91-prefixed).
 // Scoped to the phone owner's restaurant so tenants never resolve each other's orders.
-func CustomerOrderByIdentifier(phone, identifier string) (*WebsiteOrderResult, error) {
+func CustomerOrderByIdentifier(phone, identifier string, requestRestaurantID int) (*WebsiteOrderResult, error) {
 	// try numeric id vs order_number, with phone ownership check (both 10-digit and 91+ forms)
-	rid := restaurantForPhone(phone)
+	rid := ResolveRestaurant(requestRestaurantID) // F2: scope to REQUEST tenant, not phone-derived
 	candidates := []string{phone}
 	if len(phone) == 10 {
 		candidates = append(candidates, "91"+phone)
@@ -442,7 +453,7 @@ func CustomerOrderByIdentifier(phone, identifier string) (*WebsiteOrderResult, e
 		if err != nil {
 			return nil, err
 		}
-		return dummyWebsiteOrderService().getByID(orderID)
+		return dummyWebsiteOrderService().getByIDFor(orderID, rid)
 	}
 	return nil, nil
 }
@@ -624,7 +635,8 @@ func CheckLoginAttempts(email string, restaurantID int) error {
 		return nil // no attempts yet
 	}
 	if err != nil {
-		return nil // treat DB errors as non-blocking
+		// Fail closed: a DB error must not silently bypass lockout.
+		return &ValidationError{Msg: "unable to verify login attempts; please try again"}
 	}
 	if attempts >= 5 && lockedUntil != nil && time.Now().Before(*lockedUntil) {
 		remaining := time.Until(*lockedUntil)
@@ -650,10 +662,14 @@ func RecordLoginFailure(email string, restaurantID int) error {
 		return err
 	}
 	var attempts int
-	database.DB.QueryRow(`SELECT attempts FROM customer_login_attempts WHERE email = $1 AND restaurant_id = $2`, email, rid).Scan(&attempts)
+	if err := database.DB.QueryRow(`SELECT attempts FROM customer_login_attempts WHERE email = $1 AND restaurant_id = $2`, email, rid).Scan(&attempts); err != nil {
+		return err
+	}
 	if attempts >= 5 {
 		lockedUntil := time.Now().Add(15 * time.Minute)
-		database.DB.Exec(`UPDATE customer_login_attempts SET locked_until = $1 WHERE email = $2 AND restaurant_id = $3`, lockedUntil, email, rid)
+		if _, err := database.DB.Exec(`UPDATE customer_login_attempts SET locked_until = $1 WHERE email = $2 AND restaurant_id = $3`, lockedUntil, email, rid); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -683,7 +699,7 @@ func GetCustomerByEmail(email string, restaurantID int) (*Customer, error) {
 	row := database.DB.QueryRow(`
 		SELECT id, whatsapp_number, name, email, default_address, landmark,
 		       total_orders, total_spent, password_hash, email_verified
-		FROM customers WHERE email = $1 AND restaurant_id = $2
+		FROM customers WHERE lower(email) = lower($1) AND restaurant_id = $2
 	`, strings.TrimSpace(email), rid)
 
 	var c Customer
@@ -798,18 +814,10 @@ func RegisterCustomer(email, password, phone, name string, restaurantID int) (*C
 		RETURNING id
 	`, email, hashedPassword, phoneVal, authProvider, name, rid, initialVerified).Scan(&id)
 	if err != nil {
-		// Fallback for DBs still on old global unique (pre-027) during transition
-		_, _ = database.DB.Exec(`
-			INSERT INTO customers (email, password_hash, whatsapp_number, auth_provider, name, last_seen_at)
-			VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP)
-			ON CONFLICT (email) DO NOTHING
-		`, email, hashedPassword, phoneVal, authProvider, name)
-		var id2 int
-		err = database.DB.QueryRow(`SELECT id FROM customers WHERE email = $1`, email).Scan(&id2)
-		if err != nil {
-			return nil, err
-		}
-		id = id2
+		// No fallback: a failed insert means no account. (No `ON CONFLICT
+		// (email)` exists; `uq_customers_tenant_email` is per-tenant.) Do not
+		// swallow, then `SELECT id WHERE email=$1` unscoped.
+		return nil, err
 	}
 
 	// Get the created customer
@@ -985,9 +993,23 @@ func ResetPassword(token, newPassword string, restaurantID int) error {
 	var email string
 	var expiresAt time.Time
 	var usedAt *time.Time
-	err := database.DB.QueryRow(`
+
+	hashedPassword, err := hashPassword(newPassword)
+	if err != nil {
+		return fmt.Errorf("failed to hash password: %w", err)
+	}
+
+	// Atomic single-use token: one transaction, re-lock the row, require it to
+	// be unused + unexpired, mark used BEFORE setting the password, so two
+	// concurrent resets can't both succeed.
+	tx, err := database.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	err = tx.QueryRow(`
 		SELECT email, expires_at, used_at FROM customer_password_reset
-		WHERE token_hash = $1 AND restaurant_id = $2
+		WHERE token_hash = $1 AND restaurant_id = $2 FOR UPDATE
 	`, hashedToken, rid).Scan(&email, &expiresAt, &usedAt)
 	if err == sql.ErrNoRows {
 		return &ValidationError{Msg: "invalid or expired reset token"}
@@ -1002,24 +1024,30 @@ func ResetPassword(token, newPassword string, restaurantID int) error {
 		return &ValidationError{Msg: "reset token expired"}
 	}
 
-	// Update password
-	hashedPassword, err := hashPassword(newPassword)
-	if err != nil {
-		return fmt.Errorf("failed to hash password: %w", err)
-	}
-	_, err = database.DB.Exec(`
-		UPDATE customers SET password_hash = $1, updated_at = CURRENT_TIMESTAMP
-		WHERE email = $2 AND restaurant_id = $3
-	`, hashedPassword, email, rid)
+	// Claim the token first (conditional on still-unused).
+	claimed, err := tx.Exec(`UPDATE customer_password_reset SET used_at = CURRENT_TIMESTAMP WHERE token_hash = $1 AND used_at IS NULL`, hashedToken)
 	if err != nil {
 		return err
 	}
+	if n, _ := claimed.RowsAffected(); n != 1 {
+		return &ValidationError{Msg: "reset token already used"}
+	}
 
-	// Mark token as used
-	_, _ = database.DB.Exec(`UPDATE customer_password_reset SET used_at = CURRENT_TIMESTAMP WHERE token_hash = $1`, hashedToken)
+	if _, err := tx.Exec(`
+		UPDATE customers SET password_hash = $1, updated_at = CURRENT_TIMESTAMP
+		WHERE lower(email) = lower($2) AND restaurant_id = $3
+	`, hashedPassword, email, rid); err != nil {
+		return err
+	}
 
-	// Invalidate all existing sessions for this email (force re-login)
-	_, _ = database.DB.Exec(`DELETE FROM customer_sessions WHERE email = $1 AND restaurant_id = $2`, email, rid)
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+
+	// Invalidate all existing sessions for this email (force re-login).
+	if _, err := database.DB.Exec(`DELETE FROM customer_sessions WHERE email = $1 AND restaurant_id = $2`, email, rid); err != nil {
+		return err
+	}
 
 	return nil
 }
@@ -1363,3 +1391,4 @@ func RecordLoginAttemptIP(ipAddress string) error {
 	_, err := database.DB.Exec(`INSERT INTO customer_login_attempts (email, restaurant_id, attempts, created_at) VALUES ($1, 0, 1, CURRENT_TIMESTAMP) ON CONFLICT (email, restaurant_id) DO UPDATE SET attempts = customer_login_attempts.attempts + 1, updated_at = CURRENT_TIMESTAMP`, ipAddress, 0)
 	return err
 }
+

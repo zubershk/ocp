@@ -105,7 +105,7 @@ func GetOrCreateCustomerFor(phone string, restaurantID int) (*Customer, error) {
 	return getCustomerFor(phone, rid)
 }
 
-func getCustomer(phone string) (*Customer, error) {
+func getCustomer(phone string, restaurantID int) (*Customer, error) {
 	phone = canonicalForStorage(phone)
 	if database.DB == nil {
 		return &Customer{WhatsAppNumber: phone}, nil
@@ -113,8 +113,8 @@ func getCustomer(phone string) (*Customer, error) {
 	row := database.DB.QueryRow(`
 		SELECT id, whatsapp_number, name, email, default_address, landmark,
 		       total_orders, total_spent
-		FROM customers WHERE whatsapp_number = $1
-	`, phone)
+		FROM customers WHERE whatsapp_number = $1 AND restaurant_id = $2
+	`, phone, restaurantID)
 
 	var c Customer
 	err := row.Scan(&c.ID, &c.WhatsAppNumber, &c.Name, &c.Email,
@@ -275,10 +275,17 @@ func CustomerOrdersFor(phone string, limit int, restaurantID int) ([]models.Orde
 			&o.Total, &o.Status, &o.CreatedAt, &o.UpdatedAt); err != nil {
 			return nil, err
 		}
-		o.Items = loadOrderLines(o.ID)
 		orders = append(orders, o)
 	}
-	return orders, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Drain+close before issuing per-order queries (single-connection safety).
+	_ = rows.Close()
+	for i := range orders {
+		orders[i].Items = loadOrderLines(orders[i].ID)
+	}
+	return orders, nil
 }
 
 // loadOrderLines fetches display lines for one order. Never fails the caller.
