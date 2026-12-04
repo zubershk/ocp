@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Banknote, ChevronDown, ChevronUp, CreditCard, ReceiptText, Wallet } from 'lucide-react';
 import Input from '../ui/Input';
@@ -192,11 +192,14 @@ export default function RightBill(props: RightBillProps) {
   const displaySubtotal = order ? order.subtotal : cart.reduce((s, l) => s + (l.unitPaise ?? 0) * l.quantity, 0) / 100;
   const displayDiscount = order?.discount ?? 0;
   const displayTax = order?.tax_amount ?? 0;
-  const displayPaid = payments.reduce((s, p) => s + (p.amountPaise > 0 ? p.amountPaise : 0), 0) / 100;
+  // Net paid: original payments minus refunds (refund rows are negative).
+  const displayPaid = payments.reduce((s, p) => s + p.amountPaise, 0) / 100;
   const displayChange = Math.max(0, displayPaid - (order ? order.total : displaySubtotal));
   const tabs = activeOrderTypes?.length ? activeOrderTypes : cfg.order_types.filter((o) => o.active);
   const isDine = orderType === 'dine_in';
-  const nowLocal = new Date().toISOString().slice(0, 16);
+  // datetime-local expects LOCAL time; toISOString is UTC. Shift by offset.
+  const _now = new Date();
+  const nowLocal = new Date(_now.getTime() - _now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   const billRows = (cfg.bill_rows || []).filter((b) => b.visible);
   const rowValues: Record<string, number> = {
     subtotal: displaySubtotal,
@@ -208,26 +211,31 @@ export default function RightBill(props: RightBillProps) {
     tip,
   };
   const qc = useQueryClient();
-  const [payRequest, setPayRequest] = useState<{ key: number; method?: PosPayMethod } | null>(null);
+  const [payRequest, setPayRequest] = useState<{ key: number; method?: PosPayMethod; orderId?: number } | null>(null);
   const [bogoOpen, setBogoOpen] = useState(false);
   const [bogoBusy, setBogoBusy] = useState(false);
   const hasOrder = orderId != null;
-  const orderOpen = order == null || ['draft', 'held', 'confirmed'].includes(order.status);
-  const orderMutable = orderId == null || orderOpen;
+  // orderOpen: a saved order that can still be edited/paid. orderMutable: editing allowed (no order yet OR open).
+  const orderOpen = order != null && ['draft', 'held', 'confirmed'].includes(order.status);
+  const orderMutable = order == null || orderId == null || orderOpen;
   const holdable = orderId != null && (order == null || ['draft', 'confirmed'].includes(order.status));
   const isPaid = hasOrder && ledgerReady && duePaise === 0 && overpaidPaise === 0;
   const bogoEnabled = cfg.features?.bogo === true;
   const kotEnabled = cfg.features?.kot === true;
   const [tapeOpen, setTapeOpen] = useState(false);
 
+  const tableReqRef = useRef(0);
   const assignTableId = async (next: number) => {
     const prev = tableId;
     setTableId(next);
     if (orderId == null) return;
+    // Serialize: only the latest request may revert/apply; commit once.
+    const req = ++tableReqRef.current;
     try {
       await posApi.assignTable(next, orderId);
       await qc.invalidateQueries({ queryKey: ['pos-tables'] });
     } catch (e) {
+      if (req !== tableReqRef.current) return; // a newer request superseded us
       setTableId(prev);
       setFatal(posErrorMessage(e).message);
     }
@@ -265,7 +273,7 @@ export default function RightBill(props: RightBillProps) {
       setFatal('Pay needs a manager key.');
       return;
     }
-    setPayRequest({ key: Date.now(), method });
+    setPayRequest({ key: Date.now(), method, orderId: orderId ?? undefined });
   };
 
   const handleBogo = () => {
@@ -291,6 +299,7 @@ export default function RightBill(props: RightBillProps) {
       await posApi.applyDiscount(orderId, discountId);
       setBogoOpen(false);
       await qc.invalidateQueries({ queryKey: ['pos-order', orderId] });
+      await onResyncLedger(orderId);
     } catch (e) {
       setFatal(posErrorMessage(e).message);
     } finally {
@@ -304,6 +313,7 @@ export default function RightBill(props: RightBillProps) {
     try {
       await posApi.removeDiscount(orderId);
       await qc.invalidateQueries({ queryKey: ['pos-order', orderId] });
+      await onResyncLedger(orderId);
     } catch (e) {
       setFatal(posErrorMessage(e).message);
     } finally {
@@ -330,7 +340,7 @@ export default function RightBill(props: RightBillProps) {
               <span id="pos-table-label" className="text-xs font-bold w-14 shrink-0 text-zinc-600">Table</span>
               <div className="flex-1 flex gap-1 min-w-0" role="group" aria-labelledby="pos-table-label">
                 <button type="button" aria-label="Decrease table number" onClick={() => void assignTableId(Math.max(0, tableId - 1))} disabled={(orderId != null && !canManageTables) || tableId <= 0} className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-lg border border-zinc-500 bg-white grid place-items-center disabled:opacity-50 shrink-0">−</button>
-                <input id="pos-table" type="text" inputMode="numeric" pattern="[0-9]*" value={tableId || ''} disabled={orderId != null && !canManageTables} onChange={e => void assignTableId(Math.max(0, Math.min(99, parseInt(e.target.value) || 0)))} placeholder="—" aria-label="Table number" aria-disabled={orderId != null && !canManageTables} className="flex-1 min-w-0 h-11 min-h-[44px] rounded-lg border border-zinc-400 bg-white text-center text-sm font-bold tabular-nums focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)] disabled:opacity-60" />
+                <input id="pos-table" type="text" inputMode="numeric" pattern="[0-9]*" value={tableId || ''} disabled={orderId != null && !canManageTables} onChange={e => setTableId(Math.max(0, Math.min(99, parseInt(e.target.value) || 0)))} onBlur={() => void assignTableId(tableId)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} placeholder="—" aria-label="Table number" aria-disabled={orderId != null && !canManageTables} className="flex-1 min-w-0 h-11 min-h-[44px] rounded-lg border border-zinc-400 bg-white text-center text-sm font-bold tabular-nums focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)] disabled:opacity-60" />
                 <button type="button" aria-label="Increase table number" onClick={() => void assignTableId(Math.min(99, tableId + 1))} disabled={orderId != null && !canManageTables} className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-lg border border-zinc-500 bg-white grid place-items-center disabled:opacity-50 shrink-0">+</button>
               </div>
             </div>
@@ -413,6 +423,7 @@ export default function RightBill(props: RightBillProps) {
               ledgerReady={ledgerReady}
               onResyncLedger={onResyncLedger}
               payRequest={payRequest}
+              onPayRequestConsumed={() => setPayRequest(null)}
               compact
           onPaid={onPaid}
           onCompleted={onCompleted}

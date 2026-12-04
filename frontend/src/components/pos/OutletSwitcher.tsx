@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Store } from 'lucide-react';
-import { posApi, getPosOutletId, setPosOutletId } from '../../services/posService';
+import { posApi, getPosOutletId } from '../../services/posService';
 
 export default function OutletSwitcher({
   outletId,
@@ -36,7 +36,9 @@ export default function OutletSwitcher({
         onChange={(e) => {
           const v = e.target.value === '' ? null : Number.parseInt(e.target.value, 10);
           const id = v != null && Number.isFinite(v) ? v : null;
-          setPosOutletId(id);
+          // Do NOT persist `ocp_pos_outlet` here; `onChange` (POS) decides
+          // whether to switch (may ask for confirmation) and persists on
+          // confirm. Persisting first leaks tenant/outlet context if cancelled.
           onChange(id);
         }}
       >
