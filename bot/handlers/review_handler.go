@@ -36,9 +36,10 @@ func (h *ReviewHandler) resolveOrder(c *gin.Context, orderID int) *reviewOrder {
 		phone        string
 		restaurantID sql.NullInt64
 	)
+	requestRID := c.GetInt("restaurantID")
 	err := database.DB.QueryRow(
 		`SELECT status, COALESCE(access_token,''), customer_name, customer_phone, restaurant_id
-		 FROM orders WHERE id = $1`, orderID,
+		 FROM orders WHERE id = $1 AND restaurant_id = $2`, orderID, requestRID,
 	).Scan(&status, &accessToken, &name, &phone, &restaurantID)
 	if err != nil {
 		return nil
@@ -54,7 +55,7 @@ func (h *ReviewHandler) resolveOrder(c *gin.Context, orderID int) *reviewOrder {
 		return &reviewOrder{OrderID: orderID, Name: name, Phone: phone, RestaurantID: rid}
 	}
 	if bearerPhone := customerPhoneFromBearer(c); bearerPhone != "" {
-		if owned, err := services.CustomerOrderByIdentifier(bearerPhone, strconv.Itoa(orderID)); err == nil && owned != nil {
+		if owned, err := services.CustomerOrderByIdentifier(bearerPhone, strconv.Itoa(orderID), requestRID); err == nil && owned != nil {
 			return &reviewOrder{OrderID: orderID, Name: name, Phone: phone, RestaurantID: rid}
 		}
 	}
@@ -121,12 +122,15 @@ func (h *ReviewHandler) CreateReview(c *gin.Context) {
 		if ir.Rating < 1 || ir.Rating > 5 || strings.TrimSpace(ir.ItemSlug) == "" {
 			continue
 		}
-		_, _ = database.DB.Exec(`
+		if _, ierr := database.DB.Exec(`
 			INSERT INTO reviews (order_id, item_slug, customer_name, customer_phone, rating, title, body, restaurant_id)
 			VALUES ($1, $2, $3, $4, $5, '', '', NULLIF($6, 0))
 			ON CONFLICT (order_id, item_slug) DO UPDATE SET
 				rating=EXCLUDED.rating, approved=false, created_at=CURRENT_TIMESTAMP
-		`, req.OrderID, strings.TrimSpace(ir.ItemSlug), ord.Name, ord.Phone, ir.Rating, ord.RestaurantID)
+		`, req.OrderID, strings.TrimSpace(ir.ItemSlug), ord.Name, ord.Phone, ir.Rating, ord.RestaurantID); ierr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save item rating"})
+			return
+		}
 	}
 	services.BroadcastRealtimeFor(ord.RestaurantID, 0, 0, "review.created", map[string]interface{}{"order_id": req.OrderID, "restaurant_id": ord.RestaurantID})
 	c.JSON(http.StatusCreated, gin.H{"saved": true})
@@ -277,3 +281,4 @@ func (h *ReviewHandler) ModerateReview(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
+

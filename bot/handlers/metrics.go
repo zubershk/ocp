@@ -54,13 +54,17 @@ func MetricsMiddleware() gin.HandlerFunc {
 			route = c.Request.URL.Path
 		}
 		key := c.Request.Method + " " + route
+		// Double-checked locking: re-check under the write lock so two
+		// goroutines can't overwrite each other's routeMetric.
 		Metrics.mu.RLock()
 		m, ok := Metrics.requests[key]
 		Metrics.mu.RUnlock()
 		if !ok {
 			Metrics.mu.Lock()
-			m = &routeMetric{}
-			Metrics.requests[key] = m
+			if m, ok = Metrics.requests[key]; !ok {
+				m = &routeMetric{}
+				Metrics.requests[key] = m
+			}
 			Metrics.mu.Unlock()
 		}
 		m.count.Add(1)
