@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { adminFetch, getAdminKey } from '../services/api';
+import { adminFetch, getAdminKey, setAdminKey } from '../services/api';
 import {
   posApi,
   getPosOutletId,
+  setPosOutletId,
   toPaise,
   posErrorMessage,
   type PosOrder,
@@ -19,6 +20,7 @@ import CategoryColumn from '../components/pos/CategoryColumn';
 import RightBill from '../components/pos/RightBill';
 import { useToast } from '../context/ToastContext';
 import ReceiptModal from '../components/pos/ReceiptModal';
+import { extractReceiptHtml, wrapPrintDocument } from '../components/pos/printDocument';
 import type { CartLine, CustomerInfo, HeldOrder, RecordedPayment } from '../components/pos/types';
 
 type PendingConfirm =
@@ -34,7 +36,7 @@ const PAYMENTS_KEY = (orderId: number): string => `ocp_pos_payments:${orderId}`;
 function loadJSON<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
+    return raw ? ((JSON.parse(raw) as T) ?? fallback) : fallback;
   } catch {
     return fallback;
   }
@@ -62,8 +64,8 @@ export default function POS() {
   const [overpaidPaise, setOverpaidPaise] = useState(0);
   const [ledgerReady, setLedgerReady] = useState(true);
   const [creating, setCreating] = useState(false);
-  const [_holding, setHolding] = useState(false);
-  const [_cancelling, setCancelling] = useState(false);
+  const [holding, setHolding] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [resumingId, setResumingId] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
@@ -75,6 +77,9 @@ export default function POS() {
   const [lastAddedKey, setLastAddedKey] = useState<string | null>(null);
   const [pulseKey, setPulseKey] = useState<string | null>(null);
   const lineRefs = useRef(new Map<string, HTMLDivElement>());
+  const saleGenRef = useRef(0); // incremented on resetSale/outlet switch; ignores stale async results
+  const createKeyRef = useRef<string | null>(null); // stable idempotency key per sale
+  const creatingRef = useRef(false); // synchronous double-submit guard
   const queryClient = useQueryClient();
 
   // Customer / extra billing state
@@ -111,13 +116,16 @@ export default function POS() {
 
   const roleQuery = useQuery({
     queryKey: ['pos-role'],
-    queryFn: () => adminFetch<{ role?: string; user?: { role?: string; name?: string } }>('/admin/me').then((r) => r.role ?? r.user?.role ?? 'owner'),
+    queryFn: () => adminFetch<{ role?: string; name?: string; user?: { role?: string; name?: string } }>('/admin/me'),
     enabled: authed,
     staleTime: 5 * 60 * 1000,
     retry: 1,
   });
-  const role = roleQuery.data ?? 'owner';
-  const operatorName = ((roleQuery.data as { user?: { name?: string } })?.user?.name) ?? '';
+  // /admin/me returns { id, name, role, ... }; keep the whole object and derive.
+  // Default to NO capabilities while loading/failed; server still enforces,
+  // but don't show Pay/Discount/Cancel/Refund/Table to an unverified caller.
+  const role = roleQuery.data?.role ?? roleQuery.data?.user?.role ?? '';
+  const operatorName = roleQuery.data?.name ?? roleQuery.data?.user?.name ?? '';
   const _canRefund = ['owner', 'manager'].includes(role);
 const canPay = ['owner', 'manager', 'cashier'].includes(role);
 const canDiscount = ['owner', 'manager'].includes(role);
@@ -132,7 +140,7 @@ const canManageTables = ['owner', 'manager'].includes(role);
     if (config.charges.container_default !== containerCharge && cart.length === 0 && orderId == null) {
       setContainerCharge(config.charges.container_default);
     }
-  }, [config.charges.container_default]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [config.charges.container_default, containerCharge, cart.length, orderId]);
   // Apply POS accent token reactively
   useEffect(() => {
     const root = document.querySelector('.pos') as HTMLElement | null;
@@ -157,9 +165,16 @@ const canManageTables = ['owner', 'manager'].includes(role);
   useEffect(() => { if (orderId != null) saveJSON(orderKey(outletId), orderId); }, [orderId, outletId]);
   // Authoritative payment state comes from the server ledger, never from
   // local arithmetic. localStorage is recovery only, overwritten on resync.
+  const orderIdRef = useRef<number | null>(orderId);
+  orderIdRef.current = orderId;
+  const ledgerReqRef = useRef(0);
   const resyncLedger = useCallback(async (id: number) => {
+    const req = ++ledgerReqRef.current;
     try {
       const ledger = await posApi.getLedger(id);
+      // Ignore stale responses: another order may have become current, or a
+      // newer resync was issued.
+      if (req !== ledgerReqRef.current || orderIdRef.current !== id) return null;
       const mapped: RecordedPayment[] = (ledger.payments ?? []).map((p) => ({
         paymentId: p.id, method: p.method, amountPaise: p.amount_paise,
         reference: p.reference ?? '', replayed: false, at: p.created_at,
@@ -170,6 +185,7 @@ const canManageTables = ['owner', 'manager'].includes(role);
       setLedgerReady(true);
       return ledger;
     } catch (e) {
+      if (req !== ledgerReqRef.current || orderIdRef.current !== id) return null;
       setLedgerReady(false);
       setNotice(posErrorMessage(e as Error).message);
       return null;
@@ -186,6 +202,8 @@ const canManageTables = ['owner', 'manager'].includes(role);
 
   const resetSale = useCallback(() => {
     // Hardening: clear both order and ledger together (P0 leak fix)
+    // Bump generation so an in-flight createOrder result can't wipe this new sale.
+    saleGenRef.current++;
     const prevOrderId = orderId;
     setCart([]); setOrderType('dine_in'); setTableId(0); setOrderId(null); setPayments([]); setDuePaise(null); setOverpaidPaise(0); setLedgerReady(true);
     setCustomer({ phone: '', name: '', address: '', locality: '' }); setContainerCharge(0); setTip(0); setIsComplimentary(false); setIsAdvance(false); setAdvanceAt(''); setGuestCount(1); setNotice(null);
@@ -203,17 +221,19 @@ const canManageTables = ['owner', 'manager'].includes(role);
     // addon-aware key: size|crust|sorted addon ids (server is price authority, frontend key is dedupe only)
     const addonKey = (line.addons ?? []).map(a => `${a.group_id}:${a.menu_item_id}`).sort().join(',');
     const key = `${line.menuItemID}|${line.size}|${line.crust}|${addonKey}`;
+    // Pure updater; side effects (notice) outside, not inside setCart.
+    let noticeMsg: string | null = null;
     setCart((prev) => {
       const found = prev.find((l) => l.key === key);
       if (found) {
         const nextQty = Math.min(20, found.quantity + line.quantity);
-        if (nextQty === 20 && found.quantity === 20) setNotice('Maximum quantity 20 reached.');
+        if (nextQty === 20 && found.quantity === 20) noticeMsg = 'Maximum quantity 20 reached.';
         return prev.map((l) => (l.key === key ? { ...l, quantity: nextQty } : l));
       }
-      if (line.quantity > 20) setNotice('Quantity capped at 20.');
+      if (line.quantity > 20) noticeMsg = 'Quantity capped at 20.';
       return [...prev, { ...line, key, quantity: Math.min(20, line.quantity), addons: line.addons } as CartLine];
     });
-    setNotice(null);
+    setNotice(noticeMsg);
     // Confirmation feedback: toast + highlight + scroll. No cart/pricing/order change.
     setLastAddedKey(key);
     setPulseKey(key);
@@ -245,6 +265,7 @@ const canManageTables = ['owner', 'manager'].includes(role);
 
   const createOrder = async () => {
     if (cart.length === 0) return;
+    if (creating || creatingRef.current) return; // synchronous double-submit guard
     // Basic customer validation for hardening (defer required enforcement to PR4, but warn)
     if (orderType === 'delivery' && !customer.phone.trim()) {
       setFatal('Delivery requires phone number.');
@@ -254,6 +275,19 @@ const canManageTables = ['owner', 'manager'].includes(role);
       setFatal('Dine-in requires table selection.');
       return;
     }
+    // Enforce server-defined required customer fields (POS customer_fields).
+    const cf = (config as { customer_fields?: Record<string, { required?: boolean }> }).customer_fields ?? {};
+    for (const key of ['name', 'phone', 'address', 'locality'] as const) {
+      if (cf[key]?.required && !customer[key].trim()) {
+        setFatal(`Required field missing: ${key}.`);
+        return;
+      }
+    }
+    const gen = saleGenRef.current; // capture; if a new sale starts, ignore this result
+    // Stable idempotency key for this sale; reused on retry, reset on success.
+    if (createKeyRef.current == null) createKeyRef.current = `pos-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const createKey = createKeyRef.current;
+    creatingRef.current = true;
     setCreating(true); setFatal(null);
     try {
       const created = await posApi.createOrder(
@@ -271,7 +305,11 @@ const canManageTables = ['owner', 'manager'].includes(role);
           is_complimentary: isComplimentary,
           advance_at: isAdvance ? advanceAt : '',
         },
+        createKey,
       );
+      createKeyRef.current = null; // reset only after success
+      // If a new sale started while we were awaiting, don't clobber it.
+      if (gen !== saleGenRef.current) return;
       // POS orchestrates lifecycle: create (draft) → confirm (confirmed).
       // Payment and completion stay separate services; confirm here so
       // Pay/Complete work without a manual hold→resume loop.
@@ -279,22 +317,26 @@ const canManageTables = ['owner', 'manager'].includes(role);
       try {
         await posApi.confirmOrder(created.id);
       } catch (e) {
+        if (gen !== saleGenRef.current) return;
         const { status, message } = posErrorMessage(e);
         setCart([]); setTableId(0); openOrder(created.id, created.total);
         setFatal(`Order #${created.order_number} created but confirm failed (${status ?? 'error'}): ${message}. Pay/complete may be blocked until confirmed.`);
         return;
       }
+      if (gen !== saleGenRef.current) return;
       setCart([]); setTableId(0); openOrder(created.id, created.total);
       setNotice(`Order #${created.order_number} created and confirmed.`);
     } catch (e) {
       const { status, message } = posErrorMessage(e);
       setFatal(status === 403 ? 'Your role cannot create orders.' : message);
-    } finally { setCreating(false); }
+    } finally { creatingRef.current = false; setCreating(false); }
   };
 
   const doOutletSwitch = useCallback((id: number | null) => {
-    setOutletId(id); resetSale(); queryClient.invalidateQueries({ queryKey: ['pos-menu'] }); queryClient.invalidateQueries({ queryKey: ['pos-tables'] });
-  }, [queryClient, resetSale]);
+    if (creating) return; // don't switch outlets while a sale is being created
+    saleGenRef.current++; // invalidate any in-flight create result
+    setPosOutletId(id); setOutletId(id); resetSale(); queryClient.invalidateQueries({ queryKey: ['pos-menu'] }); queryClient.invalidateQueries({ queryKey: ['pos-tables'] }); queryClient.invalidateQueries({ queryKey: ['pos-categories'] });
+  }, [queryClient, resetSale, creating]);
 
   const doCancelOrder = useCallback(async () => {
     if (orderId == null) return;
@@ -349,7 +391,7 @@ const canManageTables = ['owner', 'manager'].includes(role);
         resetSale();
       }}
       onHeld={() => setHoldOpen(true)}
-      onLock={() => setAuthed(false)}
+      onLock={() => { try { setAdminKey(''); } catch {} setAuthed(false); }}
       online={online}
       billNo={orderId ? `#${orderId}` : null}
       kotNo={null}
@@ -365,6 +407,25 @@ const canManageTables = ['owner', 'manager'].includes(role);
     retry: 1,
   });
   const order: PosOrder | undefined = orderQuery.data;
+
+  // Sync local form state from the authoritative server order when it loads /
+  // refreshes (don't clobber in-progress edits on a brand-new sale).
+  useEffect(() => {
+    if (order == null) return;
+    if (order.order_type) setOrderType(order.order_type as PosOrderType);
+    if (order.table_id != null) setTableId(order.table_id ?? 0);
+    if (order.guest_count != null) setGuestCount(order.guest_count);
+    setCustomer({
+      phone: order.customer_phone ?? '',
+      name: order.customer_name ?? '',
+      address: (order as unknown as { address?: string }).address ?? '',
+      locality: (order as unknown as { landmark?: string }).landmark ?? '',
+    });
+    if (order.container_charge != null) setContainerCharge(order.container_charge);
+    if (order.tip_amount != null) setTip(order.tip_amount);
+    setIsComplimentary(order.is_complimentary === true);
+    if (order.advance_at) { setIsAdvance(true); setAdvanceAt(order.advance_at.slice(0, 16)); }
+  }, [order]);
   // Stale persisted order (e.g. saved against a different database):
   // a 404 means the order is gone, so drop the id and start fresh
   // instead of refetching a ghost on every load.
@@ -434,25 +495,28 @@ const canManageTables = ['owner', 'manager'].includes(role);
             onCreate={createOrder} creating={creating} canCreate={cart.length>0}
             // checkout props — live CheckoutPanel once the order exists
             payments={payments} duePaise={duePaise ?? (order ? toPaise(order.total) : 0)}
-            onPaid={(p: RecordedPayment,due: number,overpaid: number)=>{setPayments((prev: RecordedPayment[])=>[...prev,p]); setDuePaise(due); setOverpaidPaise(overpaid);}}
+            onPaid={(p: RecordedPayment,due: number,overpaid: number)=>{setPayments((prev: RecordedPayment[])=>[...prev.filter(x=>x.paymentId!==p.paymentId),p]); setDuePaise(due); setOverpaidPaise(overpaid);}}
             onCompleted={()=>{queryClient.invalidateQueries({queryKey:['pos-order',orderId]}); setReceiptOpen(true);}}
             overpaidPaise={overpaidPaise} ledgerReady={ledgerReady} onResyncLedger={resyncLedger}
-            onHold={async()=>{ if(orderId==null) return; setHolding(true); try{await posApi.holdOrder(orderId); const d=await posApi.getOrder(orderId); setHeld((prev: HeldOrder[])=>[{id:d.id,orderNumber:d.order_number,total:d.total,at:new Date().toISOString()},...prev].slice(0,20)); resetSale(); setNotice(`Order #${d.order_number} held.`);}catch(e){setNotice(posErrorMessage(e as Error).message);}finally{setHolding(false);}}}
-            onCancel={async()=>{ if(orderId==null) return; setPendingConfirm({ kind: 'cancel' }); }}
+            onHold={async()=>{ if(holding||orderId==null) return; setHolding(true); try{await posApi.holdOrder(orderId); const d=await posApi.getOrder(orderId); setHeld((prev: HeldOrder[])=>[{id:d.id,orderNumber:d.order_number,total:d.total,at:new Date().toISOString()},...prev].slice(0,20)); resetSale(); setNotice(`Order #${d.order_number} held.`);}catch(e){setNotice(posErrorMessage(e as Error).message);}finally{setHolding(false);}}}
+            onCancel={async()=>{ if(orderId==null||cancelling) return; setPendingConfirm({ kind: 'cancel' }); }}
             onModify={()=>{ setNotice('To change items, cancel this order and start a new sale.'); }}
             onReceipt={()=>setReceiptOpen(true)}
-            onSavePrint={()=>{ setReceiptOpen(true); const el=(window as unknown as {electron?:{printReceipt?:(html:string,options?:{silent?:boolean;printBackground?:boolean})=>Promise<{ok:boolean;error?:string}>}}).electron; if(el?.printReceipt){ const orderHtml = document.getElementById('pos-bill')?.outerHTML || ''; el.printReceipt(orderHtml, { silent: true, printBackground: true }).catch((e)=>toast.push({type:'error',title:'Print failed',message:e.message})); } else { setTimeout(()=>window.print(), 450); } }}
+            onSavePrint={()=>{ setReceiptOpen(true); const el=(window as unknown as {electron?:{printReceipt?:(html:string,options?:{silent?:boolean;printBackground?:boolean})=>Promise<{ok:boolean;error?:string}>}}).electron; if(el?.printReceipt){ setTimeout(()=>{ const orderHtml = wrapPrintDocument(extractReceiptHtml(document), 'Receipt'); el.printReceipt!(orderHtml, { silent: true, printBackground: true }).then((r)=>{ if(r && r.ok===false) toast.push({type:'error',title:'Print failed',message:r.error||'Could not print receipt'}); }).catch((e)=>toast.push({type:'error',title:'Print failed',message:(e as Error).message})); }, 250); } else { setTimeout(()=>window.print(), 450); } }}
             onRequestRemove={(key: string, name: string)=> setPendingConfirm({ kind: 'remove', key, name })}
             onRequestClear={(count: number)=> setPendingConfirm({ kind: 'clear', count })}
-            canPay={canPay} canDiscount={canDiscount} canCancel={canCancel} canManageTables={canManageTables}
+            canPay={canPay} canDiscount={canDiscount} canCancel={canCancel && !cancelling} canManageTables={canManageTables}
             lineRefs={lineRefs} pulseKey={pulseKey}
             fatal={fatal} setFatal={setFatal} notice={notice}
           />
         </div>
       </main>
       <HoldDrawer open={holdOpen} onClose={()=>setHoldOpen(false)} held={[...serverHeld.map(s => ({ id: s.id, orderNumber: s.order_number, total: s.total, at: s.created_at })), ...held.filter(l => !serverHeld.some(s => s.id === l.id))].slice(0,20)} orderTypes={{}} onResume={async(h: HeldOrder)=>{ setResumingId(h.id); try{await posApi.resumeOrder(h.id); setHeld((prev: HeldOrder[])=>prev.filter(x=>x.id!==h.id)); setHoldOpen(false); const r=await posApi.getOrder(h.id); openOrder(r.id,r.total); setNotice(`Order #${r.order_number} resumed.`);}catch(e){setNotice(posErrorMessage(e as Error).message); void serverHeldQuery.refetch();}finally{setResumingId(null);}}} resumingId={resumingId} currencySymbol={posCurrencySymbol} />
-      <ReceiptModal open={receiptOpen} onClose={()=>setReceiptOpen(false)} order={order ?? null} payments={payments} canRefund={role==='owner'||role==='manager'} outletName={outletName ?? 'Outlet'} onNewSale={resetSale} currencySymbol={posCurrencySymbol} />
+      <ReceiptModal open={receiptOpen} onClose={()=>setReceiptOpen(false)} order={order ?? null} payments={payments} canRefund={role==='owner'||role==='manager'} outletName={outletName ?? 'Outlet'} onNewSale={resetSale} currencySymbol={posCurrencySymbol} onResyncLedger={resyncLedger} />
       <ConfirmDialog open={pendingConfirm != null} title={confirmCopy.title} message={confirmCopy.message} confirmLabel={confirmCopy.confirmLabel} danger={confirmCopy.danger} onConfirm={() => { void executePendingConfirm(); }} onCancel={() => setPendingConfirm(null)} />
     </div>
   );
 }
+
+
+
