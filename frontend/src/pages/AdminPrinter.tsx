@@ -13,7 +13,7 @@ import {
   Usb,
   Globe,
 } from 'lucide-react';
-import { adminFetch, getAdminKey } from '../services/api';
+import { adminFetch, getAdminKey, setAdminKey } from '../services/api';
 import { useToast } from '../context/ToastContext';
 import { Card, CardContent } from '@/components/shadcn/card';
 import { Button } from '@/components/shadcn/button';
@@ -76,10 +76,11 @@ export default function AdminPrinter() {
   const [form, setForm] = useState<PrinterConfigForm>(DEFAULT_PRINTER_CONFIG);
 
   const handleAuthError = (e: unknown) => {
-    if (e instanceof Error && e.message.includes('401')) {
-      localStorage.removeItem('ocp_admin_key');
+    const is401 = (e as { status?: number })?.status === 401 || (e instanceof Error && e.message.includes('401'));
+    if (is401) {
+      setAdminKey(''); // dispatches ocp-admin-key-changed
       toast.push({ type: 'error', title: 'Admin key invalid. Please sign in again.' });
-      window.location.href = '/admin';
+      navigate('/admin');
     }
   };
 
