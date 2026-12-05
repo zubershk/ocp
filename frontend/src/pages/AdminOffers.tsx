@@ -80,8 +80,11 @@ export default function AdminOffers() {
   }
 
   const offers = offersQuery.data ?? [];
+  // C4: never PUT a whole list back if we couldn't load it — that wipes server data.
+  const listReady = !offersQuery.isLoading && !offersQuery.isError;
 
   const openNew = () => {
+    if (!listReady) return;
     setEditingId(null);
     setForm(EMPTY_FORM);
     setShowForm(true);
@@ -123,6 +126,7 @@ export default function AdminOffers() {
   };
 
   const handleSave = () => {
+    if (!listReady) { toast.push({ type: 'error', title: 'Offers not loaded — retry before saving' }); return; }
     if (!form.title.trim()) { toast.push({ type: 'warning', title: 'Title is required' }); return; }
 
     let updated: Offer[];
@@ -141,6 +145,7 @@ export default function AdminOffers() {
   };
 
   const handleDelete = (id: string) => {
+    if (!listReady) return;
     const offer = offers.find((o) => o.id === id);
     if (!offer) return;
     setConfirmDelete({ id, name: offer.title });
@@ -264,7 +269,7 @@ export default function AdminOffers() {
             </div>
 
             <div className="flex items-center gap-2 mt-6">
-              <Button onClick={handleSave} disabled={saveMut.isPending}>
+              <Button onClick={handleSave} disabled={saveMut.isPending || !listReady}>
                 <Save size={14} /> {saveMut.isPending ? 'Saving…' : 'Save'}
               </Button>
               {saveMut.isSuccess && <span className="text-xs text-emerald-600">Saved</span>}
@@ -276,12 +281,20 @@ export default function AdminOffers() {
         <>
           <div className="flex items-center justify-between mt-6">
             <div />
-            <Button onClick={openNew}>
+            <Button onClick={openNew} disabled={!listReady}>
               <Plus size={14} /> Add Offer
             </Button>
           </div>
 
-          {offersQuery.isLoading ? (
+          {offersQuery.isError ? (
+            <Card className="mt-8">
+              <CardContent className="py-8 text-center">
+                <AlertTriangle size={24} className="mx-auto text-destructive" />
+                <p className="text-sm text-muted-foreground mt-2">Couldn't load offers. Saving is disabled to avoid overwriting data.</p>
+                <div className="mt-3"><Button variant="outline" onClick={() => offersQuery.refetch()}>Retry</Button></div>
+              </CardContent>
+            </Card>
+          ) : offersQuery.isLoading ? (
             <div className="mt-4 space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-14 rounded-xl" />)}</div>
           ) : offers.length === 0 ? (
             <Card className="mt-8">
@@ -362,7 +375,7 @@ export default function AdminOffers() {
           message="This action cannot be undone."
           danger
           confirmLabel="Delete"
-          onConfirm={() => { saveMut.mutate(offers.filter((o) => o.id !== confirmDelete.id)); setConfirmDelete(null); }}
+          onConfirm={() => { if (!listReady) { setConfirmDelete(null); return; } saveMut.mutate(offers.filter((o) => o.id !== confirmDelete.id)); setConfirmDelete(null); }}
           onCancel={() => setConfirmDelete(null)}
         />
       )}
