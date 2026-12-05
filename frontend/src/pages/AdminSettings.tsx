@@ -209,7 +209,9 @@ export default function AdminSettings() {
     if (mapUrl) body.map_url = mapUrl;
     if (support) body.support_phone = support;
     const hours = getVal('cfg-hours');
-    if (hours) body.opening_hours = JSON.stringify({ hours });
+    // C5 clearing/dirty: only send opening_hours if it changed; allow clearing it.
+    const origHours = (() => { try { return (JSON.parse(config?.opening_hours ?? '{}') as { hours?: string })?.hours ?? ''; } catch { return ''; } })();
+    if (hours !== origHours) body.opening_hours = hours ? JSON.stringify({ hours }) : '{}';
     if (Object.keys(body).length === 0) { toast.push({ type: 'warning', title: 'No changes' }); return; }
     updateConfigMut.mutate(body);
     setCfgForm({});
