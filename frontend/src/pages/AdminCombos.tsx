@@ -132,7 +132,7 @@ export default function AdminCombos() {
       toast.push({ type: 'success', title: 'Combo created' });
     },
     onError: (e: any) => {
-      toast.push({ type: 'error', title: e.response?.data?.error || 'Failed to create combo' });
+      toast.push({ type: 'error', title: e.message || 'Failed to create combo' });
     },
   });
 
@@ -146,7 +146,7 @@ export default function AdminCombos() {
       toast.push({ type: 'success', title: 'Combo updated' });
     },
     onError: (e: any) => {
-      toast.push({ type: 'error', title: e.response?.data?.error || 'Failed to update combo' });
+      toast.push({ type: 'error', title: e.message || 'Failed to update combo' });
     },
   });
 
@@ -161,7 +161,7 @@ export default function AdminCombos() {
       toast.push({ type: 'success', title: 'Combo deleted' });
     },
     onError: (e: any) => {
-      toast.push({ type: 'error', title: e.response?.data?.error || 'Failed to delete combo' });
+      toast.push({ type: 'error', title: e.message || 'Failed to delete combo' });
     },
   });
 
@@ -787,3 +787,4 @@ export default function AdminCombos() {
     </div>
   );
 }
+
