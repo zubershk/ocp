@@ -32,11 +32,11 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: github/codeql-action/init@v4
+      - uses: github/codeql-action/init@bf58c2ac1f8060aa73f1225f461c80391348076a
         with:
           languages: go, javascript-typescript
-      - uses: github/codeql-action/autobuild@v4
-      - uses: github/codeql-action/analyze@v4
+      - uses: github/codeql-action/autobuild@bf58c2ac1f8060aa73f1225f461c80391348076a
+      - uses: github/codeql-action/analyze@bf58c2ac1f8060aa73f1225f461c80391348076a
 
   # ── Go bot ──
   bot:
@@ -195,13 +195,13 @@ jobs:
   desktop:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
         with:
           go-version: "1.27.4"
       - name: Install frontend deps
@@ -239,3 +239,4 @@ jobs:
       - name: Validate compose, nginx, Vercel, Fly, Caddy and env templates
         working-directory: bot
         run: go run ./scripts/validate_infra -root ..
+
