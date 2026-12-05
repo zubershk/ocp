@@ -38,6 +38,7 @@ export default function AdminBrand() {
   const toast = useToast();
   const [form, setForm] = useState<BrandSettings>(DEFAULTS);
   const [uploading, setUploading] = useState(false);
+  const navigate = useNavigate(); // unconditional — hooks order must be stable
   const logoFileRef = useRef<HTMLInputElement>(null);
   const faviconFileRef = useRef<HTMLInputElement>(null);
 
