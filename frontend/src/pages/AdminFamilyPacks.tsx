@@ -79,12 +79,16 @@ export default function AdminFamilyPacks() {
   }
 
   const packs = cfg?.packs ?? [];
+  // C4: never PUT a whole list back if we couldn't load it — that wipes server data.
+  const listReady = !packsQuery.isLoading && !packsQuery.isError;
 
   const persist = (nextPacks: FamilyPackConfig[], nextBogo?: BogoConfig) => {
+    if (!listReady) { toast.push({ type: 'error', title: 'Family packs not loaded — retry before saving' }); return; }
     saveMut.mutate({ bogo: nextBogo ?? bogo, packs: nextPacks });
   };
 
   const openNew = () => {
+    if (!listReady) return;
     setEditingId(null);
     setForm(EMPTY_PACK);
     setShowForm(true);
@@ -126,7 +130,15 @@ export default function AdminFamilyPacks() {
       </div>
       <p className="text-sm text-muted-foreground mt-1 ml-11">Manage the promo card and pack list on the customer Offers page. Prices stay live from menu items.</p>
 
-      {packsQuery.isLoading ? (
+      {packsQuery.isError ? (
+        <Card className="mt-6">
+          <CardContent className="py-8 text-center">
+            <AlertTriangle size={24} className="mx-auto text-destructive" />
+            <p className="text-sm text-muted-foreground mt-2">Couldn't load family packs. Saving is disabled to avoid overwriting data.</p>
+            <div className="mt-3"><Button variant="outline" onClick={() => packsQuery.refetch()}>Retry</Button></div>
+          </CardContent>
+        </Card>
+      ) : packsQuery.isLoading ? (
         <div className="mt-6 space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-14 rounded-xl" />)}</div>
       ) : (
         <>
@@ -157,7 +169,7 @@ export default function AdminFamilyPacks() {
                   <Input id="f-AdminFamilyPacks-4" value={bogo.pricing} onChange={(e) => { setBogo((b) => ({ ...b, pricing: e.target.value })); setBogoTouched(true); }} className="mt-1" />
                 </div>
                 <div className="flex items-center gap-3">
-                  <Button onClick={saveBogo} disabled={saveMut.isPending}>
+                  <Button onClick={saveBogo} disabled={saveMut.isPending || !listReady}>
                     <Save size={14} /> {saveMut.isPending ? 'Saving…' : 'Save promo card'}
                   </Button>
                   {saveMut.isError && <span className="text-xs text-destructive flex items-center gap-1"><AlertTriangle size={12} /> {(saveMut.error as Error).message}</span>}
@@ -195,7 +207,7 @@ export default function AdminFamilyPacks() {
                   </div>
                   <p className="text-xs text-muted-foreground">Slugs must match real menu items — prices and order buttons come from them.</p>
                   <div className="flex items-center gap-3">
-                    <Button onClick={handleSavePack} disabled={saveMut.isPending}>
+                    <Button onClick={handleSavePack} disabled={saveMut.isPending || !listReady}>
                       <Save size={14} /> {saveMut.isPending ? 'Saving…' : 'Save'}
                     </Button>
                     {saveMut.isSuccess && <span className="text-xs text-emerald-600">Saved</span>}
