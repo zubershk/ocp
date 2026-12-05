@@ -80,7 +80,7 @@ export default function AdminCoupons() {
       toast.push({ type: 'success', title: 'Coupon created' });
     },
     onError: (e: any) => {
-      toast.push({ type: 'error', title: e.response?.data?.error || 'Failed to create coupon' });
+      toast.push({ type: 'error', title: e.message || 'Failed to create coupon' });
     },
   });
 
@@ -94,7 +94,7 @@ export default function AdminCoupons() {
       toast.push({ type: 'success', title: 'Coupon updated' });
     },
     onError: (e: any) => {
-      toast.push({ type: 'error', title: e.response?.data?.error || 'Failed to update coupon' });
+      toast.push({ type: 'error', title: e.message || 'Failed to update coupon' });
     },
   });
 
@@ -107,7 +107,7 @@ export default function AdminCoupons() {
       toast.push({ type: 'success', title: 'Coupon deleted' });
     },
     onError: (e: any) => {
-      toast.push({ type: 'error', title: e.response?.data?.error || 'Failed to delete coupon' });
+      toast.push({ type: 'error', title: e.message || 'Failed to delete coupon' });
     },
   });
 
