@@ -96,8 +96,11 @@ export default function AdminBanners() {
   }
 
   const banners = bannersQuery.data ?? [];
+  // C4: never PUT a whole list back if we couldn't load it — that wipes server data.
+  const listReady = !bannersQuery.isLoading && !bannersQuery.isError;
 
   const openNew = () => {
+    if (!listReady) return;
     setEditingId(null);
     setForm(EMPTY_FORM);
     setShowForm(true);
@@ -138,6 +141,7 @@ export default function AdminBanners() {
   };
 
   const handleSave = () => {
+    if (!listReady) { toast.push({ type: 'error', title: 'Banners not loaded — retry before saving' }); return; }
     if (!form.title.trim()) { toast.push({ type: 'warning', title: 'Title is required' }); return; }
 
     let updated: Banner[];
@@ -156,6 +160,7 @@ export default function AdminBanners() {
   };
 
   const handleDelete = (id: string) => {
+    if (!listReady) return;
     const banner = banners.find((b) => b.id === id);
     if (!banner) return;
     setConfirmDelete({ id, name: banner.title });
@@ -271,7 +276,7 @@ export default function AdminBanners() {
               </div>
 
               <div className="flex items-center gap-2 mt-6">
-                <Button onClick={handleSave} disabled={saveMut.isPending}>
+                <Button onClick={handleSave} disabled={saveMut.isPending || !listReady}>
                   <Save size={14} /> {saveMut.isPending ? 'Saving…' : 'Save'}
                 </Button>
                 {saveMut.isSuccess && <span className="text-xs text-emerald-600">Saved</span>}
@@ -300,12 +305,20 @@ export default function AdminBanners() {
         <>
           <div className="flex items-center justify-between mt-6">
             <div />
-            <Button onClick={openNew}>
+            <Button onClick={openNew} disabled={!listReady}>
               <Plus size={14} /> Add Banner
             </Button>
           </div>
 
-          {bannersQuery.isLoading ? (
+          {bannersQuery.isError ? (
+            <Card className="mt-8">
+              <CardContent className="py-8 text-center">
+                <AlertTriangle size={24} className="mx-auto text-destructive" />
+                <p className="text-sm text-muted-foreground mt-2">Couldn't load banners. Saving is disabled to avoid overwriting data.</p>
+                <div className="mt-3"><Button variant="outline" onClick={() => bannersQuery.refetch()}>Retry</Button></div>
+              </CardContent>
+            </Card>
+          ) : bannersQuery.isLoading ? (
             <div className="mt-4 space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-14 rounded-xl" />)}</div>
           ) : banners.length === 0 ? (
             <Card className="mt-8">
@@ -386,7 +399,7 @@ export default function AdminBanners() {
           message="This action cannot be undone."
           danger
           confirmLabel="Delete"
-          onConfirm={() => { saveMut.mutate(banners.filter((b) => b.id !== confirmDelete.id)); setConfirmDelete(null); }}
+          onConfirm={() => { if (!listReady) { setConfirmDelete(null); return; } saveMut.mutate(banners.filter((b) => b.id !== confirmDelete.id)); setConfirmDelete(null); }}
           onCancel={() => setConfirmDelete(null)}
         />
       )}
