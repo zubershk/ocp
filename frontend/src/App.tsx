@@ -188,7 +188,7 @@ function AppRoutes() {
     )}
     <Routes location={location} key={location.pathname}>
       {/* Desktop app: redirect landing page to admin panel */}
-      <Route path="/" element={<PageShell><Landing /></PageShell>} />
+      <Route path="/" element={isDesktop ? <Navigate to="/admin" replace /> : <PageShell><Landing /></PageShell>} />
       <Route path="/verify-email" element={<PageShell><TokenAction mode="verify-email" /></PageShell>} />
       <Route path="/reset-password" element={<PageShell><TokenAction mode="reset-password" /></PageShell>} />
       <Route path="/r" element={<PageShell><Layout><Home /></Layout></PageShell>} />
