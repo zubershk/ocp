@@ -62,8 +62,6 @@ export default function AdminBrand() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-brand'] }); toast.push({ type: 'success', title: 'Brand settings saved' }); },
   });
 
-  const navigate = useNavigate();
-
   if (!authed) {
     return (
       <div className="max-w-md mx-auto px-4 py-16 text-center">
