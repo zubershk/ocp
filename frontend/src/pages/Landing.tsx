@@ -496,6 +496,7 @@ export default function Landing() {
             {navLinks.map(([label, href]) => <a key={label} href={href} className="whitespace-nowrap py-2 transition-colors hover:text-white">{label}</a>)}
           </div>
           <div className="flex items-center justify-end gap-3 sm:gap-4">
+            <a href="/admin" className="hidden items-center gap-1.5 text-sm text-white/70 transition-colors hover:text-white sm:inline-flex">Admin</a>
             <a href="https://github.com/zubershk/ocp" target="_blank" rel="noopener noreferrer" className="hidden items-center gap-1.5 text-sm text-white/70 transition-colors hover:text-white xl:inline-flex"><GithubIcon size={15} /> GitHub</a>
             <MagneticLink href="https://github.com/zubershk/ocp#quick-start" external className="hidden items-center gap-1.5 rounded bg-[#c2410c] px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-[#f97316] sm:inline-flex">Get started <ArrowRight size={14} /></MagneticLink>
             <button type="button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}
@@ -509,6 +510,7 @@ export default function Landing() {
             <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden border-t border-white/10 bg-[#1a0f08] lg:hidden">
               <div className="mx-auto flex max-w-6xl flex-col px-5 py-3">
                 {navLinks.map(([label, href]) => <a key={label} href={href} onClick={() => setMenuOpen(false)} className="border-b border-white/10 py-3 text-sm text-white last:border-0">{label}</a>)}
+                <a href="/admin" onClick={() => setMenuOpen(false)} className="border-b border-white/10 py-3 text-sm text-white">Admin</a>
                 <MagneticLink href="https://github.com/zubershk/ocp#quick-start" external className="my-3 inline-flex items-center justify-center gap-1.5 rounded bg-[#c2410c] px-5 py-3 text-sm font-medium text-white sm:hidden">Get started <ArrowRight size={14} /></MagneticLink>
               </div>
             </motion.div>
