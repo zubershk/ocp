@@ -103,3 +103,20 @@ Final live query still returns all 8 alerts as `open`. Dependabot re-scans on pu
 No commits, no pushes. No changes to `.github/workflows/ci.yml`, `bot/*.go`, or `campaign-runner/server/index.js`.
 
 > Note: other files (`bot/config/config.go`, `bot/handlers/rate_limit.go`, `bot/main.go`, `campaign-runner/server/index.js`, `campaign-runner/server/cache-concurrency.test.mjs`, `scripts/loadtest/`) were already modified/untracked by the parent session during this work. I did not touch them.
+
+---
+
+## Update — 2026-12-07 (Dependabot triage after v1.0.9/v1.0.10)
+
+Open alerts at triage time: **6** (glob ×2 medium, minimatch ×2 medium, minimatch ×2 low). Local `npm audit`: frontend 11 moderate / 0 high / 0 critical; campaign-runner 6 moderate / 0 high / 0 critical. CI's fail-closed gate (`npm audit --omit=dev --audit-level=high`) passes on both.
+
+| # | Sev | Package | Manifest | Disposition |
+|---|-----|---------|----------|-------------|
+| 363 | low | `minimatch` | `evolution-go/evolution-go-manager/package-lock.json` | **FIXED** — PR #230 merged (`11.0.9 → 11.0.10`); auto-closes on re-scan |
+| 364 | low | `minimatch` | `evolution-go/evolution-go-manager/pnpm-lock.yaml` | **FIXED** — same PR |
+| 365 | medium | `glob` | `frontend/package-lock.json` (development) | **DISMISSED** (`not_used`) — transitive only via the electron-builder build chain (`@electron/asar`); electron-builder is a devDependency, never shipped in the app. No patched stable exists (fix requires electron-builder 27.x; latest stable is 26.18.x). |
+| 361 | medium | `minimatch` | `frontend/package-lock.json` (development) | **DISMISSED** (`not_used`) — same electron-builder chain (`app-builder-lib` → minimatch); build-time only. |
+| 349 | medium | `minimatch` | `frontend/package-lock.json` (development) | **DISMISSED** (`not_used`) — same. |
+| 362 | medium | `glob` | `campaign-runner/package-lock.json` (runtime) | **KEPT OPEN, tracked** — transitive via `exceljs` → `archiver`/`rimraf`. No compatible patched release without forcing major downgrades/upgrades in exceljs's tree. Glob patterns here are operator-controlled file paths, not attacker input. `npm audit fix` applied (6 → 5 moderates; nested `rimraf` deduped) and campaign tests pass (10/10). Revisit when exceljs bumps its archiver/glob chain; CI high-severity gate unaffected. |
+
+Lockfile changes committed with this entry: `frontend/package-lock.json` (version sync 1.0.5 → 1.0.7 from `npm audit fix`) and `campaign-runner/package-lock.json` (`npm audit fix` dedupe). No `package.json` changes; no forced overrides.
