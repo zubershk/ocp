@@ -66,6 +66,13 @@ jobs:
 
   # ── Desktop App ── builds real installers (NSIS/DMG/AppImage) with auto-update
   # metadata (latest.yml / latest-mac.yml / latest-linux.yml + blockmaps).
+  # Code signing (optional): add repo secrets WINDOWS_CSC_LINK (base64 .pfx),
+  # WINDOWS_CSC_KEY_PASSWORD, MAC_CSC_LINK (base64 .p12), MAC_CSC_KEY_PASSWORD,
+  # APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID — then export them to
+  # $GITHUB_ENV in a prior step ONLY when non-empty. Do NOT set CSC_LINK/APPLE_*
+  # unconditionally: electron-builder treats an empty CSC_LINK as a cert path
+  # and fails the macOS build ("not a file", seen in the failed v1.0.11 run).
+  # Without secrets, builds stay unsigned (SmartScreen/Gatekeeper warnings).
   desktop:
     strategy:
       matrix:
