@@ -932,7 +932,7 @@ export default function Landing() {
             <div>
               <p className="eyebrow text-[#fb923c]">Nothing good is built alone</p>
               <h2 className="mt-4 max-w-lg font-heading text-white">Measured, not claimed</h2>
-              <p className="mt-3 max-w-lg text-sm text-white/60">Reproducible results from the bundled 1,000-user harness.</p>
+              <p className="mt-3 max-w-lg text-sm text-white/60">Reproducible results from the bundled load-test harness (see methodology) — your numbers will vary by hardware and workload.</p>
               <MagneticLink href="https://github.com/zubershk/ocp/blob/master/docs/LOAD_TEST.md" external className="mt-6 inline-flex items-center gap-2 rounded bg-[#c2410c] px-5 py-3 text-sm font-medium text-white">Read the methodology <ArrowRight size={15} /></MagneticLink>
             </div>
             <div className="grid w-full grid-cols-2 gap-6 sm:w-auto sm:grid-cols-2">

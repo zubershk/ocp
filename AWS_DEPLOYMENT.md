@@ -63,9 +63,9 @@ OCP is a full-stack food ordering platform:
      - SSH (22) from your IP
      - HTTP (80) from 0.0.0.0/0
      - HTTPS (443) from 0.0.0.0/0
-     - Custom TCP 8090 (Bot API) from 0.0.0.0/0 *(or restrict to your IP)*
+     - Do **not** open 8090 (Bot API) or 3001 (Campaign runner) — they bind to localhost behind the reverse proxy (Phase 7) and must never be internet-facing
      - Custom TCP 8080 (Evolution GO) from your IP only
-     - Custom TCP 3001 (Campaign runner) from 0.0.0.0/0
+     - **Instance metadata:** Advanced details → Metadata options: HttpTokens = **Required**, HTTP PUT response hop limit = **1** (IMDSv2 only — never IMDSv1)
 7. **Storage:** 8 GB GP3 (Free tier covers up to 30 GB)
 8. **Launch**
 
@@ -184,6 +184,14 @@ done
 cd ../..
 ```
 
+Verify PostgreSQL only listens locally (it must never be internet-reachable):
+
+```bash
+sudo -u postgres psql -c "SHOW listen_addresses;"   # must be: localhost
+grep -E "^(host|local)" /etc/postgresql/*/main/pg_hba.conf
+# Ensure host lines for ocp use scram-sha-256 and no 0.0.0.0/0 is present.
+```
+
 **Option B: RDS db.t2.micro** (Free tier: 750 hours/month for 12 months, then ~$15-25/month)
 
 Use the RDS console to create a PostgreSQL instance, then update `BOT_DATABASE_URL` in `bot/.env`.
@@ -196,6 +204,9 @@ Use the RDS console to create a PostgreSQL instance, then update `BOT_DATABASE_U
 
 ```env
 BOT_PORT=8090
+GIN_MODE=release
+SINGLE_TENANT_MODE=true
+TRUSTED_PROXIES=127.0.0.1
 BOT_ADMIN_KEY=<generate-secure-32-hex>
 BOT_DATABASE_URL=postgresql://ocp:<password>@localhost:5432/ocp?sslmode=disable
 
@@ -237,7 +248,7 @@ OS_NAME=Evolution GO
 VITE_API_BASE_URL=https://api.yourdomain.com
 ```
 
-*(Use `http://<EC2-IP>:8090` before you have a domain)*
+*(Before you have a domain, reach the API through the Phase 7 nginx proxy on port 80, or forward `localhost:8090` over SSH — never expose 8090 directly.)*
 
 ### Generate secure hex secrets
 
@@ -421,8 +432,8 @@ Now OTPs are delivered to real WhatsApp phones. ✅
 | 80 | HTTP | 0.0.0.0/0 |
 | 443 | HTTPS | 0.0.0.0/0 |
 | 8080 | Evolution GO | Your IP only (admin) |
-| 8090 | Bot API | 0.0.0.0/0 (or restrict) |
-| 3001 | Campaign | 0.0.0.0/0 |
+| 8090 | Bot API | **Not opened** — localhost only, behind the reverse proxy |
+| 3001 | Campaign | **Not opened** — localhost only, behind the reverse proxy |
 
 ### OS Firewall (ufw)
 
@@ -430,9 +441,21 @@ Now OTPs are delivered to real WhatsApp phones. ✅
 sudo ufw allow 22/tcp
 sudo ufw allow 80/tcp
 sudo ufw allow 443/tcp
-sudo ufw allow 8090/tcp
-sudo ufw allow 3001/tcp
+# NOTE: do NOT open 8090/3001 — Bot API and Campaign bind to localhost and are
+# reached only through the local reverse proxy (Phase 7).
 sudo ufw enable
+```
+
+### SSH & OS Hardening
+
+```bash
+# Key-only SSH: disable password auth and root login, then restart/verify in a new session first
+sudo sed -i -E 's/^#?PasswordAuthentication.*/PasswordAuthentication no/; s/^#?PermitRootLogin.*/PermitRootLogin no/' /etc/ssh/sshd_config
+sudo systemctl restart ssh
+
+# Automatic security updates
+sudo apt install -y unattended-upgrades fail2ban
+sudo dpkg-reconfigure -plow unattended-upgrades
 ```
 
 ### Security Checklist
@@ -441,6 +464,11 @@ sudo ufw enable
 - [ ] `BOT_ADMIN_KEY` is strong (32+ hex chars)
 - [ ] `EVOLUTION_WEBHOOK_SECRET` matches Evolution GO config
 - [ ] Evolution GO manager restricted to your IP
+- [ ] IMDSv2 required (`HttpTokens=required`, hop limit 1); IMDSv1 disabled
+- [ ] `GIN_MODE=release` and `SINGLE_TENANT_MODE=true` set in `bot/.env`
+- [ ] Ports 8090/3001 closed in security group and ufw (localhost/proxy only)
+- [ ] SSH password auth + root login disabled; unattended security upgrades enabled
+- [ ] PostgreSQL `listen_addresses=localhost` verified; no `0.0.0.0/0` in pg_hba.conf
 - [ ] SSL certificate active
 - [ ] Database backups scheduled
 - [ ] Log rotation configured
