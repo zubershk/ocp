@@ -66,6 +66,11 @@ jobs:
 
   # ── Desktop App ── builds real installers (NSIS/DMG/AppImage) with auto-update
   # metadata (latest.yml / latest-mac.yml / latest-linux.yml + blockmaps).
+  # Code signing is SECRET-GATED and inert until certificates are configured:
+  #   WINDOWS_CSC_LINK (base64 .pfx), WINDOWS_CSC_KEY_PASSWORD
+  #   MAC_CSC_LINK (base64 .p12), MAC_CSC_KEY_PASSWORD
+  #   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID (notarization)
+  # Without them builds stay unsigned (SmartScreen/Gatekeeper warnings remain).
   desktop:
     strategy:
       matrix:
@@ -129,6 +134,8 @@ jobs:
         working-directory: frontend
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+          CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
         run: npm run build:desktop && npx electron-builder --win --publish never
 
       - name: Build installer (macOS)
@@ -136,6 +143,11 @@ jobs:
         working-directory: frontend
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: npm run build:desktop && npx electron-builder --mac --publish never
 
       - name: Build installer (Linux)
