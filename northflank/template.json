@@ -300,7 +300,7 @@
                       "internalPort": 8080,
                       "protocol": "HTTP",
                       "name": "p01",
-                      "public": true,
+                      "public": false,
                       "domains": [],
                       "security": {
                         "policies": [],
