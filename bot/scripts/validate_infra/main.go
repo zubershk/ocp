@@ -326,6 +326,36 @@ func main() {
 		fmt.Println("northflank/template.json: OK")
 	}
 
+	// Migration parity: bot/migrations (hosted/Postgres, filesystem) and
+	// bot/database/migrations (embedded, desktop/SQLite) must be identical —
+	// a file added to only one silently never runs in the other mode.
+	{
+		dirs := []string{filepath.Join(root, "bot", "migrations"), filepath.Join(root, "bot", "database", "migrations")}
+		contents := make([]map[string]string, len(dirs))
+		for i, dir := range dirs {
+			contents[i] = map[string]string{}
+			entries, err := os.ReadDir(dir)
+			check(err == nil, "migrations dir %s unreadable: %v", dir, err)
+			for _, e := range entries {
+				if e.IsDir() || !strings.HasSuffix(e.Name(), ".sql") {
+					continue
+				}
+				b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+				check(err == nil, "migration %s unreadable: %v", e.Name(), err)
+				contents[i][e.Name()] = string(b)
+			}
+		}
+		for name, body := range contents[0] {
+			other, ok := contents[1][name]
+			check(ok && other == body, "migration %s differs between bot/migrations and bot/database/migrations (keep them byte-identical)", name)
+		}
+		for name := range contents[1] {
+			_, ok := contents[0][name]
+			check(ok, "migration %s only in bot/database/migrations (copy to bot/migrations)", name)
+		}
+		fmt.Println("migration parity (bot/migrations == bot/database/migrations): checked")
+	}
+
 	if fail > 0 {
 		fmt.Printf("\n%d validation error(s)\n", fail)
 		os.Exit(1)
