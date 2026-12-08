@@ -248,6 +248,10 @@ func ApplyStatusChange(orderID int, newStatus string, evolution *EvolutionClient
 	`, orderID, newStatus, desc); err != nil {
 		return nil, WhatsAppOutcome{}, err
 	}
+	// Phase 1 outbox: same-tx domain event for sync clients/reporting.
+	if err := RecordDomainEventTx(tx, rid, order.OutletID, "order", fmt.Sprint(orderID), "order.status_changed", map[string]any{"from": fromStatus, "to": newStatus}); err != nil {
+		return nil, WhatsAppOutcome{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, WhatsAppOutcome{}, err
 	}
