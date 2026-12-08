@@ -30,7 +30,7 @@ services:
 
   # ── PgBouncer (transaction pooling — lets bot replicas scale past PG connection cap) ──
   pgbouncer:
-    image: edoburu/pgbouncer:v1.21.0-p1 # TF-PIN: pin to digest in your registry before production
+    image: edoburu/pgbouncer:1.21.0-p1@sha256:c03ea177d345c3b95de1bae09bfd8d0352773a213bce3b18c9c28072a3dc22cd
     restart: unless-stopped
     logging:
       driver: json-file
@@ -95,7 +95,7 @@ services:
       - DELIVERY_RETRIES=5
       - WEBHOOK_GLOBAL_ENABLED=false
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -202,7 +202,7 @@ services:
 
   # ── Load balancer (round-robin across bot replicas; sticky not required) ──
   bot-lb:
-    image: nginx:1.27-alpine # TF-PIN: pin to digest in your registry before production
+    image: nginx:1.27.1-alpine3.20@sha256:a5127daff3d6f4606be3100a252419bfa84fd6ee5cd74d0feaca1a5068f97dcf
     restart: unless-stopped
     logging:
       driver: json-file
@@ -212,7 +212,7 @@ services:
     volumes:
       - ./bot-lb.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
-      - "8090:80"
+      - "127.0.0.1:8090:80"
     depends_on:
       - bot
     healthcheck:
@@ -240,7 +240,7 @@ services:
         max-size: "10m"
         max-file: "3"
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:80"
     depends_on:
       bot-lb:
         condition: service_healthy
@@ -285,7 +285,7 @@ services:
       - CAMPAIGN_PG_REFRESH_MS=${CAMPAIGN_PG_REFRESH_MS:-5000}
       - CAMPAIGN_ENCRYPTION_KEY=${CAMPAIGN_ENCRYPTION_KEY:-}
     ports:
-      - "3001:3001"
+      - "127.0.0.1:3001:3001"
     volumes:
       - campaign_data:/app/data
       - campaign_uploads:/app/uploads
