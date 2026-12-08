@@ -128,6 +128,7 @@ func main() {
 
 	// Initialize webhook handler
 	webhookHandler := handlers.NewWebhookHandler(botHandler, cfg)
+	integrationHandler := handlers.NewIntegrationHandler()
 
 	// Shared website/WhatsApp order service (same PG pricing)
 	websiteOrderService := services.NewWebsiteOrderService(menuService, evolutionClient, cfg)
@@ -250,9 +251,12 @@ func main() {
 	}
 	router.POST("/webhook/evolution", webhookAuth, handlers.RateLimit(300, time.Minute), webhookHandler.HandleWebhook)
 	router.POST("/webhook/button", webhookAuth, handlers.RateLimit(300, time.Minute), webhookHandler.HandleButtonClick)
+	// External channels (aggregators/payments): per-channel HMAC + idempotent inbox.
+	router.POST("/webhook/integrations/:channel", handlers.RateLimit(120, time.Minute), integrationHandler.HandleWebhook)
 
 	// Public website API
 	apiHandler := handlers.NewApiHandler(menuService, websiteOrderService)
+	syncHandler := handlers.NewSyncHandler()
 	authHandler := handlers.NewAuthHandler(evolutionClient)
 	router.Use(handlers.CORSMiddleware(cfg.CORSAllowedOrigins))
 	// Provisioning (open-source, no auth): create tenant — rate limited
@@ -276,6 +280,23 @@ func main() {
 	// Short-TTL read-through cache for anonymous storefront GETs. Registered
 	// after the tenant resolver so tenant id is part of the cache key.
 	apiGroup.Use(handlers.PublicReadCache())
+	// Offline sync (Phase 2): device-token authenticated, idempotent batch/pull.
+	apiGroup.POST("/sync/pair", handlers.RateLimit(10, time.Minute), syncHandler.Pair)
+	apiGroup.POST("/sync/batch", syncHandler.DeviceAuth(), syncHandler.Batch)
+	apiGroup.GET("/sync/pull", syncHandler.DeviceAuth(), syncHandler.Pull)
+	apiGroup.POST("/sync/heartbeat", syncHandler.DeviceAuth(), syncHandler.Heartbeat)
+	// Versioned API alias (Phase 1): /api/v1 mirrors the core surface + sync.
+	v1Group := router.Group("/api/v1")
+	v1Group.Use(handlers.RateLimitSkipSafe(cfg.APIRateLimitPerMin, time.Minute))
+	v1Group.Use(handlers.PublicReadCache())
+	{
+		v1Group.GET("/menu", apiHandler.GetMenu)
+		v1Group.GET("/config", apiHandler.GetConfig)
+		v1Group.POST("/sync/pair", handlers.RateLimit(10, time.Minute), syncHandler.Pair)
+		v1Group.POST("/sync/batch", syncHandler.DeviceAuth(), syncHandler.Batch)
+		v1Group.GET("/sync/pull", syncHandler.DeviceAuth(), syncHandler.Pull)
+		v1Group.POST("/sync/heartbeat", syncHandler.DeviceAuth(), syncHandler.Heartbeat)
+	}
 	{
 		apiGroup.GET("/menu", apiHandler.GetMenu)
 		apiGroup.GET("/menu/:id", apiHandler.GetItem)
@@ -436,6 +457,16 @@ func main() {
 		adminGroup.POST("/pos/orders/:id/payments", adminHandler.RequireRole("owner", "manager", "cashier"), adminHandler.RequirePermission("pos.take_payment"), adminHandler.TakePaymentPOSOrder)
 		adminGroup.GET("/pos/orders/:id/payments", adminHandler.RequirePermission("pos.read"), adminHandler.GetPOSOrderPayments)
 		adminGroup.POST("/pos/orders/:id/refunds", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("pos.refund"), adminHandler.RefundPOSOrder)
+		// Device fleet (Phase 4) + feature flags (Phase 1 rollout gates)
+		adminGroup.POST("/devices/pairing", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("settings.update"), adminHandler.CreatePairingCode)
+		adminGroup.GET("/devices", adminHandler.RequirePermission("settings.update"), adminHandler.ListDevices)
+		adminGroup.POST("/devices/:id/revoke", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("settings.update"), adminHandler.RevokeDevice)
+		adminGroup.POST("/devices/:id/lock", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("settings.update"), adminHandler.LockDevice)
+		adminGroup.GET("/feature-flags", adminHandler.RequirePermission("settings.update"), adminHandler.ListFeatureFlags)
+		adminGroup.PUT("/feature-flags", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("settings.update"), adminHandler.SetFeatureFlag)
+		adminGroup.GET("/integrations/inbox", adminHandler.RequirePermission("settings.update"), adminHandler.ListIntegrationInbox)
+		adminGroup.POST("/integrations/inbox/:id/mark", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("settings.update"), adminHandler.MarkIntegrationInbox)
+		adminGroup.POST("/reports/daily-sales/refresh", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("settings.update"), adminHandler.RefreshSalesDaily)
 		adminGroup.GET("/pos/tables", adminHandler.RequirePermission("pos.read"), adminHandler.GetPOSOrderTables)
 		adminGroup.PATCH("/pos/tables/:id", adminHandler.RequireRole("owner", "manager"), adminHandler.RequirePermission("pos.manage_tables"), adminHandler.AssignTableToOrder)
 		adminGroup.GET("/pos/discounts", adminHandler.RequirePermission("pos.read"), adminHandler.GetPOSDiscounts)
