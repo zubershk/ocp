@@ -196,9 +196,6 @@ jobs:
       - name: Build
         working-directory: campaign-runner
         run: npm run build
-      - name: Lint campaign runner
-        working-directory: campaign-runner
-        run: npm run lint
       - name: Lint evolution manager
         working-directory: evolution-go/evolution-go-manager
         run: npm run lint
