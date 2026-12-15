@@ -2305,13 +2305,15 @@ func (h *AdminHandler) GetChatMessages(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": safeError(err)})
 		return
 	}
-	state, ctx, _ := services.LoadConversationForPhoneFor(phone, rid)
-	cart, _ := h.menuService.GetCartDebugFor(phone, rid)
+	state, ctx, err := services.LoadConversationForPhoneFor(phone, rid)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": safeError(err)})
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"phone":    phone,
 		"state":    state,
 		"context":  json.RawMessage(ctx),
-		"cart":     cart,
 		"messages": msgs,
 	})
 }
@@ -2330,7 +2332,11 @@ func (h *AdminHandler) SendChatMessage(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "message too long (max 4000)"})
 		return
 	}
-	rid, _, _ := services.RequireTenant(c)
+	rid, _, err := services.RequireTenant(c)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": safeError(err)})
+		return
+	}
 	if rid == 0 {
 		rid = services.ResolveRestaurant(c.GetInt("restaurantID"))
 	}
