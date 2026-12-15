@@ -31,7 +31,12 @@ function loadEnvFile(p) {
     process.env[k] = v;
   }
 }
-for (const p of [join(ROOT, '..', 'bot', '.env'), join(ROOT, '..', '.env'), join(ROOT, '.env')]) loadEnvFile(p);
+for (const p of [join(ROOT, '..', 'bot', '.env'), join(ROOT, '..', '.env'), join(ROOT, '.env')]) {
+  const before = Object.keys(process.env);
+  loadEnvFile(p);
+  const added = Object.keys(process.env).filter(k => !before.includes(k));
+  if (added.length > 0) console.warn(`[campaign-runner] loaded ${added.length} var(s) from ${p.split('/').pop()} fallback: ${added.join(', ')}`);
+}
 
 // ── Shared persistence configuration ──
 // campaign_state in Postgres is the source of truth when enabled (default),
