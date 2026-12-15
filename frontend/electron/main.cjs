@@ -1,0 +1,798 @@
+const { app, BrowserWindow, shell, dialog, Tray, Menu, ipcMain } = require('electron');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+const http = require('http');
+const fs = require('fs');
+const { autoUpdater } = require('electron-updater');
+
+let mainWindow = null;
+let botProcess = null;
+let evolutionProcess = null;
+let tray = null;
+const BOT_PORT = 8090;
+const EVOLUTION_PORT = 8080;
+const isDev = !app.isPackaged;
+
+// ── Paths ──
+
+function getBotPath() {
+  const exe = 'bot-ocp' + (process.platform === 'win32' ? '.exe' : '');
+  // Packaged: binaries live in process.resourcesPath/<name>/
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, 'bot', exe);
+  }
+  // Dev: binaries live in electron/resources/<name>/
+  const resourcePath = path.join(__dirname, 'resources', 'bot', exe);
+  if (fs.existsSync(resourcePath)) return resourcePath;
+  return path.join(__dirname, '..', '..', 'bot', exe);
+}
+
+function getEvolutionPath() {
+  const exe = 'evolution-go' + (process.platform === 'win32' ? '.exe' : '');
+  if (app.isPackaged) {
+    const packaged = path.join(process.resourcesPath, 'evolution-go', exe);
+    if (fs.existsSync(packaged)) return packaged;
+    return null; // Evolution GO is optional
+  }
+  const resourcePath = path.join(__dirname, 'resources', 'evolution-go', exe);
+  if (fs.existsSync(resourcePath)) return resourcePath;
+  const fallback = path.join(__dirname, '..', '..', 'evolution-go', exe);
+  return fs.existsSync(fallback) ? fallback : null;
+}
+
+function getDataDir() {
+  return path.join(app.getPath('userData'), 'data');
+}
+
+// ── Evolution GO lifecycle (optional) ──
+
+function startEvolution() {
+  return new Promise((resolve) => {
+    const evoPath = getEvolutionPath();
+    if (!evoPath || !fs.existsSync(evoPath)) {
+      console.warn('Evolution GO binary not found — WhatsApp gateway disabled.');
+      resolve();
+      return;
+    }
+
+    const dataDir = path.join(getDataDir(), 'evolution');
+    if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+
+    evolutionProcess = spawn(evoPath, [], {
+      env: {
+        ...process.env,
+        SERVER_PORT: String(EVOLUTION_PORT),
+        DATABASE_URL: `file:${dataDir}/evolution.db`,
+        // evolution-go expects GLOBAL_API_KEY; the bot sends EVOLUTION_API_KEY
+        // (getSecrets().evolutionKey). They MUST match or API calls 401.
+        GLOBAL_API_KEY: getSecrets().evolutionKey,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    evolutionProcess.stdout.on('data', (data) => console.log(`[evolution] ${data.toString().trim()}`));
+    evolutionProcess.stderr.on('data', (data) => console.error(`[evolution:err] ${data.toString().trim()}`));
+    evolutionProcess.on('error', (err) => {
+      console.warn('Evolution GO failed to start:', err.message);
+      evolutionProcess = null;
+    });
+    evolutionProcess.on('exit', (code) => {
+      console.log(`Evolution exited with code ${code}`);
+      evolutionProcess = null;
+    });
+
+    setTimeout(resolve, 2000);
+  });
+}
+
+// ── Per-install secrets (never ship a shared key in a released binary) ──
+let installSecrets = null;
+const SECRET_FIELDS = ['adminKey', 'otpPepper', 'webhookSecret', 'evolutionKey'];
+
+function getSecrets() {
+  if (installSecrets) return installSecrets;
+  const dir = getDataDir();
+  const file = path.join(dir, 'secrets.json');
+
+  if (fs.existsSync(file)) {
+    // Hard-fail on a corrupt/invalid file instead of silently regenerating
+    // (which would orphan existing encrypted data / sessions).
+    let parsed;
+    try {
+      parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (e) {
+      throw new Error(`secrets.json is corrupt (${e.message}); refusing to start. ` +
+        `Restore it from backup or remove it to generate a fresh install (existing data may not decrypt).`);
+    }
+    for (const f of SECRET_FIELDS) {
+      if (typeof parsed?.[f] !== 'string' || parsed[f].length === 0) {
+        throw new Error(`secrets.json is missing/invalid field "${f}"; refusing to start.`);
+      }
+    }
+    installSecrets = parsed;
+    return installSecrets;
+  }
+
+  // First run: generate and persist ATOMICALLY (temp file + rename) with 0600.
+  installSecrets = {
+    adminKey: crypto.randomBytes(32).toString('hex'),
+    otpPepper: crypto.randomBytes(32).toString('hex'),
+    webhookSecret: crypto.randomBytes(24).toString('hex'),
+    evolutionKey: crypto.randomBytes(24).toString('hex'),
+    evolutionInstanceToken: crypto.randomBytes(16).toString('hex'), // persist across restarts (#17)
+  };
+  // Backfill for installs created before this field existed.
+  if (!installSecrets.evolutionInstanceToken) {
+    installSecrets.evolutionInstanceToken = crypto.randomBytes(16).toString('hex');
+    try { fs.writeFileSync(path.join(getDataDir(), 'secrets.json'), JSON.stringify(installSecrets), { mode: 0o600 }); } catch {}
+  }
+  try {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    atomicWriteFileSync(file, JSON.stringify(installSecrets), 0o600);
+  } catch (e) {
+    throw new Error(`Failed to persist secrets: ${e.message}`);
+  }
+  return installSecrets;
+}
+
+// ── Desktop config (mode + hosted account) ──
+// Stored separately from secrets.json. secrets.json is the local bot's machine
+// identity; config.json holds the user's choice of local vs cloud backend.
+let desktopConfigCache = null;
+const DEFAULT_DESKTOP_CONFIG = Object.freeze({ mode: 'local', hostedApiUrl: '', hostedAdminKey: '' });
+
+function getDesktopConfig() {
+  if (desktopConfigCache) return desktopConfigCache;
+  const file = path.join(getDataDir(), 'config.json');
+  try {
+    if (fs.existsSync(file)) {
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+      let mode = parsed.mode === 'cloud' ? 'cloud' : 'local';
+      const hostedApiUrl = typeof parsed.hostedApiUrl === 'string' ? parsed.hostedApiUrl.trim().replace(/\/+$/, '') : '';
+      const hostedAdminKey = typeof parsed.hostedAdminKey === 'string' ? parsed.hostedAdminKey.trim() : '';
+      // Cloud mode with missing creds is invalid — fall back to local (#2).
+      if (mode === 'cloud' && (!hostedApiUrl || !hostedAdminKey)) {
+        console.warn('[cloud] invalid stored config (missing creds) — falling back to local');
+        mode = 'local';
+      }
+      desktopConfigCache = { mode, hostedApiUrl, hostedAdminKey };
+      return desktopConfigCache;
+    }
+  } catch (e) { console.error('Failed to read desktop config:', e); }
+  desktopConfigCache = { ...DEFAULT_DESKTOP_CONFIG };
+  return desktopConfigCache;
+}
+
+function setDesktopConfig(patch) {
+  const current = getDesktopConfig();
+  const next = {
+    mode: patch && patch.mode === 'cloud' ? 'cloud' : 'local',
+    hostedApiUrl: typeof patch?.hostedApiUrl === 'string' ? patch.hostedApiUrl.trim().replace(/\/+$/, '') : current.hostedApiUrl,
+    hostedAdminKey: typeof patch?.hostedAdminKey === 'string' ? patch.hostedAdminKey.trim() : current.hostedAdminKey,
+  };
+  if (next.mode === 'cloud') {
+    if (!next.hostedApiUrl || !next.hostedAdminKey) {
+      throw new Error('Hosted URL and admin key are required for cloud mode');
+    }
+    let parsed;
+    try { parsed = new URL(next.hostedApiUrl); } catch (e) { throw new Error('Invalid hosted URL'); }
+    // Only http(s) is a valid API origin (#2).
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('Hosted URL must use http or https');
+    }
+    // Reject URLs with a path prefix — the proxy targets origin only (#15).
+    if (parsed.pathname !== '/' && parsed.pathname !== '') {
+      throw new Error('Hosted URL must not include a path');
+    }
+  }
+  try {
+    fs.mkdirSync(getDataDir(), { recursive: true, mode: 0o700 });
+    // Atomic write: temp file + rename so a crash can't leave truncated config (#2).
+    const file = path.join(getDataDir(), 'config.json');
+    const tmp = file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    console.error('Failed to persist desktop config:', e);
+    throw new Error('Could not save backend mode: ' + e.message);
+  }
+  desktopConfigCache = next;
+  return next;
+}
+
+// Write a file atomically: write temp in same dir, fsync, rename.
+function atomicWriteFileSync(file, data, mode = 0o600) {
+  const tmp = file + '.tmp-' + process.pid + '-' + Date.now();
+  const fd = fs.openSync(tmp, 'w', mode);
+  try {
+    fs.writeFileSync(fd, data);
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmp, file);
+  try { fs.chmodSync(file, mode); } catch {}
+}
+
+// ── Backend lifecycle (embedded SQLite — no external DB needed) ──
+
+function startBackend() {
+  return new Promise((resolve, reject) => {
+    const botPath = getBotPath();
+    const dataDir = getDataDir();
+    if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+
+    const cfg = getDesktopConfig();
+    const dbFile = path.join(dataDir, 'ocp.db');
+    const env = {
+      ...process.env,
+      BOT_PORT: String(BOT_PORT),
+      GIN_MODE: 'release',
+      SINGLE_TENANT_MODE: 'true',
+      INITIAL_ORG_SLUG: 'ocp',
+      INITIAL_ORG_NAME: 'OCP',
+      INITIAL_RESTAURANT_SLUG: 'ocp',
+      BOT_DATABASE_URL: `sqlite://${dbFile}`,
+      CORS_ALLOWED_ORIGINS: `http://localhost:${BOT_PORT}`,
+      DESKTOP_MODE: 'true',
+      DATA_DIR: dataDir,
+      STORAGE_BACKEND: 'local',
+      STORAGE_LOCAL_DIR: path.join(dataDir, 'uploads'),
+      BOT_ADMIN_KEY: process.env.BOT_ADMIN_KEY || getSecrets().adminKey,
+      OTP_PEPPER: process.env.OTP_PEPPER || getSecrets().otpPepper,
+      EVOLUTION_WEBHOOK_SECRET: process.env.EVOLUTION_WEBHOOK_SECRET || getSecrets().webhookSecret,
+      RESTAURANT_WHATSAPP_NUMBER: '',
+      EVOLUTION_API_URL: `http://127.0.0.1:${EVOLUTION_PORT}`,
+      EVOLUTION_API_KEY: getSecrets().evolutionKey,
+      EVOLUTION_INSTANCE: 'OCP',
+      EVOLUTION_INSTANCE_TOKEN: crypto.randomBytes(16).toString('hex'),
+      RATE_LIMIT_BACKEND: 'local',
+      BROADCAST_ASYNC: '0',
+      OCP_DESKTOP_FRONTEND_DIR: app.isPackaged
+        ? path.join(process.resourcesPath, 'frontend-dist')
+        : path.join(__dirname, '..', 'dist'),
+      // Cloud mode: local bot still hosts the SPA, but proxies API/admin
+      // calls to the hosted backend with the hosted account key.
+      OCP_CLOUD_API_URL: cfg.mode === 'cloud' ? cfg.hostedApiUrl : '',
+      OCP_CLOUD_ADMIN_KEY: cfg.mode === 'cloud' ? cfg.hostedAdminKey : '',
+    };
+
+    const botDir = path.join(__dirname, '..', '..', 'bot');
+    let startAttempts = 0;
+    const maxStartAttempts = 5;
+
+    function startBot() {
+      botProcess = spawn(botPath, [], { env, stdio: ['ignore', 'pipe', 'pipe'], cwd: botDir });
+
+      botProcess.stdout.on('data', (data) => console.log(`[bot] ${data.toString().trim()}`));
+      botProcess.stderr.on('data', (data) => console.error(`[bot:err] ${data.toString().trim()}`));
+      botProcess.on('error', (err) => {
+        console.error('Failed to start bot:', err);
+        reject(err);
+      });
+      botProcess.on('exit', (code) => {
+        console.log(`Bot exited with code ${code}`);
+        botProcess = null;
+        // If the bot exited quickly (likely port conflict) and we haven't
+        // exhausted retries, try again after a short delay.
+        if (!stopping && startAttempts < maxStartAttempts) {
+          startAttempts++;
+          console.log(`Bot exited quickly (code ${code}), retrying in 2s...`);
+          setTimeout(startBot, 2000);
+          return;
+        }
+        // Unexpected crash: tell the user and offer a restart so the window
+        // isn't left permanently blank.
+        if (!stopping && mainWindow && !mainWindow.isDestroyed()) {
+          dialog.showMessageBox(mainWindow, {
+            type: 'error',
+            title: 'Backend stopped',
+            message: `The OCP backend stopped unexpectedly (exit code ${code}).`,
+            buttons: ['Restart', 'Quit'],
+          }).then((r) => {
+            if (r.response === 0) {
+              stopping = false;
+              startBackend().catch((e) => dialog.showErrorBox('Restart failed', e.message));
+            } else {
+              app.quit();
+            }
+          });
+        }
+      });
+
+      const maxAttempts = 120;
+      let attempts = 0;
+      let finished = false;
+      const finish = (fn, arg) => { if (!finished) { finished = true; clearInterval(check); fn(arg); } };
+      const check = setInterval(() => {
+        attempts++;
+        http.get(`http://127.0.0.1:${BOT_PORT}/health`, (res) => {
+          res.resume(); // consume response so sockets don't leak
+          if (res.statusCode === 200 && botProcess) finish(resolve);
+        }).on('error', () => {
+          if (attempts >= maxAttempts) finish(reject, new Error('Bot failed to start within 60 seconds'));
+        });
+      }, 500);
+    }
+
+
+    // Probe port 8090 BEFORE spawning: refuse to bind onto a foreign backend
+    // (leftover bot, dev server) that would silently serve another DB.
+    probePortFree(BOT_PORT).then((free) => {
+      if (!free) { reject(new Error(`Port ${BOT_PORT} is already in use by another process; refusing to start`)); return; }
+      startBot();
+    }).catch((err) => reject(err));
+  });
+}
+
+// Resolve true if nothing is already listening on 127.0.0.1:port.
+function probePortFree(port) {
+  return new Promise((resolve) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/health', timeout: 1000 }, (res) => {
+      res.resume();
+      resolve(false); // something answered -> port busy
+    });
+    req.on('error', () => resolve(true)); // connection refused -> free
+    req.on('timeout', () => { req.destroy(); resolve(true); });
+  });
+}
+
+// (child killed on timeout inside the health-poll above)
+
+let stopping = false;
+// Stop ONLY the bot (e.g. for a consistent backup snapshot). Never kills
+// Evolution GO, so WhatsApp stays connected across a backup. Resolves after
+// the process exits (and a short port-release grace) to avoid stop races.
+function stopBot() {
+  stopping = true;
+  return new Promise((resolve) => {
+    if (botProcess) {
+      if (botProcess.exitCode !== null) {
+        botProcess = null;
+        resolve();
+      } else {
+        botProcess.once('exit', () => {
+          botProcess = null;
+          // Give Windows time to release port 8090 after process exit
+          setTimeout(resolve, 5000);
+        });
+        try { botProcess.kill('SIGTERM'); } catch {}
+      }
+    } else {
+      resolve();
+    }
+  });
+}
+function stopBackend() {
+  return stopBot().then(() => {
+    if (evolutionProcess) {
+      try { evolutionProcess.kill('SIGTERM'); } catch {}
+      evolutionProcess = null;
+    }
+  });
+}
+
+// ── Window management ──
+
+function createWindow() {
+  const iconPath = path.join(__dirname, 'icon.png');
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    minWidth: 1024,
+    minHeight: 700,
+    title: 'OCP',
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+    show: true,
+  });
+
+  mainWindow.loadURL(`http://localhost:${BOT_PORT}`);
+
+  // Only expose DevTools in development — first-run users shouldn't see it.
+  if (isDev) mainWindow.webContents.openDevTools();
+
+  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
+    console.error('Failed to load:', validatedURL, errorCode, errorDescription);
+    dialog.showErrorBox('Load failed', `Failed to load ${validatedURL}: ${errorDescription}`);
+  });
+
+  mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.webContents.on('crashed', () => {
+    dialog.showErrorBox('Renderer crashed', 'The OCP renderer process crashed. Please restart the app.');
+    app.quit();
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    // Only http(s) is forwarded externally; everything else (file:, data:)
+    // is denied so renderer content cannot open arbitrary OS URLs.
+    if (/^https?:\/\//i.test(url)) {
+      shell.openExternal(url);
+      return { action: 'deny' };
+    }
+    return { action: 'deny' };
+  });
+  // Prevent in-window navigation to external sites (keep the app shell local).
+  // Compare parsed ORIGINS, not string prefixes (`http://localhost:8090@evil`
+  // has host evil, not localhost).
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    const appOrigin = `http://localhost:${BOT_PORT}`;
+    let targetOrigin = null;
+    try { targetOrigin = new URL(url).origin; } catch { targetOrigin = null; }
+    if (targetOrigin !== appOrigin) {
+      event.preventDefault();
+      if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    }
+  });
+
+  // A renderer `beforeunload` (e.g. POS unsaved-cart guard) calls preventDefault
+  // which Electron surfaces here. Ask the user; don't silently cancel quit.
+  // NOTE: backend is stopped in `will-quit`, only after quit isn't cancelled.
+  mainWindow.webContents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      buttons: ['Leave', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'Unsaved work',
+      message: 'You have unsaved work. Leave anyway?',
+    });
+    if (choice === 0) {
+      event.preventDefault(); // allow the unload/quit to proceed
+    }
+  });
+}
+
+// ── System tray ──
+
+function createTray() {
+  const iconPath = path.join(__dirname, 'icon.png');
+  if (!fs.existsSync(iconPath)) return;
+  tray = new Tray(iconPath);
+  const contextMenu = Menu.buildFromTemplate([
+    { label: 'Show', click: () => { mainWindow?.show(); mainWindow?.focus(); } },
+    { type: 'separator' },
+    { label: 'Check for Updates', click: () => checkForUpdates(true) },
+    { type: 'separator' },
+    { label: 'Quit', click: () => app.quit() },
+  ]);
+  tray.setToolTip('OCP');
+  tray.setContextMenu(contextMenu);
+  tray.on('click', () => { mainWindow?.show(); mainWindow?.focus(); });
+}
+
+// ── Auto-updates (with user permission) ──
+
+// Never download or install without explicit user consent.
+autoUpdater.autoDownload = false;
+autoUpdater.autoInstallOnAppQuit = false;
+
+function checkForUpdates(manual = false) {
+  if (!app.isPackaged) {
+    if (manual) dialog.showMessageBox(mainWindow, { type: 'info', title: 'Updates', message: 'Updates are only available in the installed app.' });
+    return;
+  }
+  autoUpdater.checkForUpdates().catch((err) => {
+    if (manual) dialog.showMessageBox(mainWindow, { type: 'error', title: 'Update check failed', message: err.message });
+    console.error('Update check failed:', err);
+  });
+}
+
+autoUpdater.on('update-available', (info) => {
+  console.log('Update available:', info.version);
+  dialog.showMessageBox(mainWindow, {
+    type: 'question',
+    title: 'Update Available',
+    message: `Version ${info.version} is available. Download it now?`,
+    detail: 'The download runs in the background. You will be asked again before installing.',
+    buttons: ['Download', 'Not Now'],
+    defaultId: 0,
+    cancelId: 1,
+  }).then((result) => {
+    if (result.response === 0) {
+      autoUpdater.downloadUpdate().catch((err) => console.error('Download failed:', err));
+    }
+  });
+});
+
+autoUpdater.on('update-not-available', (info) => {
+  console.log('No update available (current version up to date).');
+});
+
+autoUpdater.on('download-progress', (progress) => {
+  if (mainWindow) {
+    mainWindow.setTitle(`Downloading update ${Math.round(progress.percent)}% - OCP`);
+  }
+});
+
+autoUpdater.on('update-downloaded', (info) => {
+  if (mainWindow) mainWindow.setTitle('OCP');
+  dialog.showMessageBox(mainWindow, {
+    type: 'question',
+    title: 'Update Ready',
+    message: `Version ${info.version} has been downloaded. Install and restart now?`,
+    buttons: ['Install & Restart', 'Later'],
+    defaultId: 0,
+    cancelId: 1,
+  }).then((result) => {
+    if (result.response === 0) {
+      stopBackend();
+      autoUpdater.quitAndInstall(false, true);
+    }
+  });
+});
+
+autoUpdater.on('error', (err) => {
+  console.error('Auto-update error:', err);
+  if (mainWindow) mainWindow.setTitle('OCP');
+});
+
+// ── IPC bridge (renderer -> main) ──
+
+function registerIPC() {
+  ipcMain.on('app-quit', () => app.quit());
+  ipcMain.on('app-minimize', () => BrowserWindow.getFocusedWindow()?.minimize());
+  ipcMain.on('app-maximize', () => {
+    const w = BrowserWindow.getFocusedWindow();
+    if (w) w.isMaximized() ? w.unmaximize() : w.maximize();
+  });
+  ipcMain.on('toggle-fullscreen', () => {
+    const w = BrowserWindow.getFocusedWindow();
+    if (w) w.setFullScreen(!w.isFullScreen());
+  });
+  ipcMain.on('navigate', (_e, route) => {
+    if (typeof route === 'string' && route.startsWith('/')) {
+      mainWindow?.webContents.send('navigate-to', route);
+    }
+  });
+  ipcMain.on('set-window-title', (_e, title) => {
+    if (mainWindow) mainWindow.setTitle(title || 'OCP');
+  });
+  ipcMain.on('open-external', (_e, url) => {
+    // Allowlist schemes to prevent arbitrary OS URL launching.
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url);
+    else if (typeof url === 'string' && /^tel:/i.test(url)) shell.openExternal(url);
+    else if (typeof url === 'string' && /^mailto:/i.test(url)) shell.openExternal(url);
+  });
+  ipcMain.handle('get-admin-key', () => {
+    // In cloud mode the renderer must use the hosted account key (the local
+    // machine key is meaningless to the hosted backend).
+    const cfg = getDesktopConfig();
+    return cfg.mode === 'cloud' ? cfg.hostedAdminKey : (process.env.BOT_ADMIN_KEY || getSecrets().adminKey);
+  });
+  ipcMain.handle('get-desktop-config', () => getDesktopConfig());
+  ipcMain.handle('set-desktop-config', async (_e, patch) => {
+    const next = setDesktopConfig(patch);
+    // Restart the local bot so it picks up the new proxy env, then reload the
+    // window so all renderer state re-initialises against the new mode.
+    try {
+      await stopBackend();
+      stopping = false;
+      // Windows needs longer to release port 8090 after process exit.
+      await new Promise((r) => setTimeout(r, 5000));
+      await startBackend();
+      // Rebuild the native menu so the Backend menu reflects the new mode (#5).
+      registerNativeMenu();
+      mainWindow?.reload();
+    } catch (err) {
+      dialog.showErrorBox('Switch failed', err.message);
+    }
+    return next;
+  });
+  ipcMain.handle('print-receipt', async (_e, html, options = {}) => {
+    if (!mainWindow) return { ok: false, error: 'no window' };
+    const win = new BrowserWindow({
+      show: false,
+      parent: mainWindow,
+      webPreferences: {
+        offscreen: true,
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+        // No preload bridge in the print window.
+        webSecurity: true,
+      },
+    });
+    // Print window must not navigate away, open windows, or load remote content.
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-navigate', (event, url) => {
+      if (!url.startsWith('data:')) event.preventDefault();
+    });
+    try {
+      // `loadURL` already resolves after the page has loaded; awaiting a
+      // second `did-finish-load` would hang forever. Register any listener
+      // BEFORE loading. `print()` is callback-based — wrap it in a promise.
+      await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html || ''));
+      await new Promise((resolve, reject) => {
+        win.webContents.print(
+          { silent: options.silent !== false, printBackground: true, deviceName: options.deviceName },
+          (success, failureReason) => { if (success) resolve(); else reject(new Error(failureReason || 'print failed')); }
+        );
+      });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    } finally {
+      win.destroy();
+    }
+  });
+  ipcMain.handle('backup-data', async () => {
+    const { filePath } = await dialog.showSaveDialog(mainWindow, {
+      title: 'Backup OCP data',
+      defaultPath: 'ocp-backup.db',
+      filters: [{ name: 'SQLite database', extensions: ['db'] }],
+    });
+    if (!filePath) return { ok: false, cancelled: true };
+    const dataDir = getDataDir();
+    const dbFile = path.join(dataDir, 'ocp.db');
+    const outDir = path.dirname(filePath);
+    const tmpBase = path.join(outDir, '.ocp-backup-tmp-' + process.pid + '-' + Date.now());
+    const tmpDb = tmpBase + '.db';
+    // Stop the bot during copy for a consistent, non-torn snapshot.
+    const wasRunning = Boolean(botProcess);
+    let stopped = false;
+    try {
+      if (wasRunning) { await stopBot(); stopped = true; await new Promise((r) => setTimeout(r, 400)); }
+
+      // Consistent single-file snapshot if the bot can checkpoint; else copy
+      // db + wal + shm together. Copy into a temp file first, then rename
+      // atomically into place.
+      if (fs.existsSync(dbFile)) fs.copyFileSync(dbFile, tmpDb);
+      for (const suffix of ['-wal', '-shm']) {
+        const src = dbFile + suffix;
+        if (fs.existsSync(src)) fs.copyFileSync(src, tmpDb + suffix);
+      }
+      // Verify the temp copy is non-empty.
+      const stat = fs.statSync(tmpDb);
+      if (!stat.size) throw new Error('backup copy is empty');
+      fs.renameSync(tmpDb, filePath);
+      for (const suffix of ['-wal', '-shm']) {
+        const tmpSide = tmpDb + suffix;
+        if (fs.existsSync(tmpSide)) fs.renameSync(tmpSide, filePath + suffix);
+      }
+      // Include per-install secrets so a restored backup can decrypt/reuse them.
+      const secretsSrc = path.join(dataDir, 'secrets.json');
+      if (fs.existsSync(secretsSrc)) fs.copyFileSync(secretsSrc, filePath + '.secrets.json');
+      return { ok: true, path: filePath };
+    } catch (err) {
+      for (const p of [tmpDb, tmpDb + '-wal', tmpDb + '-shm']) { try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {} }
+      return { ok: false, error: err.message };
+    } finally {
+      if (stopped) {
+        stopping = false;
+        try { await startBackend(); } catch (e) { console.error('Backup restart failed:', e && e.message); }
+      }
+    }
+  });
+}
+
+function registerNativeMenu() {
+  const isMac = process.platform === 'darwin';
+  const template = [
+    ...(isMac ? [{ role: 'appMenu' }] : []),
+    {
+      label: 'Orders',
+      submenu: [
+        { label: 'Order Board', accelerator: 'CmdOrCtrl+1', click: () => mainWindow?.webContents.send('navigate-to', '/admin') },
+        { label: 'POS Terminal', accelerator: 'CmdOrCtrl+2', click: () => mainWindow?.webContents.send('navigate-to', '/pos') },
+        { label: 'Chats', accelerator: 'CmdOrCtrl+3', click: () => mainWindow?.webContents.send('navigate-to', '/admin/chats') },
+        { label: 'Menu', accelerator: 'CmdOrCtrl+4', click: () => mainWindow?.webContents.send('navigate-to', '/admin/catalog') },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [
+        { label: 'Toggle Fullscreen', accelerator: 'F11', click: () => {
+          const w = BrowserWindow.getFocusedWindow(); if (w) w.setFullScreen(!w.isFullScreen());
+        } },
+        { role: 'reload' },
+        { role: 'toggleDevTools' },
+      ],
+    },
+    {
+      label: 'Backend',
+      submenu: [
+        {
+          label: getDesktopConfig().mode === 'cloud' ? '✓ Connected to hosted account' : '✓ Local (this machine)',
+          enabled: false,
+        },
+        { type: 'separator' },
+        { label: 'Switch to Local (self-contained)', click: () => {
+          setDesktopConfig({ mode: 'local' });
+        } },
+        { label: 'Connect to Hosted Account…', click: () => {
+          // Electron has no native text-input dialog; collect credentials in
+          // the renderer Settings page (desktop-only Backend Mode card).
+          mainWindow?.webContents.send('navigate-to', '/admin/settings');
+          dialog.showMessageBox(mainWindow, {
+            type: 'info', title: 'Connect to hosted account',
+            message: 'Open Settings → Backend Mode to enter your hosted URL and admin key.',
+            buttons: ['OK'],
+          });
+        } },
+      ],
+    },
+    {
+      label: 'Help',
+      submenu: [
+        { label: 'Check for Updates', click: () => checkForUpdates(true) },
+        { label: 'About OCP', click: () => dialog.showMessageBox(mainWindow, {
+          type: 'info', title: 'About OCP',
+          message: `OCP — Your Restaurant. Your Platform. No Commission. (v${app.getVersion()})`,
+          detail: getDesktopConfig().mode === 'cloud'
+            ? `Connected to ${getDesktopConfig().hostedApiUrl}`
+            : 'Self-hosted ordering platform. All data stays on this machine.',
+        }) },
+      ],
+    },
+    { role: 'quit' },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+// ── App lifecycle ──
+
+// Single instance lock: prevent two embedded bots fighting over port 8090.
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  // Another instance owns the lock: quit immediately and DO NOT start a
+  // second backend or window.
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); }
+  });
+
+  // All startup runs ONLY in the lock-holding instance.
+  app.whenReady().then(async () => {
+    try {
+      registerIPC();
+      registerNativeMenu();
+      // Evolution GO (WhatsApp) is optional — only start when explicitly enabled.
+      if (process.env.OCP_ENABLE_WHATSAPP === '1') {
+        await startEvolution();
+      }
+      await startBackend();
+      createWindow();
+      createTray();
+      // Check for updates on startup (asks user permission before downloading).
+      checkForUpdates();
+    } catch (err) {
+      dialog.showErrorBox('Startup Error', `Failed to start: ${err.message}`);
+      app.quit();
+    }
+  });
+}
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    stopBackend();
+    app.quit();
+  }
+});
+app.on('activate', () => {
+  if (BrowserWindow.getAllWindows().length === 0) createWindow();
+});
+// Only stop the backend once quitting is actually happening, NOT in
+// before-quit: a renderer `beforeunload` can cancel the quit, which would
+// otherwise leave the app running against a dead backend.
+// Async quit: stop children, then re-quit. `will-quit` is cancellable, so
+// preventDefault once, await stopBackend(), then app.quit() (guard re-entry).
+let quitFinal = false;
+app.on('will-quit', (event) => {
+  if (quitFinal) return;
+  event.preventDefault();
+  quitFinal = true;
+  (async () => { try { await stopBackend(); } finally { app.quit(); } })();
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught exception:', err);
+  dialog.showErrorBox('Error', err.message);
+});

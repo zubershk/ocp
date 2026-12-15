@@ -1,0 +1,97 @@
+# Secrets — never commit real credentials; see D0 deployability notes.
+bot/.env
+bot/.env.local
+.env
+.env.local
+.env.bak.*
+.env.backup
+*.bak
+*.env.production
+frontend/.env
+frontend/.env.local
+evolution-go/.env
+evolution-go/.env.local
+campaign-runner/.env
+campaign-runner/.env.local
+!*.env.example
+*_SERVICE_ACCOUNT*.json
+credentials*.json
+*.pem
+*.key
+*.p12
+id_rsa
+secrets/
+*.tfvars
+
+# Load-test output / local binaries
+loadtest-summary.json
+scripts/loadtest/*.exe
+
+# Deployment secrets / tool state
+deploy/vps/.env
+.vercel/
+
+# Build artifacts
+bot/bot-ocp
+bot/*.exe
+bot-ocp
+*.bak-pre-rebuild
+frontend/dist/
+frontend/node_modules/
+bot/vendor/
+campaign-runner/node_modules/
+campaign-runner/dist/
+campaign-runner/data/
+campaign-runner/uploads/
+evolution-go/evolution-go-manager/node_modules/
+evolution-go/evolution-go-manager/dist/
+evolution-go/evolution-go-manager/tsconfig.tsbuildinfo
+
+# Evolution GO binaries and runtime
+evolution-go/bot/
+evolution-go/evolution-go
+evolution-go/evolution-go.err
+evolution-go/evolution-go.log
+evolution-go/manager.backup/
+evolution-go/logs/
+evolution-go/passkey-helper/
+
+# Uploads (large binary files, managed separately)
+bot/uploads/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+*.log.err
+*.tmp
+*.swp
+*~
+
+# Temp env files
+.env.new
+.env.bak
+
+# Evolution GO binaries
+evolution-go/*.exe
+
+# OpenCode / AI tooling
+.opencode/
+.agents/
+skills-lock.json
+AGENTS.md
+
+# Desktop app build artifacts
+frontend/dist-electron/
+frontend/electron/resources/bot/bot-ocp*
+frontend/electron/resources/evolution-go/evolution-go*
+frontend/electron/resources/postgres/
+OCP-Desktop-Setup-*.exe
+Orange-Cheese-Pizza-Setup-*.exe
+build-output.txt
+*.db
+*.db-shm
+*.db-wal
+*.log

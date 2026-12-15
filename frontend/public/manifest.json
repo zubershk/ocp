@@ -1,0 +1,21 @@
+{
+  "name": "OCP",
+  "short_name": "OCP",
+  "description": "Self-hosted ordering platform for food businesses — web storefront, WhatsApp ordering, live admin, POS and campaigns. No commissions. No vendor lock-in.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fefcf8",
+  "theme_color": "#ea580c",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["business", "productivity", "food"],
+  "lang": "en",
+  "dir": "ltr"
+}

@@ -1,0 +1,217 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ${{ github.repository }}
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        id: meta
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: bot/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}-bot
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: true
+          sbom: true
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: frontend/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}-frontend
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: true
+          sbom: true
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: campaign-runner/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}-campaign
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: true
+          sbom: true
+
+  # ── Desktop App ── builds real installers (NSIS/DMG/AppImage) with auto-update
+  # metadata (latest.yml / latest-mac.yml / latest-linux.yml + blockmaps).
+  # Code signing (optional): add repo secrets WINDOWS_CSC_LINK (base64 .pfx),
+  # WINDOWS_CSC_KEY_PASSWORD, MAC_CSC_LINK (base64 .p12), MAC_CSC_KEY_PASSWORD,
+  # APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID — then export them to
+  # $GITHUB_ENV in a prior step ONLY when non-empty. Do NOT set CSC_LINK/APPLE_*
+  # unconditionally: electron-builder treats an empty CSC_LINK as a cert path
+  # and fails the macOS build ("not a file", seen in the failed v1.0.11 run).
+  # Without secrets, builds stay unsigned (SmartScreen/Gatekeeper warnings).
+  desktop:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            target: win
+          - os: macos-latest
+            target: mac
+          - os: ubuntu-latest
+            target: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: "1.27.5"
+
+      # Set the app version from the git tag so auto-updater version comparison works.
+      - name: Set version from tag
+        working-directory: frontend
+        shell: bash
+        run: npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+
+      # Build Go backend (with embedded migrations).
+      - name: Build bot (Windows)
+        if: runner.os == 'Windows'
+        working-directory: bot
+        run: |
+          New-Item -ItemType Directory -Force -Path ../frontend/electron/resources/bot | Out-Null
+          $env:CGO_ENABLED = "0"
+          go build -ldflags="-s -w" -o ../frontend/electron/resources/bot/bot-ocp.exe .
+
+      - name: Build bot (macOS/Linux)
+        if: runner.os != 'Windows'
+        working-directory: bot
+        run: |
+          mkdir -p ../frontend/electron/resources/bot
+          CGO_ENABLED=0 go build -ldflags="-s -w" -o ../frontend/electron/resources/bot/bot-ocp .
+
+      # Evolution GO (WhatsApp gateway) is optional and disabled by default
+      # (OCP_ENABLE_WHATSAPP). It uses chai2010/webp which needs CGO and does
+      # not cross-compile, so it is not bundled in desktop builds. Users who
+      # need WhatsApp can run Evolution GO separately.
+
+      - name: Install frontend deps
+        working-directory: frontend
+        run: npm ci --ignore-scripts
+
+      # Build real installers (NOT --dir) so electron-builder emits latest.yml etc.
+      - name: Build installer (Windows)
+        if: runner.os == 'Windows'
+        working-directory: frontend
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npm run build:desktop && npx electron-builder --win --publish never
+
+      - name: Build installer (macOS)
+        if: runner.os == 'macOS'
+        working-directory: frontend
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npm run build:desktop && npx electron-builder --mac --publish never
+
+      - name: Build installer (Linux)
+        if: runner.os == 'Linux'
+        working-directory: frontend
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npm run build:desktop && npx electron-builder --linux --publish never
+
+      # Keep only shippable artifacts (installer + update metadata + blockmaps).
+      - name: Collect artifacts (Windows)
+        if: runner.os == 'Windows'
+        working-directory: frontend/dist-electron
+        shell: bash
+        run: |
+          mkdir -p ../../release-assets
+          cp *Setup*.exe ../../release-assets/ 2>/dev/null || true
+          cp *.blockmap ../../release-assets/ 2>/dev/null || true
+          cp latest.yml ../../release-assets/ 2>/dev/null || true
+
+      - name: Collect artifacts (macOS/Linux)
+        if: runner.os != 'Windows'
+        working-directory: frontend/dist-electron
+        shell: bash
+        run: |
+          mkdir -p ../../release-assets
+          cp *.dmg *.AppImage *.zip *.tar.gz ../../release-assets/ 2>/dev/null || true
+          cp *.blockmap ../../release-assets/ 2>/dev/null || true
+          cp latest-*.yml ../../release-assets/ 2>/dev/null || true
+
+      # Fail the job if no installer or update metadata was produced — a green
+      # build with a missing release asset is worse than a red one.
+      - name: Verify release assets
+        shell: bash
+        run: |
+          shopt -s nullglob
+          assets=(release-assets/*)
+          if [ ${#assets[@]} -eq 0 ]; then echo "No release assets produced"; exit 1; fi
+          found=0
+          for f in "${assets[@]}"; do
+            case "$f" in
+              *.exe|*.dmg|*.AppImage|*.zip|*.tar.gz) found=1 ;;
+            esac
+          done
+          if [ "$found" -eq 0 ]; then echo "No installer found in release assets"; exit 1; fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: desktop-${{ matrix.target }}
+          path: release-assets/*
+
+  # ── GitHub Release ── creates the release and attaches all desktop assets.
+  release:
+    needs: [build-and-push, desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: release-assets
+          merge-multiple: true
+          pattern: desktop-*
+
+      - name: Create release with desktop assets
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60
+        with:
+          files: release-assets/*
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+
