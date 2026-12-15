@@ -254,7 +254,7 @@ The open-source landing page (`/`):
 
 | Layer | Technology |
 |-------|-----------|
-| Backend | Go 1.27.4 + Gin web framework |
+| Backend | Go 1.27.5 + Gin web framework |
 | Database | PostgreSQL 16.4 (alpine, compose) — requires 16+ |
 | Frontend | React 19 + TypeScript + Vite |
 | Styling | Tailwind CSS + shadcn/ui (admin dashboard) |
@@ -402,8 +402,8 @@ Tech-OCP/
 ## Prerequisites
 
 - **Docker** and **Docker Compose** (recommended — the compose stack pins PostgreSQL 16.4 and all service images)
-- Manual development: **Go 1.27.4+**, **Node.js 24+**, **PostgreSQL 16+**
-  - Go 1.27.4 is what CI installs and what `bot/Dockerfile` builds with
+- Manual development: **Go 1.27.5+**, **Node.js 24+**, **PostgreSQL 16+**
+  - Go 1.27.5 is what CI installs and what `bot/Dockerfile` builds with
   - Node 24 is what CI and the frontend/campaign build stages use (the campaign *runtime* image is Node 20.19)
   - `openssl` is used by `setup.sh` to generate secrets
 
@@ -1131,7 +1131,7 @@ When the API is unavailable (offline, slow network), the frontend falls back to 
 
 | Service | Base Image | Build | Port |
 |---------|-----------|-------|------|
-| Bot | golang:1.27.4-alpine3.21 → alpine:3.20.3 | `CGO_ENABLED=0` static build | :8090 |
+| Bot | golang:1.27.5-alpine3.21 → alpine:3.20.3 | `CGO_ENABLED=0` static build | :8090 |
 | Frontend | node:24.20.0-alpine3.20 → nginx:1.27.1-alpine3.20 | `npm ci` + Vite build | :3000 |
 | Campaign Runner | node:24.20.0-alpine3.20 (builder) → node:20.19.0-alpine3.20 (runtime) | `npm ci` + build | :3001 |
 | Evolution GO | golang:1.25.0-alpine3.21 → alpine:3.21.3 | `CGO_ENABLED=1` with image libs | :8080 |
@@ -1184,7 +1184,7 @@ first-time open-source contributors are welcome.
 **Developer quick start** (from repo root):
 
 ```bash
-# Bot — Go 1.27.4
+# Bot — Go 1.27.5
 cd bot && go build ./... && go vet ./...
 OCP_TEST_DATABASE_URL='postgresql://ocp:test@localhost:5432/ocp?sslmode=disable' \
 SINGLE_TENANT_MODE=0 OTP_PEPPER=dev-pepper go test -p 1 ./... -count=1
