@@ -313,21 +313,4 @@ func EnsureTenantBootstrap(cfg *config.Config) {
 		 ON CONFLICT (organization_id) DO NOTHING`, orgID)
 }
 
-// GetTenantContext returns the resolved tenant for the caller.
-// Debug/introspection endpoint for PR 3 work; harmless to keep.
-func (h *AdminHandler) GetTenantContext(c *gin.Context) {
-	tu, _ := c.Get("tenantUser")
-	if t, ok := tu.(*tenantUser); ok && t != nil {
-		c.JSON(http.StatusOK, gin.H{
-			"user_id": t.UserID, "name": t.Name, "role": t.Role,
-			"organization_id": t.OrgID, "restaurant_id": t.RestaurantID,
-			"outlet_id": t.OutletID,
-		})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"organization_id": c.GetInt("orgID"),
-		"restaurant_id":   c.GetInt("restaurantID"),
-		"outlet_id":       c.GetInt("outletID"),
-	})
-}
+
