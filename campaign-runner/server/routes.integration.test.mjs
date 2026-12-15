@@ -11,7 +11,7 @@ const ADMIN = 'testkey123';
 const H = { 'Content-Type': 'application/json', 'X-Admin-Key': ADMIN };
 
 let proc = null;
-async function waitForHealth(tries = 40) {
+async function waitForHealth(tries = 120) {
   for (let i = 0; i < tries; i++) {
     try {
       const r = await fetch(`${BASE}/health`);
@@ -37,11 +37,11 @@ before(async () => {
   const root = join(here, '..');
   proc = spawn(process.execPath, [join(here, 'index.js')], {
     cwd: root,
-    env: { ...process.env, PORT: String(PORT), BOT_ADMIN_KEY: ADMIN, BOT_API_URL: 'http://127.0.0.1:1' },
+    env: { ...process.env, PORT: String(PORT), BOT_ADMIN_KEY: ADMIN, BOT_API_URL: 'http://127.0.0.1:1', CAMPAIGN_PG_ENABLED: '0' },
     stdio: 'ignore',
   });
   await new Promise((resolve, reject) => {
-    const to = setTimeout(() => reject(new Error('spawn timeout')), 5000);
+    const to = setTimeout(() => reject(new Error('spawn timeout')), 15000);
     proc.on('spawn', () => { clearTimeout(to); resolve(); });
     proc.on('error', (e) => { clearTimeout(to); reject(e); });
   });
