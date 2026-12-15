@@ -28,7 +28,7 @@ export default defineConfig({
     },
   },
   server: {
-    host: true,
+    host: 'localhost', // never bind the dev server to the LAN
     port: 5173,
     // strictPort: never drift to 5174 silently — the Control Panel,
     // shortcuts and health checks all assume :5173. Fail loudly instead.
