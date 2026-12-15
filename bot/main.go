@@ -360,7 +360,6 @@ func main() {
 	adminGroup.Use(handlers.InvalidatePublicCacheOnWrite())
 	{
 		adminGroup.GET("/health", adminHandler.Health)
-		adminGroup.GET("/tenant/context", adminHandler.GetTenantContext)
 		// Onboarding progress for the authenticated tenant (handlers existed
 		// but were never routed, so self-service setup could not persist steps).
 		adminGroup.GET("/onboarding", provisionHandler.GetOnboarding)
