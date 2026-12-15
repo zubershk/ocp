@@ -196,6 +196,9 @@ jobs:
       - name: Build
         working-directory: campaign-runner
         run: npm run build
+      - name: Install evolution-go-manager deps
+        working-directory: evolution-go/evolution-go-manager
+        run: npm ci --ignore-scripts
       - name: Lint evolution manager
         working-directory: evolution-go/evolution-go-manager
         run: npm run lint
