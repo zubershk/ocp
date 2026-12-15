@@ -24,8 +24,8 @@ export function loadRuntimeConfig(): RuntimeConfig {
       );
     }
     // eslint-disable-next-line no-console
-    console.warn('[runtime] VITE_API_BASE_URL unset — using http://localhost:8090 for local dev only.');
-    return { apiBaseUrl: 'http://localhost:8090', isProd, explicitLocalhost: false };
+    console.warn('[runtime] VITE_API_BASE_URL unset — using same-origin (Vite dev proxy / nginx) for local dev only.');
+    return { apiBaseUrl: '', isProd, explicitLocalhost: false };
   }
   const apiBaseUrl = String(raw).replace(/\/+$/, '');
   const explicitLocalhost = apiBaseUrl !== '' && LOCALHOST_RE.test(apiBaseUrl);
