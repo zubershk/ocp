@@ -183,9 +183,25 @@ jobs:
               echo "$out"; exit 1
             fi
           done
+      - name: Test campaign runner
+        working-directory: campaign-runner
+        env:
+          CAMPAIGN_PG_ENABLED: "0"
+        run: npm test
+      - name: Test campaign runner routes (integration)
+        working-directory: campaign-runner
+        env:
+          CAMPAIGN_PG_ENABLED: "0"
+        run: npm run test:integration
       - name: Build
         working-directory: campaign-runner
         run: npm run build
+      - name: Lint campaign runner
+        working-directory: campaign-runner
+        run: npm run lint
+      - name: Lint evolution manager
+        working-directory: evolution-go/evolution-go-manager
+        run: npm run lint
       - name: Secret scan (gitleaks)
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
