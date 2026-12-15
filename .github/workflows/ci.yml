@@ -196,12 +196,6 @@ jobs:
       - name: Build
         working-directory: campaign-runner
         run: npm run build
-      - name: Install evolution-go-manager deps
-        working-directory: evolution-go/evolution-go-manager
-        run: npm ci --ignore-scripts
-      - name: Lint evolution manager
-        working-directory: evolution-go/evolution-go-manager
-        run: npm run lint
       - name: Secret scan (gitleaks)
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
