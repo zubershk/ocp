@@ -67,6 +67,11 @@ export async function apiPost<T>(path: string, body: unknown, headers: Record<st
 
 const ADMIN_KEY_STORAGE = 'ocp_admin_key';
 
+// In the desktop app the real admin key never reaches the renderer: the
+// Electron main process injects it into outgoing requests. The renderer only
+// needs a non-empty placeholder so the UI treats the session as authenticated.
+export const DESKTOP_ADMIN_KEY = '__desktop__';
+
 export function getAdminKey(): string {
   if (typeof localStorage === 'undefined') return '';
   try {

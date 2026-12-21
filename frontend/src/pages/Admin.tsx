@@ -7,7 +7,7 @@ import {
   LayoutGrid, List, TrendingUp, Wallet, Flame, ArrowUpRight, MoreHorizontal, ShieldCheck,
   Activity, IndianRupee,
 } from 'lucide-react';
-import { adminFetch, getAdminKey, setAdminKey, apiGet } from '../services/api';
+import { adminFetch, getAdminKey, setAdminKey, apiGet, DESKTOP_ADMIN_KEY } from '../services/api';
 import { useCountUp } from '../hooks/useCountUp';
 import { useRealtime } from '../context/RealtimeContext';
 import { useToast } from '../context/ToastContext';
@@ -103,16 +103,13 @@ export default function Admin() {
   const [keyInput, setKeyInput] = useState('');
   const [authed, setAuthed] = useState(() => getAdminKey().length > 0);
 
-  // Desktop app: the main process holds a per-install admin key. Auto-auth so
-  // a cashier never has to find a secret in a file that isn't shipped.
+  // Desktop app: the main process holds a per-install admin key and injects
+  // it into requests; the renderer only marks the session as authed.
   useEffect(() => {
-    const el = (window as unknown as { electron?: { isDesktop?: boolean; getAdminKey?: () => Promise<string> } }).electron;
-    if (!el?.isDesktop || !el.getAdminKey) return;
-    el.getAdminKey().then((key) => {
-      // The onboarding gate may have already stored the same key — always
-      // mark authed when a key exists, don't only react to a *change*.
-      if (key) { setAdminKey(key); setAuthed(true); }
-    }).catch(() => {});
+    const el = (window as unknown as { electron?: { isDesktop?: boolean } }).electron;
+    if (!el?.isDesktop) return;
+    setAdminKey(DESKTOP_ADMIN_KEY);
+    setAuthed(true);
   }, []);
   const [tab, setTab] = useState('active');
   const [search, setSearch] = useState('');
@@ -539,11 +536,10 @@ ${bodyHtml}
   // users aren't stranded on the key gate.
   useEffect(() => {
     const reauth = () => {
-      const el = (window as unknown as { electron?: { isDesktop?: boolean; getAdminKey?: () => Promise<string> } }).electron;
-      if (!el?.isDesktop || !el.getAdminKey) return;
-      el.getAdminKey().then((key) => {
-        if (key && key !== getAdminKey()) { setAdminKey(key); setAuthed(true); }
-      }).catch(() => {});
+      const el = (window as unknown as { electron?: { isDesktop?: boolean } }).electron;
+      if (!el?.isDesktop) return;
+      setAdminKey(DESKTOP_ADMIN_KEY);
+      setAuthed(true);
     };
     window.addEventListener('ocp-admin-key-changed', reauth);
     return () => window.removeEventListener('ocp-admin-key-changed', reauth);

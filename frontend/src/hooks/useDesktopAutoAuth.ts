@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { getAdminKey, setAdminKey } from '../services/api';
+import { DESKTOP_ADMIN_KEY, setAdminKey } from '../services/api';
 
 /**
- * Desktop-only: resolve the per-install admin key from Electron IPC and store
- * it so every admin page works on a fresh install (not just /admin).
+ * Desktop-only: mark the session as authenticated for admin pages.
  *
- * On web builds this is a no-op — no Electron bridge, so `ready` is true
- * immediately and nothing else happens.
+ * The real admin key stays in the Electron main process, which injects it
+ * into outgoing requests; the renderer only stores a placeholder.
+ *
+ * On web builds this is a no-op, so `ready` is true immediately.
  */
 export function useDesktopAutoAuth(): { ready: boolean; isDesktop: boolean } {
   const isDesktop =
@@ -16,26 +17,8 @@ export function useDesktopAutoAuth(): { ready: boolean; isDesktop: boolean } {
 
   useEffect(() => {
     if (!isDesktop) return;
-    const el = (window as unknown as {
-      electron?: { isDesktop?: boolean; getAdminKey?: () => Promise<string> };
-    }).electron;
-    if (!el?.getAdminKey) {
-      setReady(true);
-      return;
-    }
-    let cancelled = false;
-    el.getAdminKey()
-      .then((key: string) => {
-        if (cancelled) return;
-        if (key && key !== getAdminKey()) setAdminKey(key);
-        setReady(true);
-      })
-      .catch(() => {
-        if (!cancelled) setReady(true);
-      });
-    return () => {
-      cancelled = true;
-    };
+    setAdminKey(DESKTOP_ADMIN_KEY);
+    setReady(true);
   }, [isDesktop]);
 
   return { ready, isDesktop };
