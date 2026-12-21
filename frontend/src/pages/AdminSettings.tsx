@@ -143,7 +143,7 @@ export default function AdminSettings() {
   };
 
   const handleBackup = async () => {
-    const el = (window as unknown as { electron?: { backupData?: () => Promise<{ ok: boolean; path?: string; error?: string; cancelled?: boolean }> } }).electron;
+    const el = (window as unknown as { electron?: { backupData?: () => Promise<{ ok: boolean; path?: string; uploadsPath?: string; error?: string; cancelled?: boolean }> } }).electron;
     if (!el?.backupData) {
       toast.push({ type: 'error', title: 'Backup unavailable', message: 'This feature is only available in the desktop app.' });
       return;
@@ -153,7 +153,7 @@ export default function AdminSettings() {
       const result = await el.backupData();
       if (result.cancelled) return;
       if (result.ok) {
-        toast.push({ type: 'success', title: 'Backup saved', message: `Database backed up to ${result.path}` });
+        toast.push({ type: 'success', title: 'Backup saved', message: `Database backed up to ${result.path}${result.uploadsPath ? ` (images: ${result.uploadsPath})` : ''}` });
       } else {
         toast.push({ type: 'error', title: 'Backup failed', message: result.error || 'Unknown error' });
       }
