@@ -12,43 +12,36 @@ type GateState = 'checking' | 'onboarding' | 'done';
 /**
  * Desktop-only first-run gate. Returns null on web builds and while the app
  * is already set up. Renders the full-screen wizard otherwise.
+ *
+ * The server's onboarding state is authoritative; the local flag is only an
+ * offline fallback (it can be stale after a restore or a partial save).
  */
 export default function DesktopOnboardingGate() {
   const { ready } = useDesktopAutoAuth();
   const [state, setState] = useState<GateState>('checking');
+  const [resumeStep, setResumeStep] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
 
-    // Fast path: local flag means setup already finished on this install.
-    if (localStorage.getItem(FLAG) === 'true') {
-      setState('done');
-      return;
-    }
-
-    // Authoritative: server-side onboarding state.
-    adminFetch<{ is_complete: boolean }>('/admin/onboarding')
+    adminFetch<{ is_complete: boolean; current_step?: string }>('/admin/onboarding')
       .then((d) => {
         if (cancelled) return;
         if (d.is_complete) {
-          localStorage.setItem(FLAG, 'true');
+          try { localStorage.setItem(FLAG, 'true'); } catch {}
           setState('done');
         } else {
+          try { localStorage.removeItem(FLAG); } catch {}
+          setResumeStep(d.current_step);
           setState('onboarding');
         }
       })
       .catch(() => {
         if (cancelled) return;
-        // Fallback: seeded config has empty phone on a fresh install.
-        adminFetch<{ phone?: string }>('/admin/config')
-          .then((c) => {
-            if (!cancelled) setState(!c.phone?.trim() ? 'onboarding' : 'done');
-          })
-          .catch(() => {
-            // Never block the app because the gate itself failed.
-            if (!cancelled) setState('done');
-          });
+        // Backend unreachable: fall back to the last known local state
+        // instead of blocking the app.
+        setState(localStorage.getItem(FLAG) === 'true' ? 'done' : 'onboarding');
       });
 
     return () => {
@@ -61,8 +54,9 @@ export default function DesktopOnboardingGate() {
   return (
     <Suspense fallback={<div className="fixed inset-0 z-[100] bg-white" />}>
       <DesktopOnboarding
+        initialStepId={resumeStep}
         onComplete={() => {
-          localStorage.setItem(FLAG, 'true');
+          try { localStorage.setItem(FLAG, 'true'); } catch {}
           setState('done');
         }}
       />
