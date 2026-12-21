@@ -86,6 +86,8 @@ export default function DesktopOnboarding({ onComplete }: { onComplete: () => vo
   const [pos, setPos] = useState<POSConfig>(DEFAULT_POS_CONFIG);
   const [printer, setPrinter] = useState<PrinterCfg>(DEFAULT_PRINTER);
   const [currency, setCurrency] = useState('INR');
+  // Kept raw so re-running setup never clobbers a configured delivery area.
+  const [deliveryArea, setDeliveryArea] = useState('[]');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -101,6 +103,14 @@ export default function DesktopOnboarding({ onComplete }: { onComplete: () => vo
     ]).then(([cfg, p, pr, pub]) => {
       if (cancelled) return;
       if (cfg) {
+        // jsonb fields arrive as JSON strings; preserve what we don't edit.
+        const asObject = (v: unknown): Record<string, unknown> | null => {
+          if (typeof v === 'string') { try { return JSON.parse(v); } catch { return null; } }
+          return v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
+        };
+        const oh = asObject(cfg.opening_hours);
+        const pi = asObject(cfg.payment_info);
+        const methods = Array.isArray(pi?.methods) ? (pi!.methods as string[]) : null;
         setForm((f) => ({
           ...f,
           name: String(cfg.name ?? ''),
@@ -108,7 +118,11 @@ export default function DesktopOnboarding({ onComplete }: { onComplete: () => vo
           address: String(cfg.address ?? ''),
           map_url: String(cfg.map_url ?? ''),
           support_phone: String(cfg.support_phone ?? ''),
+          openingHours: typeof oh?.hours === 'string' ? oh.hours : f.openingHours,
+          paymentMethods: methods ? methods.join(', ') : f.paymentMethods,
         }));
+        const da = cfg.delivery_area;
+        setDeliveryArea(typeof da === 'string' ? da : JSON.stringify(da ?? []));
       }
       if (p?.pos_config) setPos(p.pos_config);
       if (pr?.printer_config) setPrinter({ ...DEFAULT_PRINTER, ...pr.printer_config });
@@ -126,6 +140,10 @@ export default function DesktopOnboarding({ onComplete }: { onComplete: () => vo
 
   const next = () => {
     setError(null);
+    if (step === 1 && !form.name.trim()) {
+      setError('Restaurant name is required');
+      return;
+    }
     setStep((s) => Math.min(STEPS.length - 1, s + 1));
   };
   const prev = () => {
@@ -148,7 +166,7 @@ export default function DesktopOnboarding({ onComplete }: { onComplete: () => vo
           map_url: form.map_url,
           support_phone: form.support_phone || form.phone,
           opening_hours: JSON.stringify({ hours: form.openingHours }),
-          delivery_area: JSON.stringify([]),
+          delivery_area: deliveryArea,
           payment_info: JSON.stringify({
             methods: form.paymentMethods.split(',').map((s) => s.trim()).filter(Boolean),
           }),
