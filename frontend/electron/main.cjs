@@ -111,6 +111,16 @@ function getSecrets() {
       }
     }
     installSecrets = parsed;
+    // Backfill for installs created before this field existed (#17):
+    // persist the generated token so the WhatsApp instance identity is stable.
+    if (typeof installSecrets.evolutionInstanceToken !== 'string' || !installSecrets.evolutionInstanceToken) {
+      installSecrets.evolutionInstanceToken = crypto.randomBytes(16).toString('hex');
+      try {
+        atomicWriteFileSync(file, JSON.stringify(installSecrets), 0o600);
+      } catch (e) {
+        console.error('Failed to persist backfilled evolutionInstanceToken:', e);
+      }
+    }
     return installSecrets;
   }
 
@@ -122,11 +132,6 @@ function getSecrets() {
     evolutionKey: crypto.randomBytes(24).toString('hex'),
     evolutionInstanceToken: crypto.randomBytes(16).toString('hex'), // persist across restarts (#17)
   };
-  // Backfill for installs created before this field existed.
-  if (!installSecrets.evolutionInstanceToken) {
-    installSecrets.evolutionInstanceToken = crypto.randomBytes(16).toString('hex');
-    try { fs.writeFileSync(path.join(getDataDir(), 'secrets.json'), JSON.stringify(installSecrets), { mode: 0o600 }); } catch {}
-  }
   try {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     atomicWriteFileSync(file, JSON.stringify(installSecrets), 0o600);
@@ -246,7 +251,7 @@ function startBackend() {
       EVOLUTION_API_URL: `http://127.0.0.1:${EVOLUTION_PORT}`,
       EVOLUTION_API_KEY: getSecrets().evolutionKey,
       EVOLUTION_INSTANCE: 'OCP',
-      EVOLUTION_INSTANCE_TOKEN: crypto.randomBytes(16).toString('hex'),
+      EVOLUTION_INSTANCE_TOKEN: process.env.EVOLUTION_INSTANCE_TOKEN || getSecrets().evolutionInstanceToken,
       RATE_LIMIT_BACKEND: 'local',
       BROADCAST_ASYNC: '0',
       OCP_DESKTOP_FRONTEND_DIR: app.isPackaged
@@ -404,8 +409,8 @@ function createWindow() {
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.on('closed', () => { mainWindow = null; });
-  mainWindow.webContents.on('crashed', () => {
-    dialog.showErrorBox('Renderer crashed', 'The OCP renderer process crashed. Please restart the app.');
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    dialog.showErrorBox('Renderer crashed', `The OCP renderer process crashed (${details.reason}). Please restart the app.`);
     app.quit();
   });
 
@@ -520,9 +525,10 @@ autoUpdater.on('update-downloaded', (info) => {
     buttons: ['Install & Restart', 'Later'],
     defaultId: 0,
     cancelId: 1,
-  }).then((result) => {
+  }).then(async (result) => {
     if (result.response === 0) {
-      stopBackend();
+      // Stop children first so the Windows installer can replace their binaries.
+      await stopBackend();
       autoUpdater.quitAndInstall(false, true);
     }
   });
@@ -771,10 +777,9 @@ if (!gotLock) {
 }
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    stopBackend();
-    app.quit();
-  }
+  // `will-quit` stops the backend after any renderer beforeunload guard;
+  // quitting here is enough and avoids a double stop.
+  if (process.platform !== 'darwin') app.quit();
 });
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) createWindow();
