@@ -3,6 +3,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const http = require('http');
+const net = require('net');
 const fs = require('fs');
 const { autoUpdater } = require('electron-updater');
 
@@ -62,33 +63,68 @@ function startEvolution() {
       return;
     }
 
-    const dataDir = path.join(getDataDir(), 'evolution');
-    if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+    // Don't spawn a second instance if one is already listening.
+    probePortFree(EVOLUTION_PORT).then((free) => {
+      if (!free) {
+        console.warn(`Port ${EVOLUTION_PORT} already in use — reusing the running Evolution GO instance.`);
+        resolve();
+        return;
+      }
 
-    evolutionProcess = spawn(evoPath, [], {
-      env: {
-        ...process.env,
-        SERVER_PORT: String(EVOLUTION_PORT),
-        DATABASE_URL: `file:${dataDir}/evolution.db`,
-        // evolution-go expects GLOBAL_API_KEY; the bot sends EVOLUTION_API_KEY
-        // (getSecrets().evolutionKey). They MUST match or API calls 401.
-        GLOBAL_API_KEY: getSecrets().evolutionKey,
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+      const dataDir = path.join(getDataDir(), 'evolution');
+      if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
 
-    evolutionProcess.stdout.on('data', (data) => console.log(`[evolution] ${data.toString().trim()}`));
-    evolutionProcess.stderr.on('data', (data) => console.error(`[evolution:err] ${data.toString().trim()}`));
-    evolutionProcess.on('error', (err) => {
-      console.warn('Evolution GO failed to start:', err.message);
-      evolutionProcess = null;
-    });
-    evolutionProcess.on('exit', (code) => {
-      console.log(`Evolution exited with code ${code}`);
-      evolutionProcess = null;
-    });
+      evolutionProcess = spawn(evoPath, [], {
+        env: {
+          ...process.env,
+          SERVER_PORT: String(EVOLUTION_PORT),
+          // SQLite file URLs need forward slashes, even on Windows.
+          DATABASE_URL: `file:${dataDir.replace(/\\/g, '/')}/evolution.db`,
+          // evolution-go expects GLOBAL_API_KEY; the bot sends EVOLUTION_API_KEY
+          // (getSecrets().evolutionKey). They MUST match or API calls 401.
+          GLOBAL_API_KEY: getSecrets().evolutionKey,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
 
-    setTimeout(resolve, 2000);
+      evolutionProcess.stdout.on('data', (data) => console.log(`[evolution] ${data.toString().trim()}`));
+      evolutionProcess.stderr.on('data', (data) => console.error(`[evolution:err] ${data.toString().trim()}`));
+      evolutionProcess.on('error', (err) => {
+        console.warn('Evolution GO failed to start:', err.message);
+        evolutionProcess = null;
+      });
+      evolutionProcess.on('exit', (code) => {
+        console.log(`Evolution exited with code ${code}`);
+        evolutionProcess = null;
+      });
+
+      // Wait until the gateway actually accepts connections instead of a
+      // fixed sleep, so the bot's webhook setup doesn't race it.
+      waitForPort(EVOLUTION_PORT, 10000).then((ok) => {
+        if (!ok) console.warn('Evolution GO is not listening yet after 10s; continuing anyway.');
+        resolve();
+      });
+    }).catch((err) => {
+      console.warn('Evolution GO port probe failed:', err.message);
+      resolve();
+    });
+  });
+}
+
+// Resolve true once something accepts TCP connections on 127.0.0.1:port.
+function waitForPort(port, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise((resolve) => {
+    const attempt = () => {
+      const socket = net.connect({ host: '127.0.0.1', port });
+      socket.once('connect', () => { socket.destroy(); resolve(true); });
+      socket.once('error', () => {
+        socket.destroy();
+        if (Date.now() >= deadline) resolve(false);
+        else setTimeout(attempt, 250);
+      });
+    };
+    attempt();
   });
 }
 
@@ -316,6 +352,9 @@ function startBackend() {
       botProcess.on('exit', (code) => {
         console.log(`Bot exited with code ${code}`);
         botProcess = null;
+        // Stop this attempt's health poller so it can't reject the startup
+        // promise after a later retry has succeeded.
+        if (!finished) { finished = true; clearInterval(check); }
         // If the bot exited quickly (likely port conflict) and we haven't
         // exhausted retries, try again after a short delay.
         if (!stopping && startAttempts < maxStartAttempts) {
@@ -442,11 +481,24 @@ function createWindow() {
   mainWindow.loadURL(`http://localhost:${BOT_PORT}`);
 
   // Only expose DevTools in development — first-run users shouldn't see it.
-  if (isDev) mainWindow.webContents.openDevTools();
+  // Only open DevTools automatically when explicitly requested.
+  if (isDev && process.env.OCP_DEVTOOLS === '1') mainWindow.webContents.openDevTools();
 
-  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
+  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    // -3 = ERR_ABORTED (superseded navigation); handle only real main-frame failures.
+    if (isMainFrame === false || errorCode === -3) return;
     console.error('Failed to load:', validatedURL, errorCode, errorDescription);
-    dialog.showErrorBox('Load failed', `Failed to load ${validatedURL}: ${errorDescription}`);
+    dialog.showMessageBox(mainWindow, {
+      type: 'error',
+      title: 'Load failed',
+      message: `Failed to load ${validatedURL}`,
+      detail: errorDescription,
+      buttons: ['Retry', 'Quit'],
+      defaultId: 0,
+    }).then((r) => {
+      if (r.response === 0) mainWindow?.loadURL(`http://localhost:${BOT_PORT}`);
+      else app.quit();
+    });
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
@@ -512,17 +564,23 @@ function createWindow() {
 function createTray() {
   const iconPath = path.join(__dirname, 'icon.png');
   if (!fs.existsSync(iconPath)) return;
-  tray = new Tray(iconPath);
-  const contextMenu = Menu.buildFromTemplate([
-    { label: 'Show', click: () => { mainWindow?.show(); mainWindow?.focus(); } },
-    { type: 'separator' },
-    { label: 'Check for Updates', click: () => checkForUpdates(true) },
-    { type: 'separator' },
-    { label: 'Quit', click: () => app.quit() },
-  ]);
-  tray.setToolTip('OCP');
-  tray.setContextMenu(contextMenu);
-  tray.on('click', () => { mainWindow?.show(); mainWindow?.focus(); });
+  try {
+    tray = new Tray(iconPath);
+    const contextMenu = Menu.buildFromTemplate([
+      { label: 'Show', click: () => { mainWindow?.show(); mainWindow?.focus(); } },
+      { type: 'separator' },
+      { label: 'Check for Updates', click: () => checkForUpdates(true) },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() },
+    ]);
+    tray.setToolTip('OCP');
+    tray.setContextMenu(contextMenu);
+    tray.on('click', () => { mainWindow?.show(); mainWindow?.focus(); });
+  } catch (e) {
+    // Some Linux desktops have no tray support; the app still works without it.
+    console.warn('Tray unavailable:', e.message);
+    tray = null;
+  }
 }
 
 // ── Auto-updates (with user permission) ──
@@ -721,7 +779,10 @@ function registerIPC() {
     } finally {
       if (stopped) {
         stopping = false;
-        try { await startBackend(); } catch (e) { console.error('Backup restart failed:', e && e.message); }
+        try { await startBackend(); } catch (e) {
+          console.error('Backup restart failed:', e && e.message);
+          dialog.showErrorBox('Backend did not restart', `The backup finished, but the OCP backend failed to restart: ${e && e.message}. Restart the app.`);
+        }
       }
     }
   });
@@ -747,7 +808,7 @@ function registerNativeMenu() {
           const w = BrowserWindow.getFocusedWindow(); if (w) w.setFullScreen(!w.isFullScreen());
         } },
         { role: 'reload' },
-        { role: 'toggleDevTools' },
+        ...(isDev ? [{ role: 'toggleDevTools' }] : []),
       ],
     },
     {
