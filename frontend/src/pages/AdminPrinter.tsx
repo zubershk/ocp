@@ -298,7 +298,28 @@ export default function AdminPrinter() {
                     </Button>
                     {isBrowser ? (
                       <Button
-                        onClick={() => window.print()}
+                        onClick={() => {
+                          // Desktop: print a test receipt silently through the
+                          // Electron print bridge. Web: fall back to the
+                          // browser print dialog.
+                          const el = (window as unknown as { electron?: { printReceipt?: (html: string, opts?: { silent?: boolean; printBackground?: boolean }) => Promise<{ ok: boolean; error?: string }> } }).electron;
+                          if (!el?.printReceipt) { window.print(); return; }
+                          const width = form.paper_width || 80;
+                          const html = `<div style="font-family:'Courier New',monospace;font-size:12px;width:${width}mm;margin:0 auto;padding:2mm;">
+                            <div style="text-align:center;font-weight:bold;font-size:14px;">OCP TEST RECEIPT</div>
+                            <div style="border-top:1px dashed #000;margin:4px 0;"></div>
+                            <div>Date: ${new Date().toLocaleString()}</div>
+                            <div>Paper: ${width}mm</div>
+                            <div>Printer type: ${form.printer_type}</div>
+                            <div style="border-top:1px dashed #000;margin:4px 0;"></div>
+                            <div style="text-align:center;">If you can read this, printing works.</div>
+                          </div>`;
+                          el.printReceipt(html, { silent: true, printBackground: true })
+                            .then((r) => r.ok
+                              ? toast.push({ type: 'success', title: 'Test receipt printed' })
+                              : toast.push({ type: 'error', title: 'Print failed', message: r.error || 'Unknown error' }))
+                            .catch((e: Error) => toast.push({ type: 'error', title: 'Print failed', message: e.message }));
+                        }}
                         className="flex-1"
                       >
                         <Printer size={16} className="mr-2" />
