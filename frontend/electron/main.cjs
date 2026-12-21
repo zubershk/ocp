@@ -17,6 +17,36 @@ const BOT_PORT = 8090;
 const EVOLUTION_PORT = 8080;
 const isDev = !app.isPackaged;
 
+// ── Persistent logs ──
+// The packaged app has no console, so tee main-process output to a rotating
+// file under userData/logs (opened from Help → Open Logs Folder).
+function setupLogging() {
+  try {
+    const logDir = path.join(app.getPath('userData'), 'logs');
+    fs.mkdirSync(logDir, { recursive: true });
+    const logFile = path.join(logDir, 'app.log');
+    try {
+      if (fs.statSync(logFile).size > 5 * 1024 * 1024) fs.renameSync(logFile, logFile + '.1');
+    } catch {}
+    const stream = fs.createWriteStream(logFile, { flags: 'a' });
+    for (const level of ['log', 'warn', 'error']) {
+      const orig = console[level].bind(console);
+      console[level] = (...args) => {
+        orig(...args);
+        try {
+          const text = args.map((a) => {
+            if (typeof a === 'string') return a;
+            try { return JSON.stringify(a); } catch { return String(a); }
+          }).join(' ');
+          stream.write(`${new Date().toISOString()} [${level}] ${text}\n`);
+        } catch {}
+      };
+    }
+  } catch (e) {
+    // Logging must never prevent startup.
+  }
+}
+
 // Must match the electron-builder appId so Windows notifications and the
 // taskbar identify the app correctly.
 if (process.platform === 'win32') app.setAppUserModelId('com.ocp.desktop');
@@ -799,6 +829,66 @@ function registerIPC() {
       }
     }
   });
+  ipcMain.handle('restore-data', async () => {
+    const dataDir = getDataDir();
+    const dbFile = path.join(dataDir, 'ocp.db');
+    const picked = await dialog.showOpenDialog(mainWindow, {
+      title: 'Restore OCP data',
+      filters: [{ name: 'SQLite database', extensions: ['db'] }],
+      properties: ['openFile'],
+    });
+    if (picked.canceled || !picked.filePaths[0]) return { ok: false, cancelled: true };
+    const src = picked.filePaths[0];
+    if (!fs.existsSync(src)) return { ok: false, error: 'Backup file not found' };
+
+    const hasUploads = fs.existsSync(src + '.uploads');
+    const hasSecrets = fs.existsSync(src + '.secrets.json');
+    const confirm = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      title: 'Restore backup',
+      message: 'Replace the current OCP data with this backup?',
+      detail: `Backup: ${src}\n\nCurrent data is replaced (a safety copy is kept as ocp.db.pre-restore).` +
+        (hasSecrets ? '\nThe backup contains secrets.json and it will be restored.' : '') +
+        (hasUploads ? '\nUploaded images will be restored too.' : ''),
+      buttons: ['Restore', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+    });
+    if (confirm !== 0) return { ok: false, cancelled: true };
+
+    const wasRunning = Boolean(botProcess);
+    let stopped = false;
+    try {
+      if (wasRunning) { await stopBot(); stopped = true; }
+      // Keep the current data as a safety copy before overwriting.
+      if (fs.existsSync(dbFile)) fs.copyFileSync(dbFile, dbFile + '.pre-restore');
+      fs.copyFileSync(src, dbFile);
+      for (const suffix of ['-wal', '-shm']) {
+        const side = src + suffix;
+        if (fs.existsSync(side)) fs.copyFileSync(side, dbFile + suffix);
+        else if (fs.existsSync(dbFile + suffix)) fs.unlinkSync(dbFile + suffix);
+      }
+      if (hasSecrets) {
+        fs.copyFileSync(src + '.secrets.json', path.join(dataDir, 'secrets.json'));
+        installSecrets = null; // reload from disk on next use
+      }
+      if (hasUploads) {
+        const dest = path.join(dataDir, 'uploads');
+        fs.rmSync(dest, { recursive: true, force: true });
+        fs.cpSync(src + '.uploads', dest, { recursive: true });
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    } finally {
+      if (stopped) {
+        stopping = false;
+        try { await startBackend(); mainWindow?.reload(); } catch (e) {
+          dialog.showErrorBox('Backend did not restart', `The restore finished, but the OCP backend failed to restart: ${e && e.message}. Restart the app.`);
+        }
+      }
+    }
+  });
 }
 
 function registerNativeMenu() {
@@ -863,6 +953,7 @@ function registerNativeMenu() {
       label: 'Help',
       submenu: [
         { label: 'Check for Updates', click: () => checkForUpdates(true) },
+        { label: 'Open Logs Folder', click: () => shell.openPath(path.join(app.getPath('userData'), 'logs')) },
         { label: 'About OCP', click: () => dialog.showMessageBox(mainWindow, {
           type: 'info', title: 'About OCP',
           message: `OCP — Your Restaurant. Your Platform. No Commission. (v${app.getVersion()})`,
@@ -893,6 +984,7 @@ if (!gotLock) {
   // All startup runs ONLY in the lock-holding instance.
   app.whenReady().then(async () => {
     try {
+      setupLogging();
       registerIPC();
       registerNativeMenu();
       installAdminKeyInjection();
@@ -905,6 +997,8 @@ if (!gotLock) {
       createTray();
       // Check for updates on startup (asks user permission before downloading).
       checkForUpdates();
+      // Re-check periodically so long-running tills still see updates.
+      if (app.isPackaged) setInterval(() => checkForUpdates(), 6 * 60 * 60 * 1000);
     } catch (err) {
       dialog.showErrorBox('Startup Error', `Failed to start: ${err.message}`);
       app.quit();
