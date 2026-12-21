@@ -52,15 +52,12 @@ export default function Checkout() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [hasSubmitted, setHasSubmitted] = useState(false);
-  const [showSummary, setShowSummary] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
   // Stable per-attempt key so a retry reuses it (idempotent order creation).
   const idempotencyKeyRef = useRef<string>('');
 
   const fieldErrors = validate(form);
   const showFieldError = (field: keyof FormState) => touched[field] ? fieldErrors[field] : undefined;
   const isDelivery = form.delivery === 'delivery';
-  const hasErrors = Object.keys(fieldErrors).length > 0;
 
   const discount = couponDiscount;
   const effectiveDeliveryFee = isDelivery ? deliveryFee : 0;
@@ -95,17 +92,8 @@ export default function Checkout() {
     }
   }, [customer]);
 
-  // Auto-scroll to first error on submit
-  useEffect(() => {
-    if (hasSubmitted && Object.keys(fieldErrors).length > 0) {
-      const firstErrorField = Object.keys(fieldErrors)[0];
-      const el = document.getElementById(`field-${firstErrorField}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el.focus();
-      }
-    }
-  }, [hasSubmitted]);
+  // Auto-scroll to the first error is handled in onSubmit, where the errors
+  // for the submitted form are known exactly once.
 
   if (items.length === 0) return (
     <div className="container-page py-20 text-center">
@@ -129,7 +117,16 @@ export default function Checkout() {
     setHasSubmitted(true);
     setTouched({ name: true, phone: true, email: true, address: true, landmark: true, city: true, postal: true });
     const errs = validate(form);
-    if (Object.keys(errs).length > 0) return;
+    if (Object.keys(errs).length > 0) {
+      // Scroll to the first error once per submit attempt.
+      const firstErrorField = Object.keys(errs)[0];
+      const el = document.getElementById(`field-${firstErrorField}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus();
+      }
+      return;
+    }
     setSubmitting(true);
     // Generate the key once for this attempt; retries reuse it.
     if (!idempotencyKeyRef.current) {

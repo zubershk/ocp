@@ -36,7 +36,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    if (token) refresh();
+    // Read the token from storage rather than the `token` state: the storage
+    // listener below keeps state in sync, and this keeps the effect mount-only.
+    if (getCustomerToken()) refresh();
     else setLoading(false);
     // listen for storage changes (login in another tab)
     const onStorage = (e: StorageEvent) => {
