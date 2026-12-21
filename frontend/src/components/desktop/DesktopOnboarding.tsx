@@ -272,6 +272,14 @@ export default function DesktopOnboarding({ onComplete }: { onComplete: () => vo
                 <label htmlFor="ob-tax" className="block text-sm font-medium text-zinc-700">Tax label</label>
                 <input id="ob-tax" value={form.tax_label} onChange={(e) => set('tax_label', e.target.value)} className={inputCls} />
               </div>
+              <div>
+                <label htmlFor="ob-hours" className="block text-sm font-medium text-zinc-700">Opening hours</label>
+                <input id="ob-hours" value={form.openingHours} onChange={(e) => set('openingHours', e.target.value)} placeholder="11:00 AM – 11:00 PM" className={inputCls} />
+              </div>
+              <div>
+                <label htmlFor="ob-pay" className="block text-sm font-medium text-zinc-700">Payment methods (comma separated)</label>
+                <input id="ob-pay" value={form.paymentMethods} onChange={(e) => set('paymentMethods', e.target.value)} placeholder="Cash, UPI" className={inputCls} />
+              </div>
             </div>
           </div>
         );
