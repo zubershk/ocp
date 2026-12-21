@@ -152,29 +152,8 @@ export default function Admin() {
   });
 
   // Realtime: instant refresh + pulse + sound on order events.
-  useEffect(() => {
-    if (!lastEvent) return;
-    if (lastEvent.type === 'order.created' || lastEvent.type === 'order.status') {
-      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
-    }
-    if (lastEvent.type === 'order.created') {
-      const d = (lastEvent.data ?? {}) as { order_id?: number; order_number?: string };
-      const id = Number(d.order_id);
-      if (id) {
-        setFreshIds((s) => new Set(s).add(id));
-        setTimeout(() => setFreshIds((s) => { const n = new Set(s); n.delete(id); return n; }), 15000);
-        setLiveMsg(`New order ${d.order_number ?? ''} arrived`);
-        if (soundOn) playOrderPing();
-        const pc = printerQuery.data?.printer_config;
-        if (pc && pc.auto_print && pc.printer_type !== 'none') {
-          printOrderReceipt(id).catch(() => {
-            toast.push({ type: 'error', title: 'Auto-print failed', message: 'Could not send receipt to configured printer' });
-          });
-        }
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lastSeq]);
+  // (Kept below printerQuery/printOrderReceipt so the effect captures
+  // initialized bindings.)
 
   const _configQuery = useQuery({
     queryKey: ['admin-config'],
@@ -413,6 +392,31 @@ ${bodyHtml}
     }
   };
 
+  // Realtime: instant refresh + pulse + sound on order events.
+  useEffect(() => {
+    if (!lastEvent) return;
+    if (lastEvent.type === 'order.created' || lastEvent.type === 'order.status') {
+      queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
+    }
+    if (lastEvent.type === 'order.created') {
+      const d = (lastEvent.data ?? {}) as { order_id?: number; order_number?: string };
+      const id = Number(d.order_id);
+      if (id) {
+        setFreshIds((s) => new Set(s).add(id));
+        setTimeout(() => setFreshIds((s) => { const n = new Set(s); n.delete(id); return n; }), 15000);
+        setLiveMsg(`New order ${d.order_number ?? ''} arrived`);
+        if (soundOn) playOrderPing();
+        const pc = printerQuery.data?.printer_config;
+        if (pc && pc.auto_print && pc.printer_type !== 'none') {
+          printOrderReceipt(id).catch(() => {
+            toast.push({ type: 'error', title: 'Auto-print failed', message: 'Could not send receipt to configured printer' });
+          });
+        }
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastSeq]);
+
   // Polling fallback beep (realtime path above handles the live case).
   useEffect(() => {
     if (live) return;
@@ -435,7 +439,9 @@ ${bodyHtml}
     },
   });
 
-  const orders = ordersQuery.data ?? [];
+  // Stable identity: `?? []` alone creates a new array every render, which
+  // would defeat the useMemo consumers below.
+  const orders = useMemo(() => ordersQuery.data ?? [], [ordersQuery.data]);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { active: 0 };
