@@ -65,7 +65,7 @@ export function useGsapFadeIn(options?: { y?: number; duration?: number; delay?:
       clearProps: 'transform',
     });
     return () => { anim.kill(); };
-  }, []);
+  }, [options?.y, options?.duration, options?.delay]);
 
   return ref;
 }
@@ -95,7 +95,7 @@ export function useGsapCountUp(target: number, options?: { duration?: number; de
       },
     });
     return () => { anim.kill(); };
-  }, [target]);
+  }, [target, options?.duration, options?.delay]);
 
   return ref;
 }

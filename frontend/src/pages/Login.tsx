@@ -7,6 +7,14 @@ import { useToast } from '../context/ToastContext';
 import { useOutletNames } from '../context/RestaurantContext';
 import { useHomepage } from '../context/SiteSettingsContext';
 
+// Module-level so the promo useMemo below sees stable values (not render-scoped).
+const ICON_MAP: Record<string, any> = {
+  Gift, Truck, Clock3, Award, UtensilsCrossed, MapPin, Star, Flame, Shield, Phone, Mail,
+};
+// Chosen once per page load; converted to an index at render time so the
+// component body stays pure.
+const PROMO_OFFSET = Math.floor(Math.random() * 1000);
+
 export default function Login() {
   const nav = useNavigate();
   const [params] = useSearchParams();
@@ -19,10 +27,6 @@ export default function Login() {
   const outletNames = useOutletNames();
 
   const _outletList = outletNames.length > 0 ? outletNames.join(' · ') : 'Outlet 1• Outlet 2• Outlet 3';
-
-  const ICON_MAP: Record<string, any> = {
-    Gift, Truck, Clock3, Award, UtensilsCrossed, MapPin, Star, Flame, Shield, Phone, Mail,
-  };
 
   const hp = useHomepage();
   const promos = useMemo(() => {
@@ -390,7 +394,7 @@ export default function Login() {
 
         {/* Promo card */}
         {(() => {
-          const randomPromo = promos.length > 0 ? promos[Math.floor(Math.random() * promos.length)] : null;
+          const randomPromo = promos.length > 0 ? promos[PROMO_OFFSET % promos.length] : null;
           if (!randomPromo) return null;
           const Icon = randomPromo.Icon;
           return (
