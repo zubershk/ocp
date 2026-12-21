@@ -44,6 +44,7 @@ export default function AdminSettings() {
   const [showOutletModal, setShowOutletModal] = useState(false);
   const [outletForm, setOutletForm] = useState({ slug: '', name: '', address: '', phones: '', delivery_hours: '11:00 AM to 04:00 AM', online_ordering: true, sort_order: '0' });
   const [backingUp, setBackingUp] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [desktopCfg, setDesktopCfg] = useState<{ mode: 'local' | 'cloud'; hostedApiUrl: string; hostedAdminKey: string } | null>(null);
   const [hostedUrl, setHostedUrl] = useState('');
   const [hostedKey, setHostedKey] = useState('');
@@ -161,6 +162,28 @@ export default function AdminSettings() {
       toast.push({ type: 'error', title: 'Backup failed', message: e instanceof Error ? e.message : 'Unknown error' });
     } finally {
       setBackingUp(false);
+    }
+  };
+
+  const handleRestore = async () => {
+    const el = (window as unknown as { electron?: { restoreData?: () => Promise<{ ok: boolean; error?: string; cancelled?: boolean }> } }).electron;
+    if (!el?.restoreData) {
+      toast.push({ type: 'error', title: 'Restore unavailable', message: 'This feature is only available in the desktop app.' });
+      return;
+    }
+    setRestoring(true);
+    try {
+      const result = await el.restoreData();
+      if (result.cancelled) return;
+      if (result.ok) {
+        toast.push({ type: 'success', title: 'Backup restored', message: 'The app reloaded with the restored data.' });
+      } else {
+        toast.push({ type: 'error', title: 'Restore failed', message: result.error || 'Unknown error' });
+      }
+    } catch (e) {
+      toast.push({ type: 'error', title: 'Restore failed', message: e instanceof Error ? e.message : 'Unknown error' });
+    } finally {
+      setRestoring(false);
     }
   };
 
@@ -363,16 +386,27 @@ export default function AdminSettings() {
       {/* Desktop Data Backup */}
       <Card className="mt-6 p-6 border-border">
         <h2 className="font-semibold flex items-center gap-2"><Database size={16} /> Data Backup</h2>
-        <p className="text-xs text-zinc-500 mt-1">Back up the OCP database (orders, menu, settings) to a file on this computer.</p>
-        <Button
-          onClick={handleBackup}
-          disabled={backingUp}
-          className="inline-flex items-center gap-1.5"
-          loading={backingUp}
-        >
-          <Database size={14} /> {backingUp ? 'Backing up…' : 'Backup database now'}
-        </Button>
-        <p className="text-[11px] text-zinc-400 mt-2">Includes the SQLite DB plus WAL/SHM sidecars. Store the file safely — you’ll need it to restore after reinstalling.</p>
+        <p className="text-xs text-zinc-500 mt-1">Back up the OCP database (orders, menu, settings) to a file on this computer, or restore one.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            onClick={handleBackup}
+            disabled={backingUp || restoring}
+            className="inline-flex items-center gap-1.5"
+            loading={backingUp}
+          >
+            <Database size={14} /> {backingUp ? 'Backing up…' : 'Backup database now'}
+          </Button>
+          <Button
+            variant="outline"
+            onClick={handleRestore}
+            disabled={backingUp || restoring}
+            className="inline-flex items-center gap-1.5"
+            loading={restoring}
+          >
+            <RotateCcw size={14} /> {restoring ? 'Restoring…' : 'Restore from backup'}
+          </Button>
+        </div>
+        <p className="text-[11px] text-zinc-400 mt-2">Backups include the SQLite DB, WAL/SHM sidecars, uploaded images and secrets. Restoring replaces current data (a safety copy is kept as ocp.db.pre-restore).</p>
       </Card>
 
       {/* Desktop-only: local vs hosted backend mode */}
