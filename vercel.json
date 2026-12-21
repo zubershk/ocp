@@ -4,6 +4,7 @@
   "installCommand": "npm --prefix frontend ci --ignore-scripts",
   "buildCommand": "npm --prefix frontend run build",
   "outputDirectory": "frontend/dist",
+  "ignoreCommand": "sh scripts/vercel-ignore-build.sh",
   "cleanUrls": true,
   "trailingSlash": false,
   "rewrites": [
