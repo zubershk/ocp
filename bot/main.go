@@ -27,7 +27,7 @@ const maxRequestBodySize = 1 << 20 // 1 MB
 // runMigrationsOnly applies migrations + bootstrap seeds then exits. Used by
 // the one-shot init container so app replicas start with SKIP_MIGRATIONS=1.
 func runMigrationsOnly() {
-	for _, p := range []string{"bot/.env", ".env", "../bot/.env"} {
+	for _, p := range []string{"bot/.env", ".env", "../.env", "../bot/.env"} {
 		if err := godotenv.Load(p); err == nil {
 			break
 		}
@@ -58,7 +58,7 @@ func main() {
 	}
 	// Load .env — try repo root then bot/ so `go run ./bot` and systemd both work.
 	// Production systemd supplies EnvironmentFile, so this is best-effort for dev.
-	for _, p := range []string{"bot/.env", ".env", "../bot/.env"} {
+	for _, p := range []string{"bot/.env", ".env", "../.env", "../bot/.env"} {
 		if err := godotenv.Load(p); err == nil {
 			log.Printf("Loaded env from %s", p)
 			break
