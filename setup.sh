@@ -133,6 +133,8 @@ cat > "$ENV_FILE" << EOF
 
 # ── Database ──
 DB_PASSWORD=${DB_PASSWORD}
+# Native (non-Docker) runs read this directly; docker compose overrides it.
+BOT_DATABASE_URL=postgresql://ocp:${DB_PASSWORD}@localhost:5432/ocp?sslmode=disable
 
 # ── Bot ──
 BOT_ADMIN_KEY=${BOT_ADMIN_KEY}
