@@ -14,6 +14,10 @@ const BOT_PORT = 8090;
 const EVOLUTION_PORT = 8080;
 const isDev = !app.isPackaged;
 
+// Must match the electron-builder appId so Windows notifications and the
+// taskbar identify the app correctly.
+if (process.platform === 'win32') app.setAppUserModelId('com.ocp.desktop');
+
 // ── Paths ──
 
 function getBotPath() {
@@ -209,14 +213,19 @@ function setDesktopConfig(patch) {
 // Write a file atomically: write temp in same dir, fsync, rename.
 function atomicWriteFileSync(file, data, mode = 0o600) {
   const tmp = file + '.tmp-' + process.pid + '-' + Date.now();
-  const fd = fs.openSync(tmp, 'w', mode);
   try {
-    fs.writeFileSync(fd, data);
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
+    const fd = fs.openSync(tmp, 'w', mode);
+    try {
+      fs.writeFileSync(fd, data);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch {}
+    throw e;
   }
-  fs.renameSync(tmp, file);
   try { fs.chmodSync(file, mode); } catch {}
 }
 
@@ -339,7 +348,12 @@ function probePortFree(port) {
       resolve(false); // something answered -> port busy
     });
     req.on('error', () => resolve(true)); // connection refused -> free
-    req.on('timeout', () => { req.destroy(); resolve(true); });
+    req.on('timeout', () => {
+      // The TCP connection succeeded but nothing answered HTTP in time:
+      // something is listening, so treat the port as busy.
+      req.destroy();
+      resolve(false);
+    });
   });
 }
 
@@ -800,4 +814,7 @@ app.on('will-quit', (event) => {
 process.on('uncaughtException', (err) => {
   console.error('Uncaught exception:', err);
   dialog.showErrorBox('Error', err.message);
+  // The process state is undefined after an uncaught exception; exit rather
+  // than keep running (will-quit still stops the child processes).
+  app.quit();
 });
