@@ -21,4 +21,5 @@ contextBridge.exposeInMainWorld('electron', {
   setDesktopConfig: (patch) => ipcRenderer.invoke('set-desktop-config', patch),
   printReceipt: (html, options) => ipcRenderer.invoke('print-receipt', html, options),
   backupData: () => ipcRenderer.invoke('backup-data'),
+  restoreData: () => ipcRenderer.invoke('restore-data'),
 });
