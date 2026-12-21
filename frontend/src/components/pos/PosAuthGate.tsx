@@ -2,24 +2,20 @@ import { useEffect, useState } from 'react';
 import { KeyRound } from 'lucide-react';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
-import { setAdminKey } from '../../services/api';
+import { setAdminKey, DESKTOP_ADMIN_KEY } from '../../services/api';
 
 /** Mirrors the Admin page gate: POS needs an admin key for X-Admin-Key auth. */
 export default function PosAuthGate({ onAuthed }: { onAuthed: () => void }) {
   const [keyInput, setKeyInput] = useState('');
 
-  // On desktop, restore the per-install key automatically (e.g. after
+  // On desktop, restore the session automatically (e.g. after
   // `onLock`/`logout` cleared localStorage) so users aren't locked out.
+  // The real key is injected by the Electron main process.
   useEffect(() => {
-    const el = (window as unknown as { electron?: { isDesktop?: boolean; getAdminKey?: () => Promise<string> } }).electron;
-    if (!el?.isDesktop || !el.getAdminKey) return;
-    let cancelled = false;
-    el.getAdminKey().then((key) => {
-      if (cancelled || !key) return;
-      try { setAdminKey(key); } catch {}
-      onAuthed();
-    }).catch(() => {});
-    return () => { cancelled = true; };
+    const el = (window as unknown as { electron?: { isDesktop?: boolean } }).electron;
+    if (!el?.isDesktop) return;
+    try { setAdminKey(DESKTOP_ADMIN_KEY); } catch {}
+    onAuthed();
   }, [onAuthed]);
 
   return (

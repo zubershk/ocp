@@ -1,4 +1,4 @@
-const { app, BrowserWindow, shell, dialog, Tray, Menu, ipcMain } = require('electron');
+const { app, BrowserWindow, shell, dialog, Tray, Menu, ipcMain, session } = require('electron');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
@@ -10,6 +10,8 @@ let mainWindow = null;
 let botProcess = null;
 let evolutionProcess = null;
 let tray = null;
+// True only once the app is really quitting: window close hides to the tray.
+let isQuitting = false;
 const BOT_PORT = 8090;
 const EVOLUTION_PORT = 8080;
 const isDev = !app.isPackaged;
@@ -229,6 +231,32 @@ function atomicWriteFileSync(file, data, mode = 0o600) {
   try { fs.chmodSync(file, mode); } catch {}
 }
 
+// ── Admin key injection ──
+// The real admin key must never reach renderer JS (any XSS would leak it).
+// The renderer sends a placeholder; this layer swaps in the real key for
+// every request to our origins. Re-run whenever the backend mode changes.
+function adminKeyForRequest() {
+  const cfg = getDesktopConfig();
+  // Cloud mode: the renderer used to receive the hosted key and send it to
+  // the local bot, which proxies to the hosted backend - preserve that.
+  if (cfg.mode === 'cloud' && cfg.hostedAdminKey) return cfg.hostedAdminKey;
+  return process.env.BOT_ADMIN_KEY || getSecrets().adminKey;
+}
+
+function installAdminKeyInjection() {
+  const cfg = getDesktopConfig();
+  const urls = [`http://localhost:${BOT_PORT}/*`, `http://127.0.0.1:${BOT_PORT}/*`];
+  if (cfg.hostedApiUrl) urls.push(cfg.hostedApiUrl.replace(/\/+$/, '') + '/*');
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls }, (details, callback) => {
+    const headers = { ...details.requestHeaders };
+    for (const k of Object.keys(headers)) {
+      if (k.toLowerCase() === 'x-admin-key') delete headers[k];
+    }
+    headers['X-Admin-Key'] = adminKeyForRequest();
+    callback({ requestHeaders: headers });
+  });
+}
+
 // ── Backend lifecycle (embedded SQLite — no external DB needed) ──
 
 function startBackend() {
@@ -422,6 +450,14 @@ function createWindow() {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  // Closing the window hides it to the tray: the backend keeps serving
+  // orders. A real quit (tray/menu Quit, updater) sets isQuitting first.
+  mainWindow.on('close', (event) => {
+    if (!isQuitting) {
+      event.preventDefault();
+      mainWindow.hide();
+    }
+  });
   mainWindow.on('closed', () => { mainWindow = null; });
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     dialog.showErrorBox('Renderer crashed', `The OCP renderer process crashed (${details.reason}). Please restart the app.`);
@@ -464,6 +500,9 @@ function createWindow() {
     });
     if (choice === 0) {
       event.preventDefault(); // allow the unload/quit to proceed
+    } else {
+      // Quit was cancelled: the next window close should hide again.
+      isQuitting = false;
     }
   });
 }
@@ -580,12 +619,6 @@ function registerIPC() {
     else if (typeof url === 'string' && /^tel:/i.test(url)) shell.openExternal(url);
     else if (typeof url === 'string' && /^mailto:/i.test(url)) shell.openExternal(url);
   });
-  ipcMain.handle('get-admin-key', () => {
-    // In cloud mode the renderer must use the hosted account key (the local
-    // machine key is meaningless to the hosted backend).
-    const cfg = getDesktopConfig();
-    return cfg.mode === 'cloud' ? cfg.hostedAdminKey : (process.env.BOT_ADMIN_KEY || getSecrets().adminKey);
-  });
   ipcMain.handle('get-desktop-config', () => getDesktopConfig());
   ipcMain.handle('set-desktop-config', async (_e, patch) => {
     const next = setDesktopConfig(patch);
@@ -599,6 +632,8 @@ function registerIPC() {
       await startBackend();
       // Rebuild the native menu so the Backend menu reflects the new mode (#5).
       registerNativeMenu();
+      // The origin filter and key depend on the new mode.
+      installAdminKeyInjection();
       mainWindow?.reload();
     } catch (err) {
       dialog.showErrorBox('Switch failed', err.message);
@@ -774,6 +809,7 @@ if (!gotLock) {
     try {
       registerIPC();
       registerNativeMenu();
+      installAdminKeyInjection();
       // Evolution GO (WhatsApp) is optional — only start when explicitly enabled.
       if (process.env.OCP_ENABLE_WHATSAPP === '1') {
         await startEvolution();
@@ -790,6 +826,7 @@ if (!gotLock) {
   });
 }
 
+app.on('before-quit', () => { isQuitting = true; });
 app.on('window-all-closed', () => {
   // `will-quit` stops the backend after any renderer beforeunload guard;
   // quitting here is enough and avoids a double stop.
