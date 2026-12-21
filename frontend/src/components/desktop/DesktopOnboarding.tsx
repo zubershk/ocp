@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Store, MapPin, Phone, Wallet, Printer, CheckCircle2, ArrowRight, ArrowLeft,
-  ChefHat, ShieldCheck, AlertCircle,
+  ChefHat, ShieldCheck, AlertCircle, MessageCircle,
 } from 'lucide-react';
 import { adminFetch } from '../../services/api';
 import { DEFAULT_POS_CONFIG, type POSConfig } from '../../config/posDefaults';
@@ -15,10 +15,11 @@ import { DEFAULT_POS_CONFIG, type POSConfig } from '../../config/posDefaults';
 
 const STEPS = [
   { id: 'welcome', label: 'Welcome' },
-  { id: 'identity', label: 'Business' },
+  { id: 'business_info', label: 'Business' },
   { id: 'money', label: 'Money' },
   { id: 'register', label: 'Register' },
   { id: 'printer', label: 'Printer' },
+  { id: 'whatsapp', label: 'WhatsApp' },
   { id: 'done', label: 'Done' },
 ] as const;
 
@@ -79,9 +80,16 @@ const btnSecondary =
   'inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-medium text-zinc-600 ' +
   'hover:bg-zinc-100 transition min-h-[44px]';
 
-export default function DesktopOnboarding({ onComplete }: { onComplete: () => void }) {
+export default function DesktopOnboarding({ onComplete, initialStepId }: { onComplete: () => void; initialStepId?: string }) {
   const navigate = useNavigate();
-  const [step, setStep] = useState(0);
+  // Resume where the server says the owner left off (if valid). The server's
+  // default current_step is 'business_info' even with no row, so only steps
+  // after it signal real saved progress - otherwise a fresh install would
+  // skip the welcome screen.
+  const [step, setStep] = useState(() => {
+    const i = STEPS.findIndex((s) => s.id === initialStepId);
+    return i > 1 ? i : 0;
+  });
   const [form, setForm] = useState<FormState>(DEFAULT_FORM);
   const [pos, setPos] = useState<POSConfig>(DEFAULT_POS_CONFIG);
   const [printer, setPrinter] = useState<PrinterCfg>(DEFAULT_PRINTER);
@@ -91,6 +99,7 @@ export default function DesktopOnboarding({ onComplete }: { onComplete: () => vo
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Pre-fill from existing config so "re-run setup" is painless. Never blocks.
   useEffect(() => {
@@ -140,15 +149,47 @@ export default function DesktopOnboarding({ onComplete }: { onComplete: () => vo
 
   const next = () => {
     setError(null);
+    setNotice(null);
     if (step === 1 && !form.name.trim()) {
       setError('Restaurant name is required');
       return;
     }
-    setStep((s) => Math.min(STEPS.length - 1, s + 1));
+    const nextIdx = Math.min(STEPS.length - 1, step + 1);
+    // Persist progress so quitting mid-wizard resumes here next launch.
+    adminFetch('/admin/onboarding', {
+      method: 'PUT',
+      body: JSON.stringify({ current_step: STEPS[nextIdx].id, is_complete: false }),
+    }).catch(() => undefined);
+    setStep(nextIdx);
   };
   const prev = () => {
     setError(null);
     setStep((s) => Math.max(0, s - 1));
+  };
+
+  const printTestReceipt = async () => {
+    setNotice(null);
+    const el = (window as unknown as { electron?: { printReceipt?: (html: string, opts?: { silent?: boolean; printBackground?: boolean }) => Promise<{ ok: boolean; error?: string }> } }).electron;
+    if (!el?.printReceipt) {
+      setNotice('Test printing is only available in the desktop app.');
+      return;
+    }
+    const width = printer.paper_width;
+    const html = `<div style="font-family:'Courier New',monospace;font-size:12px;width:${width}mm;margin:0 auto;padding:2mm;">
+      <div style="text-align:center;font-weight:bold;font-size:14px;">OCP TEST RECEIPT</div>
+      <div style="border-top:1px dashed #000;margin:4px 0;"></div>
+      <div>Date: ${new Date().toLocaleString()}</div>
+      <div>Paper: ${width}mm</div>
+      <div>Printer: ${printer.printer_type}</div>
+      <div style="border-top:1px dashed #000;margin:4px 0;"></div>
+      <div style="text-align:center;">If you can read this, printing works.</div>
+    </div>`;
+    try {
+      const r = await el.printReceipt(html, { silent: true, printBackground: true });
+      setNotice(r.ok ? 'Test receipt sent to the printer.' : (r.error || 'Print failed.'));
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : 'Print failed.');
+    }
   };
 
   const finish = async () => {
@@ -363,10 +404,40 @@ export default function DesktopOnboarding({ onComplete }: { onComplete: () => vo
                   onChange={(e) => setPrinter({ ...printer, auto_print: e.target.checked })} className="h-5 w-5 accent-brand-600" />
                 <span className="text-sm font-medium text-zinc-800">Print receipts automatically</span>
               </label>
+              <button type="button" onClick={printTestReceipt} className={btnSecondary}>
+                <Printer size={14} /> Print test receipt
+              </button>
             </div>
           </div>
         );
       case 5:
+        return (
+          <div>
+            <div className="flex items-center gap-3 mb-1">
+              <MessageCircle size={20} className="text-brand-600" />
+              <h2 className="font-heading font-bold text-2xl text-zinc-900">WhatsApp (optional)</h2>
+            </div>
+            <p className="text-sm text-zinc-600">
+              Connect a WhatsApp number to take orders and send updates from WhatsApp.
+              You can skip this now and connect later from the WhatsApp manager.
+            </p>
+            <div className="mt-6 space-y-3">
+              <button
+                type="button"
+                className={btnPrimary}
+                onClick={() => {
+                  const el = (window as unknown as { electron?: { openExternal?: (url: string) => void } }).electron;
+                  if (el?.openExternal) el.openExternal('http://localhost:8080');
+                  else window.open('http://localhost:8080', '_blank');
+                }}
+              >
+                <MessageCircle size={16} /> Open WhatsApp manager
+              </button>
+              <p className="text-xs text-zinc-500">Scan the QR code in the manager to pair your number. The manager runs at localhost:8080.</p>
+            </div>
+          </div>
+        );
+      case 6:
         return (
           <div className="text-center">
             <div className="w-16 h-16 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center mx-auto mb-6">
@@ -410,6 +481,12 @@ export default function DesktopOnboarding({ onComplete }: { onComplete: () => vo
               <div role="alert" className="mb-5 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800 flex items-start gap-2">
                 <AlertCircle size={16} className="mt-0.5 shrink-0" />
                 <span>{error}</span>
+              </div>
+            )}
+            {notice && (
+              <div role="status" className="mb-5 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800 flex items-start gap-2">
+                <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+                <span>{notice}</span>
               </div>
             )}
             {!loaded && step > 0 ? (
