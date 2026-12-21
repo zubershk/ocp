@@ -652,6 +652,23 @@ autoUpdater.on('error', (err) => {
 
 // ── IPC bridge (renderer -> main) ──
 
+// Persist a backend-mode change, restart the embedded bot against it, and
+// refresh the window/menu. Shared by the Settings card IPC and the menu.
+async function applyDesktopConfig(patch) {
+  const next = setDesktopConfig(patch);
+  await stopBackend();
+  stopping = false;
+  // Windows needs longer to release port 8090 after process exit.
+  await new Promise((r) => setTimeout(r, 5000));
+  await startBackend();
+  // Rebuild the native menu so the Backend menu reflects the new mode (#5).
+  registerNativeMenu();
+  // The origin filter and key depend on the new mode.
+  installAdminKeyInjection();
+  mainWindow?.reload();
+  return next;
+}
+
 function registerIPC() {
   ipcMain.on('app-quit', () => app.quit());
   ipcMain.on('app-minimize', () => BrowserWindow.getFocusedWindow()?.minimize());
@@ -679,24 +696,12 @@ function registerIPC() {
   });
   ipcMain.handle('get-desktop-config', () => getDesktopConfig());
   ipcMain.handle('set-desktop-config', async (_e, patch) => {
-    const next = setDesktopConfig(patch);
-    // Restart the local bot so it picks up the new proxy env, then reload the
-    // window so all renderer state re-initialises against the new mode.
     try {
-      await stopBackend();
-      stopping = false;
-      // Windows needs longer to release port 8090 after process exit.
-      await new Promise((r) => setTimeout(r, 5000));
-      await startBackend();
-      // Rebuild the native menu so the Backend menu reflects the new mode (#5).
-      registerNativeMenu();
-      // The origin filter and key depend on the new mode.
-      installAdminKeyInjection();
-      mainWindow?.reload();
+      return await applyDesktopConfig(patch);
     } catch (err) {
       dialog.showErrorBox('Switch failed', err.message);
+      return getDesktopConfig();
     }
-    return next;
   });
   ipcMain.handle('print-receipt', async (_e, html, options = {}) => {
     if (!mainWindow) return { ok: false, error: 'no window' };
@@ -772,7 +777,15 @@ function registerIPC() {
       // Include per-install secrets so a restored backup can decrypt/reuse them.
       const secretsSrc = path.join(dataDir, 'secrets.json');
       if (fs.existsSync(secretsSrc)) fs.copyFileSync(secretsSrc, filePath + '.secrets.json');
-      return { ok: true, path: filePath };
+      // Uploaded images live outside the DB; keep them with the backup.
+      const uploadsSrc = path.join(dataDir, 'uploads');
+      let uploadsPath;
+      if (fs.existsSync(uploadsSrc)) {
+        uploadsPath = filePath + '.uploads';
+        fs.rmSync(uploadsPath, { recursive: true, force: true });
+        fs.cpSync(uploadsSrc, uploadsPath, { recursive: true });
+      }
+      return { ok: true, path: filePath, uploadsPath };
     } catch (err) {
       for (const p of [tmpDb, tmpDb + '-wal', tmpDb + '-shm']) { try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {} }
       return { ok: false, error: err.message };
@@ -819,8 +832,20 @@ function registerNativeMenu() {
           enabled: false,
         },
         { type: 'separator' },
-        { label: 'Switch to Local (self-contained)', click: () => {
-          setDesktopConfig({ mode: 'local' });
+        { label: 'Switch to Local (self-contained)', click: async () => {
+          if (getDesktopConfig().mode === 'local') return;
+          const { response } = await dialog.showMessageBox(mainWindow, {
+            type: 'question',
+            title: 'Switch to local backend',
+            message: 'Stop using the hosted account and run fully on this machine?',
+            detail: 'The local backend will restart in local mode.',
+            buttons: ['Switch', 'Cancel'],
+            defaultId: 1,
+            cancelId: 1,
+          });
+          if (response !== 0) return;
+          try { await applyDesktopConfig({ mode: 'local' }); }
+          catch (err) { dialog.showErrorBox('Switch failed', err.message); }
         } },
         { label: 'Connect to Hosted Account…', click: () => {
           // Electron has no native text-input dialog; collect credentials in
