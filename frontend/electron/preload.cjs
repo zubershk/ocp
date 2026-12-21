@@ -17,7 +17,6 @@ contextBridge.exposeInMainWorld('electron', {
     ipcRenderer.on('navigate-to', handler);
     return () => ipcRenderer.removeListener('navigate-to', handler);
   },
-  getAdminKey: () => ipcRenderer.invoke('get-admin-key'),
   getDesktopConfig: () => ipcRenderer.invoke('get-desktop-config'),
   setDesktopConfig: (patch) => ipcRenderer.invoke('set-desktop-config', patch),
   printReceipt: (html, options) => ipcRenderer.invoke('print-receipt', html, options),
