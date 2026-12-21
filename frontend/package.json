@@ -99,7 +99,13 @@
     }
   },
   "overrides": {
-    "tar": "^8.0.5"
+    "tar": "^8.0.5",
+    "app-builder-lib": {
+      "semver": "^7.8.6"
+    },
+    "electron-updater": {
+      "semver": "^7.8.6"
+    }
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
