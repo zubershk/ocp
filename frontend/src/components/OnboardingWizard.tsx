@@ -5,16 +5,7 @@ import {
   ArrowRight, ArrowLeft, ChevronRight, Zap,
 } from 'lucide-react';
 import { adminFetch } from '../services/api';
-
-const WIZARD_KEY = 'ocp_onboarding_complete';
-
-export function isOnboardingComplete() {
-  return localStorage.getItem(WIZARD_KEY) === 'true';
-}
-
-export function resetOnboarding() {
-  localStorage.removeItem(WIZARD_KEY);
-}
+import { markOnboardingComplete } from './onboardingStorage';
 
 interface Props {
   phone: string;
@@ -67,7 +58,7 @@ export default function OnboardingWizard({ phone, onComplete }: Props) {
       delivery_area: form.delivery_area ? form.delivery_area.split(',').map((s: string) => s.trim()) : [],
       payment_info: form.payment_info,
     });
-    localStorage.setItem(WIZARD_KEY, 'true');
+    markOnboardingComplete();
     onComplete();
   };
 
