@@ -6,7 +6,8 @@ import Navbar from './components/layout/Navbar';
 import Footer from './components/layout/Footer';
 import AdminSubNav from './components/layout/AdminSubNav';
 
-import { RealtimeProvider, useRealtime } from './context/RealtimeContext';
+import { useRealtime } from './context/RealtimeContext';
+import { RealtimeProvider } from './context/RealtimeProvider';
 import AdminPalette from './components/admin/AdminPalette';
 import { useState, useEffect } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -30,12 +31,12 @@ import Privacy from './pages/Privacy';
 import Terms from './pages/Terms';
 import Login from './pages/Login';
 import Account from './pages/Account';
-import { CartProvider } from './context/CartContext';
-import { ToastProvider } from './context/ToastContext';
-import { AuthProvider } from './context/AuthContext';
-import { RestaurantProvider } from './context/RestaurantContext';
-import { SiteSettingsProvider } from './context/SiteSettingsContext';
-import { CrustProvider } from './context/CrustContext';
+import { CartProvider } from './context/CartProvider';
+import { ToastProvider } from './context/ToastProvider';
+import { AuthProvider } from './context/AuthProvider';
+import { RestaurantProvider } from './context/RestaurantProvider';
+import { SiteSettingsProvider } from './context/SiteSettingsProvider';
+import { CrustProvider } from './context/CrustProvider';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const Admin = lazy(() => import('./pages/Admin'));

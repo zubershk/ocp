@@ -1,7 +1,6 @@
-import { createContext, useContext, useEffect, useState, useMemo } from 'react';
-import { apiGet } from '../services/api';
+import { createContext, useContext } from 'react';
 
-interface RestaurantConfig {
+export interface RestaurantConfig {
   name: string;
   phone: string;
   address: string;
@@ -12,7 +11,7 @@ interface RestaurantConfig {
   support_phone: string;
 }
 
-interface Outlet {
+export interface Outlet {
   id: number;
   slug: string;
   name: string;
@@ -24,13 +23,13 @@ interface Outlet {
   sort_order: number;
 }
 
-interface RestaurantData {
+export interface RestaurantData {
   config: RestaurantConfig | null;
   outlets: Outlet[];
   loading: boolean;
 }
 
-const FALLBACK: RestaurantConfig = {
+export const FALLBACK: RestaurantConfig = {
   name: '',
   phone: '',
   address: '',
@@ -41,45 +40,7 @@ const FALLBACK: RestaurantConfig = {
   support_phone: '',
 };
 
-const RestaurantContext = createContext<RestaurantData>({ config: FALLBACK, outlets: [], loading: true });
-
-export function RestaurantProvider({ children }: { children: React.ReactNode }) {
-  const [config, setConfig] = useState<RestaurantConfig | null>(null);
-  const [outlets, setOutlets] = useState<Outlet[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        const [cfgRes, outRes] = await Promise.all([
-          apiGet<{ config: RestaurantConfig | null }>('/api/config').catch(() => ({ config: null })),
-          apiGet<{ outlets: Outlet[] }>('/api/outlets').catch(() => ({ outlets: [] })),
-        ]);
-        if (!cancelled) {
-          setConfig(cfgRes.config);
-          setOutlets(outRes.outlets ?? []);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    load();
-    return () => { cancelled = true; };
-  }, []);
-
-  const value = useMemo(() => ({
-    config: config ?? FALLBACK,
-    outlets: outlets.length > 0 ? outlets : [],
-    loading,
-  }), [config, outlets, loading]);
-
-  return (
-    <RestaurantContext.Provider value={value}>
-      {children}
-    </RestaurantContext.Provider>
-  );
-}
+export const RestaurantContext = createContext<RestaurantData>({ config: FALLBACK, outlets: [], loading: true });
 
 export function useRestaurant() {
   return useContext(RestaurantContext);

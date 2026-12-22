@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useMemo } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 import { apiGet } from '../services/api';
 import { isDesktopApp } from '../lib/desktop';
 import { brandRamp } from '../utils/color';
@@ -159,7 +159,7 @@ interface ContactSettings {
   [key: string]: unknown;
 }
 
-interface SiteSettingsResponse {
+export interface SiteSettingsResponse {
   brand: BrandSettings;
   seo: SEOSettings;
   social: SocialSettings;
@@ -170,7 +170,7 @@ interface SiteSettingsResponse {
   [key: string]: unknown;
 }
 
-interface MenuCategory {
+export interface MenuCategory {
   id: number;
   slug: string;
   name: string;
@@ -230,12 +230,12 @@ export interface FamilyPacksConfig {
 
 // Empty shape — every business configures its own content via admin.
 // No business-specific content belongs in code fallbacks.
-const FAMILY_PACKS_DEFAULTS: FamilyPacksConfig = {
+export const FAMILY_PACKS_DEFAULTS: FamilyPacksConfig = {
   bogo: { title: '', subtitle: '', description: '', pricing: '', active: false },
   packs: [],
 };
 
-interface SiteSettingsData {
+export interface SiteSettingsData {
   settings: SiteSettingsResponse;
   categories: MenuCategory[];
   offers: PublicOffer[];
@@ -339,7 +339,7 @@ const CONTACT_DEFAULTS: ContactSettings = {
   map_embed_url: '',
 };
 
-const SETTINGS_DEFAULTS: SiteSettingsResponse = {
+export const SETTINGS_DEFAULTS: SiteSettingsResponse = {
   brand: BRAND_DEFAULTS,
   seo: SEO_DEFAULTS,
   social: SOCIAL_DEFAULTS,
@@ -348,7 +348,7 @@ const SETTINGS_DEFAULTS: SiteSettingsResponse = {
   contact: CONTACT_DEFAULTS,
 };
 
-const SiteSettingsContext = createContext<SiteSettingsData>({
+export const SiteSettingsContext = createContext<SiteSettingsData>({
   settings: SETTINGS_DEFAULTS,
   categories: [],
   offers: [],
@@ -363,7 +363,7 @@ function setCSSVar(name: string, value: string | undefined) {
   }
 }
 
-function applyCSSVars(brand: BrandSettings) {
+export function applyCSSVars(brand: BrandSettings) {
   setCSSVar('--color-primary', brand.primary_color);
   setCSSVar('--color-secondary', brand.secondary_color);
   setCSSVar('--color-accent', brand.accent_color);
@@ -379,7 +379,7 @@ function applyCSSVars(brand: BrandSettings) {
   setCSSVar('--font-body', brand.font_body);
 }
 
-function applySEO(seo: SEOSettings, brand?: BrandSettings) {
+export function applySEO(seo: SEOSettings, brand?: BrandSettings) {
   // In the desktop app the native window title is route-aware; don't let the
   // storefront's SEO title overwrite it on /admin and /pos.
   const isDesktop = isDesktopApp();
@@ -403,62 +403,6 @@ function applySEO(seo: SEOSettings, brand?: BrandSettings) {
       link.href = favicon;
     }
   }
-}
-
-export function SiteSettingsProvider({ children }: { children: React.ReactNode }) {
-  const [settings, setSettings] = useState<SiteSettingsResponse>(SETTINGS_DEFAULTS);
-  const [categories, setCategories] = useState<MenuCategory[]>([]);
-  const [offers, setOffers] = useState<PublicOffer[]>([]);
-  const [banners, setBanners] = useState<PublicBanner[]>([]);
-  const [familyPacks, setFamilyPacks] = useState<FamilyPacksConfig>(FAMILY_PACKS_DEFAULTS);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        const [settingsRes, categoriesRes, offersRes, bannersRes, packsRes] = await Promise.all([
-          apiGet<{ settings: SiteSettingsResponse }>('/api/site-settings').catch(() => null),
-          apiGet<{ categories: MenuCategory[] }>('/api/menu-categories').catch(() => ({ categories: [] })),
-          apiGet<{ offers: PublicOffer[] }>('/api/offers').catch(() => ({ offers: [] })),
-          apiGet<{ banners: PublicBanner[] }>('/api/banners').catch(() => ({ banners: [] })),
-          apiGet<{ family_packs: FamilyPacksConfig }>('/api/family-packs').catch(() => null),
-        ]);
-        if (!cancelled) {
-          const unwrapped = settingsRes?.settings ?? settingsRes;
-          if (unwrapped && typeof unwrapped === 'object' && 'brand' in (unwrapped as object)) {
-            const s = unwrapped as SiteSettingsResponse;
-            setSettings(s);
-            applyCSSVars(s.brand ?? {});
-            applySEO(s.seo ?? {}, s.brand ?? {});
-          }
-          setCategories(categoriesRes.categories ?? []);
-          setOffers(offersRes.offers ?? []);
-          setBanners(bannersRes.banners ?? []);
-          if (packsRes?.family_packs) setFamilyPacks(packsRes.family_packs);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    load();
-    return () => { cancelled = true; };
-  }, []);
-
-  const value = useMemo(() => ({
-    settings,
-    categories,
-    offers,
-    banners,
-    familyPacks,
-    loading,
-  }), [settings, categories, offers, banners, familyPacks, loading]);
-
-  return (
-    <SiteSettingsContext.Provider value={value}>
-      {children}
-    </SiteSettingsContext.Provider>
-  );
 }
 
 export function useSiteSettings(): SiteSettingsData {
