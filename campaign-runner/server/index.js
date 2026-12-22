@@ -21,12 +21,22 @@ function loadEnvFile(p) {
   let text = null;
   try { text = readFileSync(p, 'utf8'); } catch { return; }
   for (const line of text.split('\n')) {
-    const t = line.trim();
+    let t = line.trim();
     if (!t || t.startsWith('#') || !t.includes('=')) continue;
+    if (t.startsWith('export ')) t = t.slice(7).trim();
     const eq = t.indexOf('=');
     const k = t.slice(0, eq).trim();
     let v = t.slice(eq + 1).trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+    if (v.startsWith('"') || v.startsWith("'")) {
+      const q = v[0];
+      const end = v.indexOf(q, 1);
+      if (end > 0) v = v.slice(1, end);
+    } else {
+      // Strip inline comments (`VALUE   # note`): .env.example uses them and
+      // they used to become part of the value.
+      const hash = v.search(/\s#/);
+      if (hash >= 0) v = v.slice(0, hash).trim();
+    }
     if (!k || k in process.env) continue;
     process.env[k] = v;
   }
@@ -64,6 +74,14 @@ function clog(campaignId, op, details = {}) {
 }
 
 const app = express();
+// Behind a reverse proxy set TRUST_PROXY (e.g. "1", "loopback" or an IP list)
+// so req.ip is the client and the rate limiter buckets per client. Leave unset
+// when directly exposed - trusting X-Forwarded-For blindly is spoofable.
+const TRUST_PROXY = (process.env.TRUST_PROXY || '').trim();
+if (TRUST_PROXY) {
+  const asNumber = Number(TRUST_PROXY);
+  app.set('trust proxy', Number.isInteger(asNumber) && String(asNumber) === TRUST_PROXY ? asNumber : TRUST_PROXY);
+}
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -170,13 +188,17 @@ function sniffImageType(buf) {
 // SHA-256 of BOT_ADMIN_KEY with a startup warning.
 const ENCRYPTED_STORES = new Set(['customers', 'customer_tags', 'campaigns', 'invalid_phones']);
 function getEncryptionKey() {
-  const raw = process.env.CAMPAIGN_ENCRYPTION_KEY || process.env.BOT_ADMIN_KEY || '';
+  const explicit = process.env.CAMPAIGN_ENCRYPTION_KEY;
+  const raw = explicit || process.env.BOT_ADMIN_KEY || '';
   if (!raw) throw new Error('CAMPAIGN_ENCRYPTION_KEY or BOT_ADMIN_KEY required for at-rest encryption');
+  if (!explicit) {
+    console.warn('WARN: CAMPAIGN_ENCRYPTION_KEY not set - deriving the encryption key from BOT_ADMIN_KEY. Rotating the admin key makes encrypted campaign data unreadable; set CAMPAIGN_ENCRYPTION_KEY to decouple them.');
+  }
   return crypto.createHash('sha256').update(raw).digest();
 }
 let ENC_KEY = null;
 try { ENC_KEY = getEncryptionKey(); } catch {
-  console.warn('WARN: CAMPAIGN_ENCRYPTION_KEY not set — at-rest encryption disabled');
+  console.warn('WARN: no encryption key - PII stores can still be read but writing them will fail (fail closed)');
 }
 
 function encryptValue(plaintext) {
@@ -271,7 +293,12 @@ function saveFileSync(name, data) {
   const p = join(DATA_DIR, `${name}.json`);
   const tmp = `${p}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   let json = JSON.stringify(data, null, 2);
-  if (ENCRYPTED_STORES.has(name) && ENC_KEY) json = encryptJson(data);
+  if (ENCRYPTED_STORES.has(name)) {
+    // Fail closed: never write PII stores in plaintext just because the key
+    // is missing.
+    if (!ENC_KEY) throw new Error(`refusing to write ${name} unencrypted: CAMPAIGN_ENCRYPTION_KEY is not set`);
+    json = encryptJson(data);
+  }
   const fd = openSync(tmp, 'w', 0o600);
   try {
     writeFileSync(fd, json);
@@ -2547,6 +2574,7 @@ if (existsSync(join(DIST_DIR, 'index.html'))) {
 app.use((err, _req, res, _next) => {
   if (err && /import type not allowed/i.test(err.message)) return res.status(400).json({ error: 'only .csv/.xlsx/.xls allowed' });
   if (err && /type not allowed/i.test(err.message)) return res.status(400).json({ error: 'invalid image type (jpeg/png/webp/gif only)' });
+  if (err && /Not allowed by CORS/i.test(err.message)) return res.status(403).json({ error: 'origin not allowed' });
   if (err && err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'file too large (max 5MB)' });
   if (err && err.type === 'entity.too.large') return res.status(400).json({ error: 'payload too large' });
   if (err instanceof SyntaxError) return res.status(400).json({ error: 'invalid JSON' });
