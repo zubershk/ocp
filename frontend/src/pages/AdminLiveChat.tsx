@@ -92,10 +92,8 @@ export default function AdminLiveChat() {
     return conversations.filter((c) => c.phone.includes(q) || c.name.toLowerCase().includes(q) || c.last_body.toLowerCase().includes(q));
   }, [conversations, search]);
 
-  // auto-select first conversation
-  useEffect(() => {
-    if (!selected && filtered.length > 0) setSelected(filtered[0].phone);
-  }, [filtered, selected]);
+  // auto-select first conversation (adjusted during render)
+  if (!selected && filtered.length > 0) setSelected(filtered[0].phone);
 
   // scroll to bottom on new messages
   useEffect(() => {

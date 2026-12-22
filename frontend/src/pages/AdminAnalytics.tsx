@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { TrendingUp, IndianRupee, Flame, BarChart3, Trophy, Clock, Activity, Download, RefreshCw, Wifi, WifiOff, Search, ArrowUpRight, ArrowDownRight, Filter, Layers } from 'lucide-react';
@@ -37,7 +37,6 @@ export default function AdminAnalytics() {
   const [source, setSource] = useState('all');
   const [topSort, setTopSort] = useState<'quantity' | 'revenue'>('quantity');
   const [topSearch, setTopSearch] = useState('');
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   // Stable per mount: keeps the range useMemo pure.
   const [now] = useState(() => new Date());
 
@@ -51,7 +50,7 @@ export default function AdminAnalytics() {
     return { range, from, to, outletId: outletId || undefined, source };
   }, [range, outletId, source, now]);
 
-  const { data, isLoading, isError, error, isFetching, live, refetch } = useAnalytics(params);
+  const { data, isLoading, isError, error, isFetching, live, refetch, dataUpdatedAt } = useAnalytics(params);
   const deltas = useAnalyticsDeltas(data?.by_day);
 
   const outletsQ = useQuery({
@@ -60,9 +59,9 @@ export default function AdminAnalytics() {
     enabled: authed,
   });
 
-  useEffect(() => {
-    if (data) setLastUpdated(new Date());
-  }, [data]);
+  // Timestamp of the last successful fetch, derived from react-query's
+  // dataUpdatedAt (no state or effect needed).
+  const lastUpdated = dataUpdatedAt ? new Date(dataUpdatedAt) : null;
 
   if (!authed) {
     return (
