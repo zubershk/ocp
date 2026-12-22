@@ -18,9 +18,9 @@ export default function BannerCarousel() {
     return () => clearInterval(timer);
   }, [next, banners.length]);
 
-  useEffect(() => {
-    setCurrent(0);
-  }, [banners.length]);
+  // No reset-on-length-change effect: the display index is modulo the length
+  // (see `current % banners.length` below), so a churn in banner count can't
+  // produce an out-of-range render.
 
   if (banners.length === 0) return null;
 
