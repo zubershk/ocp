@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Store, MapPin, Phone, Wallet, Printer, CheckCircle2, ArrowRight, ArrowLeft,
@@ -100,6 +100,11 @@ export default function DesktopOnboarding({ onComplete, initialStepId }: { onCom
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // Which prefill sources loaded: finish() must not overwrite settings it
+  // never managed to read (e.g. after a network error).
+  const prefillOkRef = useRef({ config: true, pos: true, printer: true });
+  // Serialize progress saves so rapid Continue clicks can't regress the step.
+  const stepSaveChain = useRef<Promise<unknown>>(Promise.resolve());
 
   // Pre-fill from existing config so "re-run setup" is painless. Never blocks.
   useEffect(() => {
@@ -111,6 +116,7 @@ export default function DesktopOnboarding({ onComplete, initialStepId }: { onCom
       adminFetch<{ currency?: { code?: string } }>('/api/config').catch(() => null),
     ]).then(([cfg, p, pr, pub]) => {
       if (cancelled) return;
+      prefillOkRef.current = { config: Boolean(cfg), pos: Boolean(p), printer: Boolean(pr) };
       if (cfg) {
         // jsonb fields arrive as JSON strings; preserve what we don't edit.
         const asObject = (v: unknown): Record<string, unknown> | null => {
@@ -133,7 +139,15 @@ export default function DesktopOnboarding({ onComplete, initialStepId }: { onCom
         const da = cfg.delivery_area;
         setDeliveryArea(typeof da === 'string' ? da : JSON.stringify(da ?? []));
       }
-      if (p?.pos_config) setPos(p.pos_config);
+      if (p?.pos_config) {
+        // Merge with defaults: a partial/older stored config must not crash
+        // the wizard when it reads nested fields.
+        setPos({
+          ...DEFAULT_POS_CONFIG,
+          ...p.pos_config,
+          charges: { ...DEFAULT_POS_CONFIG.charges, ...(p.pos_config.charges ?? {}) },
+        });
+      }
       if (pr?.printer_config) setPrinter({ ...DEFAULT_PRINTER, ...pr.printer_config });
       const code = pub?.currency?.code;
       if (code) setCurrency(code);
@@ -156,10 +170,13 @@ export default function DesktopOnboarding({ onComplete, initialStepId }: { onCom
     }
     const nextIdx = Math.min(STEPS.length - 1, step + 1);
     // Persist progress so quitting mid-wizard resumes here next launch.
-    adminFetch('/admin/onboarding', {
-      method: 'PUT',
-      body: JSON.stringify({ current_step: STEPS[nextIdx].id, is_complete: false }),
-    }).catch(() => undefined);
+    // Serialized: a slow earlier save must not overwrite a later step.
+    stepSaveChain.current = stepSaveChain.current.then(() =>
+      adminFetch('/admin/onboarding', {
+        method: 'PUT',
+        body: JSON.stringify({ current_step: STEPS[nextIdx].id, is_complete: false }),
+      }).catch(() => undefined)
+    );
     setStep(nextIdx);
   };
   const prev = () => {
@@ -194,37 +211,47 @@ export default function DesktopOnboarding({ onComplete, initialStepId }: { onCom
 
   const finish = async () => {
     if (saving) return;
+    // Resuming past step 1 must not bypass the required-name check.
+    if (!form.name.trim()) { setStep(1); setError('Restaurant name is required'); return; }
     setSaving(true);
     setError(null);
     try {
       // jsonb fields MUST be JSON strings (the old wizard sent plain text).
-      await adminFetch('/admin/config', {
-        method: 'PUT',
-        body: JSON.stringify({
-          name: form.name,
-          phone: form.phone,
-          address: form.address,
-          map_url: form.map_url,
-          support_phone: form.support_phone || form.phone,
-          opening_hours: JSON.stringify({ hours: form.openingHours }),
-          delivery_area: deliveryArea,
-          payment_info: JSON.stringify({
-            methods: form.paymentMethods.split(',').map((s) => s.trim()).filter(Boolean),
+      // Skip any PUT whose prefill failed - writing defaults would wipe real
+      // settings we never read.
+      if (prefillOkRef.current.config) {
+        await adminFetch('/admin/config', {
+          method: 'PUT',
+          body: JSON.stringify({
+            name: form.name,
+            phone: form.phone,
+            address: form.address,
+            map_url: form.map_url,
+            support_phone: form.support_phone || form.phone,
+            opening_hours: JSON.stringify({ hours: form.openingHours }),
+            delivery_area: deliveryArea,
+            payment_info: JSON.stringify({
+              methods: form.paymentMethods.split(',').map((s) => s.trim()).filter(Boolean),
+            }),
           }),
-        }),
-      });
+        });
+      }
       await adminFetch('/admin/business-config', {
         method: 'PUT',
         body: JSON.stringify({ order_prefix: form.prefix, tax_label: form.tax_label }),
       });
-      await adminFetch('/admin/pos/config', {
-        method: 'PUT',
-        body: JSON.stringify(pos),
-      });
-      await adminFetch('/admin/printer/config', {
-        method: 'PUT',
-        body: JSON.stringify(printer),
-      });
+      if (prefillOkRef.current.pos) {
+        await adminFetch('/admin/pos/config', {
+          method: 'PUT',
+          body: JSON.stringify(pos),
+        });
+      }
+      if (prefillOkRef.current.printer) {
+        await adminFetch('/admin/printer/config', {
+          method: 'PUT',
+          body: JSON.stringify(printer),
+        });
+      }
       // Server-authoritative flag. Only the safe boolean + step string —
       // completed_steps []string is not coerced by the SQLite layer.
       await adminFetch('/admin/onboarding', {
@@ -333,7 +360,7 @@ export default function DesktopOnboarding({ onComplete, initialStepId }: { onCom
             </div>
             <p className="text-sm text-zinc-600">Which order types do you use? You can change these later in POS Config.</p>
             <div className="mt-6 space-y-2">
-              {pos.order_types.map((ot, i) => (
+              {(pos.order_types ?? []).map((ot, i) => (
                 <label key={ot.key} className="flex items-center justify-between rounded-xl border border-zinc-500 p-3 cursor-pointer">
                   <span className="text-sm font-medium text-zinc-800">{ot.label}</span>
                   <input
@@ -433,7 +460,7 @@ export default function DesktopOnboarding({ onComplete, initialStepId }: { onCom
               >
                 <MessageCircle size={16} /> Open WhatsApp manager
               </button>
-              <p className="text-xs text-zinc-500">Scan the QR code in the manager to pair your number. The manager runs at localhost:8080.</p>
+              <p className="text-xs text-zinc-500">Scan the QR code in the manager to pair your number. If the WhatsApp gateway is running, it opens at localhost:8080.</p>
             </div>
           </div>
         );

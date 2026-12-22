@@ -1,22 +1,53 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyRound } from 'lucide-react';
 import Button from '../ui/Button';
 import Input from '../ui/Input';
-import { setAdminKey, DESKTOP_ADMIN_KEY } from '../../services/api';
+import { adminFetch, setAdminKey, DESKTOP_ADMIN_KEY } from '../../services/api';
+import { isDesktopApp } from '../../lib/desktop';
+
+const LOCK_FLAG = 'ocp_pos_locked';
+
+function isExplicitlyLocked(): boolean {
+  try { return sessionStorage.getItem(LOCK_FLAG) === '1'; } catch { return false; }
+}
 
 /** Mirrors the Admin page gate: POS needs an admin key for X-Admin-Key auth. */
 export default function PosAuthGate({ onAuthed }: { onAuthed: () => void }) {
   const [keyInput, setKeyInput] = useState('');
+  const [error, setError] = useState('');
+  const [checking, setChecking] = useState(false);
+  // Latest callback without re-running the auto-auth effect.
+  const onAuthedRef = useRef(onAuthed);
+  useEffect(() => { onAuthedRef.current = onAuthed; });
 
-  // On desktop, restore the session automatically (e.g. after
-  // `onLock`/`logout` cleared localStorage) so users aren't locked out.
-  // The real key is injected by the Electron main process.
   useEffect(() => {
-    const el = (window as unknown as { electron?: { isDesktop?: boolean } }).electron;
-    if (!el?.isDesktop) return;
+    // On desktop, unlock automatically - except after an explicit Lock,
+    // where the user asked for the key gate.
+    if (!isDesktopApp() || isExplicitlyLocked()) return;
     try { setAdminKey(DESKTOP_ADMIN_KEY); } catch {}
-    onAuthed();
-  }, [onAuthed]);
+    onAuthedRef.current();
+  }, []);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const key = keyInput.trim();
+    if (!key || checking) return;
+    setChecking(true);
+    setError('');
+    try { setAdminKey(key); } catch {}
+    try {
+      // Probe before entering the register so a wrong key is caught here
+      // instead of 401ing every call inside POS.
+      await adminFetch('/admin/config');
+      try { sessionStorage.removeItem(LOCK_FLAG); } catch {}
+      onAuthedRef.current();
+    } catch {
+      setError('That key was not accepted. Try again.');
+      setKeyInput('');
+    } finally {
+      setChecking(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-stone-100 flex items-center justify-center p-4">
@@ -26,16 +57,7 @@ export default function PosAuthGate({ onAuthed }: { onAuthed: () => void }) {
         </div>
         <h1 className="font-bold text-lg mt-4">POS terminal</h1>
         <p className="text-sm text-zinc-500 mt-1">On desktop this unlocks automatically; otherwise enter a staff admin key.</p>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (keyInput.trim()) {
-              try { setAdminKey(keyInput.trim()); } catch {}
-              onAuthed();
-            }
-          }}
-          className="mt-6 text-left space-y-3"
-        >
+        <form onSubmit={submit} className="mt-6 text-left space-y-3">
           <Input
             label="Admin key"
             type="password"
@@ -44,8 +66,9 @@ export default function PosAuthGate({ onAuthed }: { onAuthed: () => void }) {
             placeholder="paste staff key"
             autoComplete="off"
           />
-          <Button type="submit" className="w-full" disabled={!keyInput.trim()}>
-            Open register
+          {error && <p className="text-xs text-red-600">{error}</p>}
+          <Button type="submit" className="w-full" disabled={!keyInput.trim() || checking}>
+            {checking ? 'Checking…' : 'Open register'}
           </Button>
         </form>
       </div>
