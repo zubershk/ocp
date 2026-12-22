@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Calendar, Clock, Users, CheckCircle } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
-import { useOutletNames, useDeliveryHours, useRestaurantPhone } from '../context/RestaurantContext';
+import { useOutletNames, useRestaurantPhone } from '../context/RestaurantContext';
 import { apiPost } from '../services/api';
 
 const slots = ['11:00 AM','12:00 PM','1:00 PM','2:00 PM','3:00 PM','4:00 PM','6:00 PM','7:00 PM','8:00 PM','9:00 PM','10:00 PM','11:00 PM'];
@@ -9,7 +9,6 @@ const slots = ['11:00 AM','12:00 PM','1:00 PM','2:00 PM','3:00 PM','4:00 PM','6:
 export default function Reservations(){
   const { push } = useToast();
   const outletNames = useOutletNames();
-  const deliveryHours = useDeliveryHours();
   const restaurantPhone = useRestaurantPhone();
   const [done,setDone]=useState(false);
   const [sending,setSending]=useState(false);

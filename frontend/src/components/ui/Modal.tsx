@@ -25,7 +25,7 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
   const contentRef = useRef<HTMLDivElement>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useEffect(() => { onCloseRef.current = onClose; });
   const titleId = useId();
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
@@ -94,7 +94,7 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
   const titleId = useId();
 
   const sheetCloseRef = useRef(onClose);
-  sheetCloseRef.current = onClose;
+  useEffect(() => { sheetCloseRef.current = onClose; });
 
   useEffect(() => {
     if (!open) return;

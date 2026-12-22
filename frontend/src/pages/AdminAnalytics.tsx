@@ -38,9 +38,10 @@ export default function AdminAnalytics() {
   const [topSort, setTopSort] = useState<'quantity' | 'revenue'>('quantity');
   const [topSearch, setTopSearch] = useState('');
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  // Stable per mount: keeps the range useMemo pure.
+  const [now] = useState(() => new Date());
 
   const params = useMemo(() => {
-    const now = new Date();
     let from: string | undefined, to: string | undefined;
     const toStr = format(now, 'yyyy-MM-dd');
     if (range === '7d') from = format(new Date(now.getTime() - 6 * 86400000), 'yyyy-MM-dd');
@@ -48,7 +49,7 @@ export default function AdminAnalytics() {
     else if (range === '90d') from = format(new Date(now.getTime() - 89 * 86400000), 'yyyy-MM-dd');
     to = toStr;
     return { range, from, to, outletId: outletId || undefined, source };
-  }, [range, outletId, source]);
+  }, [range, outletId, source, now]);
 
   const { data, isLoading, isError, error, isFetching, live, refetch } = useAnalytics(params);
   const deltas = useAnalyticsDeltas(data?.by_day);
@@ -300,7 +301,7 @@ export default function AdminAnalytics() {
                   tabIndex={0}
                   aria-label={`${String(h.hour).padStart(2,'0')}:00 — ${h.orders} orders`}
                   title={`${String(h.hour).padStart(2,'0')}:00 — ${h.orders} orders`}
-                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); (e.target as HTMLElement).title && alert((e.target as HTMLElement).title); } }}
+                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const title = (e.target as HTMLElement).title; if (title) alert(title); } }}
                   className="aspect-square min-h-[44px] min-w-[44px] p-1 sm:p-0 rounded flex items-center justify-center text-xs sm:text-[11px] font-mono focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 cursor-pointer"
                   style={{ backgroundColor: `hsl(var(--primary) / ${h.orders ? 0.15 + 0.85 * (h.orders / maxHourOrders) : 0.06})`, color: h.orders / maxHourOrders > 0.5 ? 'hsl(var(--primary-foreground))' : 'hsl(var(--foreground))' }}
                 >
