@@ -167,8 +167,8 @@ export default function AdminCombos() {
 
   // ---- derived ---------------------------------------------------------
 
-  const menuItems = menuQuery.data?.items ?? [];
-  const categories = menuQuery.data?.categories ?? [];
+  const menuItems = useMemo(() => menuQuery.data?.items ?? [], [menuQuery.data]);
+  const categories = useMemo(() => menuQuery.data?.categories ?? [], [menuQuery.data]);
 
   const categoryName = useCallback(
     (categoryId: number) => categories.find((c) => c.id === categoryId)?.name ?? '',

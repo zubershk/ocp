@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
 import { CartItem, ComboSelectionItem, MenuItem } from '../types';
 import { cartService } from '../services/cartService';
 import { useCrusts } from './CrustContext';
@@ -82,14 +82,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
     } catch { /* ignore */ }
   };
   const setCoupon = (code: string, discount: number, subtotalAtApply: number) => persistCoupon({ code, discount, subtotalAtApply });
-  const clearCoupon = () => persistCoupon({ code: '', discount: 0, subtotalAtApply: 0 });
+  const clearCoupon = useCallback(() => persistCoupon({ code: '', discount: 0, subtotalAtApply: 0 }), []);
   const count = items.reduce((a,b)=>a+b.quantity,0);
   const subtotal = items.reduce((a,b)=>a+b.subtotal,0);
   // A coupon's discount is tied to the subtotal it was validated against.
   // If the cart changes, drop the code rather than show/submit a stale discount.
   useEffect(() => {
     if (coupon.code && Math.abs(coupon.subtotalAtApply - subtotal) > 0.01) clearCoupon();
-  }, [subtotal, coupon.code]);
+  }, [subtotal, coupon.code, coupon.subtotalAtApply, clearCoupon]);
   const clear = ()=> { setItems([]); clearCoupon(); };
   return <CartContext.Provider value={{ items, addItem, addCombo, updateQty, removeItem, clear, count, subtotal, couponCode: coupon.code, couponDiscount: coupon.discount, setCoupon, clearCoupon }}>{children}</CartContext.Provider>;
 }

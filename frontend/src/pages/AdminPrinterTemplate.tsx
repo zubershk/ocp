@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -183,6 +183,7 @@ export default function AdminPrinterTemplate() {
   const [authed] = useState(() => getAdminKey().length > 0);
   const qc = useQueryClient();
   const toast = useToast();
+  const { push } = toast;
   const navigate = useNavigate();
   const [restaurantAddress, setRestaurantAddress] = useState('');
   const [restaurantName, setRestaurantName] = useState('');
@@ -198,14 +199,14 @@ export default function AdminPrinterTemplate() {
   const isInitialLoad = useRef(true);
   const prevFormRef = useRef<string>('');
 
-  const handleAuthError = (e: unknown) => {
+  const handleAuthError = useCallback((e: unknown) => {
     const is401 = (e as { status?: number })?.status === 401 || (e instanceof Error && e.message.includes('401'));
     if (is401) {
       setAdminKey('');
-      toast.push({ type: 'error', title: 'Admin key invalid. Please sign in again.' });
+      push({ type: 'error', title: 'Admin key invalid. Please sign in again.' });
       window.location.href = '/admin';
     }
-  };
+  }, [push]);
 
   const settingsQuery = useQuery({
     queryKey: ['admin-printer-template'],
@@ -220,9 +221,9 @@ export default function AdminPrinterTemplate() {
     if (settingsQuery.data) setForm(settingsQuery.data);
     if (settingsQuery.error) {
       handleAuthError(settingsQuery.error);
-      toast.push({ type: 'error', title: settingsQuery.error.message || 'Failed to load printer template config' });
+      push({ type: 'error', title: settingsQuery.error.message || 'Failed to load printer template config' });
     }
-  }, [settingsQuery.data, settingsQuery.error]);
+  }, [settingsQuery.data, settingsQuery.error, handleAuthError, push]);
 
   // Fetch restaurant info from config
   useEffect(() => {
@@ -307,7 +308,10 @@ export default function AdminPrinterTemplate() {
     setForm(next);
   };
 
-  // Auto-save: debounced save on any form change (skip initial load)
+  // Auto-save: debounced save on any form change (skip initial load).
+  // saveMut is read through a ref so the effect doesn't re-run every render.
+  const saveMutRef = useRef(saveMut);
+  useEffect(() => { saveMutRef.current = saveMut; });
   useEffect(() => {
     if (!authed || !settingsQuery.data) return;
     const formStr = JSON.stringify(form);
@@ -321,12 +325,12 @@ export default function AdminPrinterTemplate() {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     setSaveStatus('saving');
     saveTimerRef.current = setTimeout(() => {
-      saveMut.mutate(form);
+      saveMutRef.current.mutate(form);
     }, 1500);
     return () => {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
-  }, [form]);
+  }, [form, authed, settingsQuery.data]);
 
   const updateField = <K extends keyof PrinterTemplateConfig>(key: K, value: PrinterTemplateConfig[K]) => {
     setFormWithUndo((prev) => ({ ...prev, [key]: value }));

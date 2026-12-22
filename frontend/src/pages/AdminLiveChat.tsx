@@ -85,7 +85,7 @@ export default function AdminLiveChat() {
     },
   });
 
-  const conversations = convQuery.data ?? [];
+  const conversations = useMemo(() => convQuery.data ?? [], [convQuery.data]);
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return conversations;

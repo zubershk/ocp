@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
@@ -175,8 +175,8 @@ export default function AdminHomepage() {
   }, [settingsQuery.data]);
 
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(savedForm), [form, savedForm]);
-  const isChanged = (key: keyof HomepageSettings) => JSON.stringify(form[key]) !== JSON.stringify(savedForm[key]);
-  const changedCount = (fields: SettingField[]) => fields.filter((f) => isChanged(f.key)).length;
+  const isChanged = useCallback((key: keyof HomepageSettings) => JSON.stringify(form[key]) !== JSON.stringify(savedForm[key]), [form, savedForm]);
+  const changedCount = useCallback((fields: SettingField[]) => fields.filter((f) => isChanged(f.key)).length, [isChanged]);
 
   const revert = (key: keyof HomepageSettings) => {
     setForm((prev) => ({ ...prev, [key]: savedForm[key] }));
@@ -224,12 +224,12 @@ export default function AdminHomepage() {
   }, [query]);
 
   const searching = query.trim().length > 0;
-  const sectionsFor = (tabId: string) => searching ? matchesQuery(tabId) : ALL_SECTIONS.filter((s) => TAB_GROUPS.find((t) => t.id === tabId)?.sections.includes(s.id));
-  useEffect(() => { if (!searching) return; if (sectionsFor(activeTab).length > 0) return; const other = TAB_GROUPS.find((t) => sectionsFor(t.id).length > 0); if (other) setActiveTab(other.id); }, [query, activeTab]);
+  const sectionsFor = useCallback((tabId: string) => searching ? matchesQuery(tabId) : ALL_SECTIONS.filter((s) => TAB_GROUPS.find((t) => t.id === tabId)?.sections.includes(s.id)), [searching, matchesQuery]);
+  useEffect(() => { if (!searching) return; if (sectionsFor(activeTab).length > 0) return; const other = TAB_GROUPS.find((t) => sectionsFor(t.id).length > 0); if (other) setActiveTab(other.id); }, [query, activeTab, searching, sectionsFor]);
 
   const visibleSections = sectionsFor(activeTab);
   const visibleFieldCount = visibleSections.reduce((n, s) => n + s.fields.length, 0);
-  const totalChangedCount = useMemo(() => ALL_SECTIONS.reduce((n, s) => n + changedCount(s.fields), 0), [form, savedForm]);
+  const totalChangedCount = useMemo(() => ALL_SECTIONS.reduce((n, s) => n + changedCount(s.fields), 0), [changedCount]);
 
   const tabStats = (tabId: string) => { const sections = ALL_SECTIONS.filter((s) => TAB_GROUPS.find((t) => t.id === tabId)?.sections.includes(s.id)); return { count: sections.reduce((n, s) => n + s.fields.length, 0), changed: sections.reduce((n, s) => n + changedCount(s.fields), 0), matches: searching ? sectionsFor(tabId).reduce((n, s) => n + s.fields.length, 0) : 0 }; };
 
