@@ -4,6 +4,7 @@ name: Desktop Smoke
 # only builds the bundle, which previously let IPC/routing/SQLite startup
 # regressions ship green. Nightly + on release tags + manual dispatch.
 on:
+  workflow_call:
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
@@ -58,13 +59,24 @@ jobs:
             $deadline = (Get-Date).AddSeconds(90)
             $ok = $false
             while ((Get-Date) -lt $deadline) {
+              if ($proc.HasExited) { throw "packaged app exited early (code $($proc.ExitCode))" }
               try {
                 $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8090/health -TimeoutSec 3
                 if ($r.StatusCode -eq 200) { $ok = $true; break }
               } catch { Start-Sleep -Seconds 2 }
             }
             if (!$ok) { throw "bot health endpoint did not become ready within 90s" }
+            if ($proc.HasExited) { throw "packaged app exited after becoming healthy" }
+            # The embedded bot serving /health is not enough: the SPA must
+            # actually be served so a blank window fails the smoke.
+            $spa = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8090/ -TimeoutSec 10
+            if ($spa.StatusCode -ne 200 -or $spa.Content -notmatch 'id="root"') { throw "SPA not served by the packaged app" }
             Write-Output "packaged app healthy (pid $($proc.Id))"
+          } catch {
+            Write-Output "SMOKE FAILURE: $_"
+            $log = Join-Path $env:APPDATA 'OCP\logs\app.log'
+            if (Test-Path $log) { Write-Output '--- app.log (tail) ---'; Get-Content $log -Tail 80 }
+            throw
           } finally {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
             Get-Process bot-ocp -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
