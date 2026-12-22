@@ -6,18 +6,23 @@ type SitePage = { slug?: string; title?: string; body?: string; published?: bool
 
 export default function PublicPage() {
   const { slug } = useParams<{ slug: string }>();
-  const [page, setPage] = useState<SitePage | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  // The fetched page is stored together with the slug it belongs to, so
+  // "loading" is derived: it is true whenever the stored result is for a
+  // different slug (or nothing has loaded yet). No setState in the effect
+  // body is needed for the loading/error reset.
+  const [result, setResult] = useState<{ slug: string; page: SitePage | null; err: string | null } | null>(null);
+
+  const currentSlug = slug ?? '';
+  const loading = result == null || result.slug !== currentSlug;
+  const page = loading ? null : result.page;
+  const err = loading ? null : result.err;
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setErr(null);
-    apiGet<SitePage>(`/api/site-pages/${encodeURIComponent(slug ?? '')}`)
-      .then((p) => { if (!cancelled) setPage(p); })
-      .catch(() => { if (!cancelled) setErr('Page not found.'); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+    const requested = slug ?? '';
+    apiGet<SitePage>(`/api/site-pages/${encodeURIComponent(requested)}`)
+      .then((p) => { if (!cancelled) setResult({ slug: requested, page: p, err: null }); })
+      .catch(() => { if (!cancelled) setResult({ slug: requested, page: null, err: 'Page not found.' }); });
     return () => { cancelled = true; };
   }, [slug]);
 

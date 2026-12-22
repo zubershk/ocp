@@ -65,14 +65,16 @@ export default function Account() {
   useEffect(() => {
     if (!loading && !customer) nav('/r/login?redirect=/r/account', { replace: true });
   }, [loading, customer, nav]);
-  useEffect(() => {
-    if (customer) {
-      setSettingsName(customer.name || '');
-      setSettingsEmail(customer.email || '');
-      setSettingsPhone(customer.phone || '');
-      setSettingsAddress(customer.default_address || '');
-    }
-  }, [customer]);
+  // Re-sync the settings form when the customer changes (e.g. after login),
+  // adjusted during render instead of from an effect.
+  const [syncedCustomer, setSyncedCustomer] = useState<typeof customer | undefined>(undefined);
+  if (customer && customer !== syncedCustomer) {
+    setSyncedCustomer(customer);
+    setSettingsName(customer.name || '');
+    setSettingsEmail(customer.email || '');
+    setSettingsPhone(customer.phone || '');
+    setSettingsAddress(customer.default_address || '');
+  }
 
   if (loading) return <div className="max-w-3xl mx-auto px-4 py-12 text-center text-sm text-zinc-500">Loading...</div>;
   if (!customer) return null;

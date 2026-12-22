@@ -31,7 +31,13 @@ export default function AddressAutocomplete({ value, onChange, placeholder = 'St
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { setQuery(value); }, [value]);
+  // Mirror the incoming value during render (React's documented pattern)
+  // instead of clearing/setting state from an effect.
+  const [lastValue, setLastValue] = useState(value);
+  if (lastValue !== value) {
+    setLastValue(value);
+    setQuery(value);
+  }
 
   useEffect(() => {
     const h = (e: MouseEvent) => {

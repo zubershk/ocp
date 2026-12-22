@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShieldCheck, Bike, Store, Banknote, Smartphone, User, LogIn, MapPin, CreditCard, ShoppingBag, ArrowRight } from 'lucide-react';
 import { useCart } from '../context/CartContext';
@@ -80,17 +80,19 @@ export default function Checkout() {
           { id: 'upi' as const, label: 'UPI on Delivery', icon: Smartphone },
         ];
 
-  useEffect(() => {
-    if (customer) {
-      setForm((f) => ({
-        ...f,
-        name: f.name || customer.name || '',
-        phone: f.phone || customer.phone || '',
-        email: f.email || (customer.email ?? ''),
-        address: f.address || (customer.default_address ?? ''),
-      }));
-    }
-  }, [customer]);
+  // Merge customer details into the form when the customer loads or changes,
+  // adjusted during render instead of from an effect.
+  const [syncedCustomer, setSyncedCustomer] = useState<typeof customer | undefined>(undefined);
+  if (customer && customer !== syncedCustomer) {
+    setSyncedCustomer(customer);
+    setForm((f) => ({
+      ...f,
+      name: f.name || customer.name || '',
+      phone: f.phone || customer.phone || '',
+      email: f.email || (customer.email ?? ''),
+      address: f.address || (customer.default_address ?? ''),
+    }));
+  }
 
   // Auto-scroll to the first error is handled in onSubmit, where the errors
   // for the submitted form are known exactly once.
