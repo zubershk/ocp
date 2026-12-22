@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { adminFetch, getAdminKey, setAdminKey } from '../services/api';
+import { adminFetch, getAdminKey, setAdminKey, ADMIN_KEY_CHANGED_EVENT } from '../services/api';
+import { isDesktopApp } from '../lib/desktop';
 import {
   posApi,
   getPosOutletId,
@@ -55,11 +56,19 @@ export default function POS() {
   const [authed, setAuthed] = useState(() => getAdminKey().length > 0);
   // Idle auto-lock for web/PWA tills. The desktop app auto-restores its
   // install key on mount, so locking there would instantly re-auth.
-  const isDesktopApp = typeof window !== 'undefined' &&
-    Boolean((window as unknown as { electron?: { isDesktop?: boolean } }).electron?.isDesktop);
+  const isDesktop = isDesktopApp();
+  // Follow key changes made elsewhere (sign-out, 401 handling) so POS doesn't
+  // stay "authed" against a key that no longer exists.
+  useEffect(() => {
+    const onKeyChanged = (e: Event) => {
+      if (((e as CustomEvent).detail as string | undefined) === '') setAuthed(false);
+    };
+    window.addEventListener(ADMIN_KEY_CHANGED_EVENT, onKeyChanged);
+    return () => window.removeEventListener(ADMIN_KEY_CHANGED_EVENT, onKeyChanged);
+  }, []);
   const lastActivityRef = useRef(0);
   useEffect(() => {
-    if (!authed || isDesktopApp) return;
+    if (!authed || isDesktop) return;
     lastActivityRef.current = Date.now();
     const IDLE_LOCK_MS = 15 * 60 * 1000;
     const bump = () => { lastActivityRef.current = Date.now(); };
@@ -75,7 +84,7 @@ export default function POS() {
       events.forEach((e) => window.removeEventListener(e, bump));
       clearInterval(timer);
     };
-  }, [authed, isDesktopApp]);
+  }, [authed, isDesktop]);
   const [outletId, setOutletId] = useState<number | null>(() => getPosOutletId());
   const [cart, setCart] = useState<CartLine[]>([]);
   const [orderType, setOrderType] = useState<PosOrderType>('dine_in');
@@ -414,7 +423,7 @@ const canManageTables = ['owner', 'manager'].includes(role);
         resetSale();
       }}
       onHeld={() => setHoldOpen(true)}
-      onLock={() => { try { setAdminKey(''); } catch {} setAuthed(false); }}
+      onLock={() => { try { sessionStorage.setItem('ocp_pos_locked', '1'); setAdminKey(''); } catch {} setAuthed(false); }}
       online={online}
       billNo={orderId ? `#${orderId}` : null}
       kotNo={null}

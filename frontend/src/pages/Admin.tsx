@@ -8,6 +8,7 @@ import {
   Activity, IndianRupee,
 } from 'lucide-react';
 import { adminFetch, getAdminKey, setAdminKey, apiGet, DESKTOP_ADMIN_KEY } from '../services/api';
+import { isDesktopApp } from '../lib/desktop';
 import { useCountUp } from '../hooks/useCountUp';
 import { useRealtime } from '../context/RealtimeContext';
 import { useToast } from '../context/ToastContext';
@@ -106,8 +107,7 @@ export default function Admin() {
   // Desktop app: the main process holds a per-install admin key and injects
   // it into requests; the renderer only marks the session as authed.
   useEffect(() => {
-    const el = (window as unknown as { electron?: { isDesktop?: boolean } }).electron;
-    if (!el?.isDesktop) return;
+    if (!isDesktopApp()) return;
     setAdminKey(DESKTOP_ADMIN_KEY);
     setAuthed(true);
   }, []);
@@ -191,7 +191,16 @@ export default function Admin() {
         // Fall back to defaults
       }
 
-      const paperWidth = printerQuery.data?.printer_config?.paper_width || template?.paper_width || 80;
+      let paperWidth = printerQuery.data?.printer_config?.paper_width || template?.paper_width;
+      if (!paperWidth) {
+        // The printer query may not have loaded yet; receipts for a 58mm
+        // printer would otherwise be clipped at 80mm.
+        try {
+          const pc = await adminFetch<{ printer_config?: { paper_width: number } }>('/admin/printer/config');
+          paperWidth = pc.printer_config?.paper_width;
+        } catch { /* keep the fallback */ }
+      }
+      paperWidth = paperWidth || 80;
       const el = (window as unknown as { electron?: { printReceipt?: (html: string, options?: { silent?: boolean; printBackground?: boolean; deviceName?: string }) => Promise<{ ok: boolean; error?: string }> } }).electron;
       const isDesktop = !!el?.printReceipt;
 
@@ -219,7 +228,7 @@ export default function Admin() {
             // Wrap on word boundaries so long dish names are never cut
             // mid-word. `name` is escaped AFTER wrapping (don't break tags).
             const wrapped = wrapLabel(name, nameWidth);
-            lines.push(`${esc(wrapped[0].padEnd(nameWidth))} ${String(qty).padStart(3)} ${currencySymbol}${price.toFixed(2).padStart(7)}`);
+            lines.push(`${esc(wrapped[0]).padEnd(nameWidth)} ${String(qty).padStart(3)} ${currencySymbol}${price.toFixed(2).padStart(7)}`);
             for (const chunk of wrapped.slice(1)) {
               lines.push(`${indent}${esc(chunk)}`);
             }
@@ -292,7 +301,7 @@ export default function Admin() {
           } else if (el.type === 'spacer') {
             bodyHtml += `<div style="height:${(el.spacer_lines || 2) * 10}px;"></div>`;
           } else if (el.type === 'qr') {
-            bodyHtml += `<div style="text-align:center;margin:${marginTop}px 0 ${marginBottom}px 0;font-size:9px;">[QR: ${esc(replaceVars(el.qr_value || el.text || ''))}]</div>`;
+            bodyHtml += `<div style="text-align:center;margin:${marginTop}px 0 ${marginBottom}px 0;font-size:9px;">[QR: ${replaceVars(esc(el.qr_value || el.text || ''))}]</div>`;
           } else {
             // text
             const rawText = el.text || '';
@@ -344,17 +353,18 @@ export default function Admin() {
         const result = await el!.printReceipt!(bodyHtml, { silent: true, printBackground: true });
         if (!result.ok) {
           toast.push({ type: 'error', title: 'Print failed', message: result.error || 'Could not print receipt' });
+          return false;
         }
-        return;
+        return true;
       }
 
       // Non-desktop fallback: open a print preview window.
       // `noopener` prevents the print window from reaching window.opener
       // (it shares origin); `noreferrer`. bodyHtml is HTML-escaped above.
-      const w = window.open('', '_blank', 'width=400,height=600,noopener,noreferrer');
+      const w = window.open('', '_blank', 'width=400,height=600');
       if (!w) {
         toast.push({ type: 'error', title: 'Popup blocked', message: 'Please allow popups for this site to print receipts' });
-        return;
+        return false;
       }
       w.opener = null;
       w.document.write(`<!DOCTYPE html><html><head><title>Receipt ${esc(order.order_number || '')}</title>
@@ -380,12 +390,17 @@ export default function Admin() {
   }
 </style></head><body>
 ${bodyHtml}
-<script>window.onload = function() { window.print(); }</script>
 </body></html>`);
       w.document.close();
+      // The app CSP (script-src 'self') blocks an inline print script, so
+      // trigger the print dialog from the opener instead.
+      w.focus();
+      setTimeout(() => { try { w.print(); } catch { /* window closed */ } }, 300);
+      return true;
     } catch (e) {
       console.error('Print failed:', e);
       toast.push({ type: 'error', title: 'Print failed', message: 'Could not print receipt' });
+      return false;
     }
   };
 
@@ -405,8 +420,8 @@ ${bodyHtml}
         if (soundOn) playOrderPing();
         const pc = printerQuery.data?.printer_config;
         if (pc && pc.auto_print && pc.printer_type !== 'none') {
-          printOrderReceipt(id).catch(() => {
-            toast.push({ type: 'error', title: 'Auto-print failed', message: 'Could not send receipt to configured printer' });
+          printOrderReceipt(id).then((ok) => {
+            if (!ok) toast.push({ type: 'error', title: 'Auto-print failed', message: 'Could not send receipt to configured printer' });
           });
         }
       }
@@ -547,10 +562,14 @@ ${bodyHtml}
   // Re-run desktop auto-auth when key changes / after sign-out so desktop
   // users aren't stranded on the key gate.
   useEffect(() => {
-    const reauth = () => {
-      const el = (window as unknown as { electron?: { isDesktop?: boolean } }).electron;
-      if (!el?.isDesktop) return;
-      setAdminKey(DESKTOP_ADMIN_KEY);
+    const reauth = (e: Event) => {
+      const detail = (e as CustomEvent).detail as string | undefined;
+      // Explicit sign-out (empty key) must not be fought by auto-auth.
+      if (detail === '') return;
+      if (!isDesktopApp()) return;
+      // Never call setAdminKey here: it re-dispatches this same event and
+      // would recurse until a stack overflow.
+      if (getAdminKey() !== DESKTOP_ADMIN_KEY) setAdminKey(DESKTOP_ADMIN_KEY);
       setAuthed(true);
     };
     window.addEventListener('ocp-admin-key-changed', reauth);
