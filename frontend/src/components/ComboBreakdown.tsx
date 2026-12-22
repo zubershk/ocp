@@ -7,11 +7,7 @@
  * what to prepare.
  */
 
-export interface ComboPick {
-  name: string;
-  size?: string;
-  quantity: number;
-}
+import type { ComboPick } from './comboPicks';
 
 export function ComboBreakdown({
   picks,
@@ -39,14 +35,4 @@ export function ComboBreakdown({
       ))}
     </ul>
   );
-}
-
-/** Normalises the two shapes the API uses for a combo breakdown. */
-export function toComboPicks(
-  raw: { name?: string; size?: string; quantity?: number }[] | undefined | null,
-): ComboPick[] {
-  if (!raw) return [];
-  return raw
-    .filter((p) => (p.quantity ?? 0) > 0)
-    .map((p) => ({ name: p.name ?? '', size: p.size ?? '', quantity: p.quantity ?? 0 }));
 }
