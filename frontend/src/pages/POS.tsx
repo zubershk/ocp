@@ -85,12 +85,14 @@ export default function POS() {
       clearInterval(timer);
     };
   }, [authed, isDesktop]);
+  const heldKey = (id: number | null) => `ocp_pos_held:${id ?? 'default'}`;
+  const orderKey = (id: number | null) => `ocp_pos_order:${id ?? 'default'}`;
   const [outletId, setOutletId] = useState<number | null>(() => getPosOutletId());
   const [cart, setCart] = useState<CartLine[]>([]);
   const [orderType, setOrderType] = useState<PosOrderType>('dine_in');
   const [tableId, setTableId] = useState(0);
-  const [orderId, setOrderId] = useState<number | null>(null);
-  const [held, setHeld] = useState<HeldOrder[]>([]);
+  const [orderId, setOrderId] = useState<number | null>(() => loadJSON<number | null>(orderKey(getPosOutletId()), null));
+  const [held, setHeld] = useState<HeldOrder[]>(() => loadJSON<HeldOrder[]>(heldKey(getPosOutletId()), []));
   const [payments, setPayments] = useState<RecordedPayment[]>([]);
   const [duePaise, setDuePaise] = useState<number | null>(null);
   const [overpaidPaise, setOverpaidPaise] = useState(0);
@@ -167,12 +169,11 @@ const canManageTables = ['owner', 'manager'].includes(role);
   const outletName = outletsQuery.data?.find(o => o.id === outletId)?.name ?? null;
   const { config, isFallback, error: configError, currencySymbol: posCurrencySymbol } = usePosConfig();
   const activeOrderTypes = useMemo(() => config.order_types.filter(o => o.active), [config.order_types]);
-  // Sync container default from config (once, when config loads, if not dirty)
-  useEffect(() => {
-    if (config.charges.container_default !== containerCharge && cart.length === 0 && orderId == null) {
-      setContainerCharge(config.charges.container_default);
-    }
-  }, [config.charges.container_default, containerCharge, cart.length, orderId]);
+  // Sync container default from config (once, when config loads, if not dirty).
+  // Adjusted during render (React's documented pattern) instead of an effect.
+  if (config.charges.container_default !== containerCharge && cart.length === 0 && orderId == null) {
+    setContainerCharge(config.charges.container_default);
+  }
   // Apply POS accent token reactively
   useEffect(() => {
     const root = document.querySelector('.pos') as HTMLElement | null;
@@ -181,19 +182,21 @@ const canManageTables = ['owner', 'manager'].includes(role);
       root.style.setProperty('--pos-accent-hover', config.ui.pos_accent);
     }
   }, [config.ui.pos_accent]);
-  // Keep orderType in sync with config's active order types
-  useEffect(() => {
-    if (activeOrderTypes.length && !activeOrderTypes.find(o => o.key === orderType)) {
-      const first = activeOrderTypes[0]?.key as PosOrderType | undefined;
-      if (first) setOrderType(first);
-    }
-  }, [activeOrderTypes, orderType]);
+  // Keep orderType in sync with config's active order types (during render).
+  if (activeOrderTypes.length && !activeOrderTypes.find(o => o.key === orderType)) {
+    const first = activeOrderTypes[0]?.key as PosOrderType | undefined;
+    if (first) setOrderType(first);
+  }
 
-  const heldKey = (id: number | null) => `ocp_pos_held:${id ?? 'default'}`;
-  const orderKey = (id: number | null) => `ocp_pos_order:${id ?? 'default'}`;
-  useEffect(() => { setHeld(loadJSON<HeldOrder[]>(heldKey(outletId), [])); }, [outletId]);
+  // Load the per-outlet held orders / current order when the outlet changes,
+  // adjusted during render instead of from an effect.
+  const [outletSnapshot, setOutletSnapshot] = useState(outletId);
+  if (outletSnapshot !== outletId) {
+    setOutletSnapshot(outletId);
+    setHeld(loadJSON<HeldOrder[]>(heldKey(outletId), []));
+    setOrderId(loadJSON<number | null>(orderKey(outletId), null));
+  }
   useEffect(() => { saveJSON(heldKey(outletId), held); }, [outletId, held]);
-  useEffect(() => { setOrderId(loadJSON<number | null>(orderKey(outletId), null)); }, [outletId]);
   useEffect(() => { if (orderId != null) saveJSON(orderKey(outletId), orderId); }, [orderId, outletId]);
   // Authoritative payment state comes from the server ledger, never from
   // local arithmetic. localStorage is recovery only, overwritten on resync.
@@ -223,12 +226,25 @@ const canManageTables = ['owner', 'manager'].includes(role);
       return null;
     }
   }, []);
+  // Recover persisted payment state when the order changes (adjusted during
+  // render), then resync with the server ledger from an effect.
+  const [ledgerOrderId, setLedgerOrderId] = useState<number | null | undefined>(undefined);
+  if (ledgerOrderId !== orderId) {
+    setLedgerOrderId(orderId);
+    if (orderId == null) {
+      setPayments([]); setDuePaise(null); setOverpaidPaise(0); setLedgerReady(true);
+    } else {
+      const saved = loadJSON<{ due: number | null; overpaid: number; payments: RecordedPayment[] }>(PAYMENTS_KEY(orderId), { due: null, overpaid: 0, payments: [] });
+      setPayments(saved.payments); setDuePaise(saved.due ?? null); setOverpaidPaise(saved.overpaid ?? 0);
+      setLedgerReady(false);
+    }
+  }
   useEffect(() => {
-    if (orderId == null) { setPayments([]); setDuePaise(null); setOverpaidPaise(0); setLedgerReady(true); return; }
-    const saved = loadJSON<{ due: number | null; overpaid: number; payments: RecordedPayment[] }>(PAYMENTS_KEY(orderId), { due: null, overpaid: 0, payments: [] });
-    setPayments(saved.payments); setDuePaise(saved.due ?? null); setOverpaidPaise(saved.overpaid ?? 0);
-    setLedgerReady(false);
-    void resyncLedger(orderId);
+    if (orderId == null) return;
+    // Defer the network call out of the commit phase: resyncLedger applies
+    // server state, which should never happen synchronously inside an effect.
+    const t = setTimeout(() => void resyncLedger(orderId), 0);
+    return () => clearTimeout(t);
   }, [orderId, resyncLedger]);
   useEffect(() => { if (orderId != null) saveJSON(PAYMENTS_KEY(orderId), { due: duePaise, overpaid: overpaidPaise, payments }); }, [orderId, duePaise, overpaidPaise, payments]);
 
@@ -441,9 +457,12 @@ const canManageTables = ['owner', 'manager'].includes(role);
   const order: PosOrder | undefined = orderQuery.data;
 
   // Sync local form state from the authoritative server order when it loads /
-  // refreshes (don't clobber in-progress edits on a brand-new sale).
-  useEffect(() => {
-    if (order == null) return;
+  // refreshes (don't clobber in-progress edits on a brand-new sale). Adjusted
+  // during render; react-query's structural sharing keeps the identity stable
+  // when the data is unchanged, so a refetch of the same order does nothing.
+  const [syncedOrder, setSyncedOrder] = useState<PosOrder | undefined>(undefined);
+  if (order != null && order !== syncedOrder) {
+    setSyncedOrder(order);
     if (order.order_type) setOrderType(order.order_type as PosOrderType);
     if (order.table_id != null) setTableId(order.table_id ?? 0);
     if (order.guest_count != null) setGuestCount(order.guest_count);
@@ -457,20 +476,24 @@ const canManageTables = ['owner', 'manager'].includes(role);
     if (order.tip_amount != null) setTip(order.tip_amount);
     setIsComplimentary(order.is_complimentary === true);
     if (order.advance_at) { setIsAdvance(true); setAdvanceAt(order.advance_at.slice(0, 16)); }
-  }, [order]);
+  }
   // Stale persisted order (e.g. saved against a different database):
   // a 404 means the order is gone, so drop the id and start fresh
   // instead of refetching a ghost on every load.
-  useEffect(() => {
-    if (orderId == null || !orderQuery.error) return;
-    if (posErrorMessage(orderQuery.error as Error).status !== 404) return;
-    try {
-      localStorage.removeItem(orderKey(outletId));
-      localStorage.removeItem(PAYMENTS_KEY(orderId));
-    } catch {}
+  const staleOrderId = orderId != null && orderQuery.error != null && posErrorMessage(orderQuery.error as Error).status === 404 ? orderId : null;
+  const [droppedOrderId, setDroppedOrderId] = useState<number | null>(null);
+  if (staleOrderId != null && droppedOrderId !== staleOrderId) {
+    setDroppedOrderId(staleOrderId);
     setOrderId(null);
     setNotice('The saved order no longer exists — started a new sale.');
-  }, [orderId, outletId, orderQuery.error]);
+  }
+  useEffect(() => {
+    if (droppedOrderId == null) return;
+    try {
+      localStorage.removeItem(orderKey(outletId));
+      localStorage.removeItem(PAYMENTS_KEY(droppedOrderId));
+    } catch { /* ignore */ }
+  }, [droppedOrderId, outletId]);
   const serverHeldQuery = useQuery({
     queryKey: ['pos-held', outletId],
     queryFn: () => posApi.getHeldOrders(),
