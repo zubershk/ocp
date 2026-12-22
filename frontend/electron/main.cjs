@@ -29,6 +29,8 @@ function setupLogging() {
       if (fs.statSync(logFile).size > 5 * 1024 * 1024) fs.renameSync(logFile, logFile + '.1');
     } catch {}
     const stream = fs.createWriteStream(logFile, { flags: 'a' });
+    // Disk-full/EPIPE must not crash the app through an unhandled 'error'.
+    stream.on('error', () => {});
     for (const level of ['log', 'warn', 'error']) {
       const orig = console[level].bind(console);
       console[level] = (...args) => {
@@ -96,7 +98,9 @@ function startEvolution() {
     // Don't spawn a second instance if one is already listening.
     probePortFree(EVOLUTION_PORT).then((free) => {
       if (!free) {
-        console.warn(`Port ${EVOLUTION_PORT} already in use — reusing the running Evolution GO instance.`);
+        // Could be a leftover instance or an unrelated service - don't assume
+        // it is ours, just skip spawning.
+        console.warn(`Port ${EVOLUTION_PORT} already in use; not starting another Evolution GO.`);
         resolve();
         return;
       }
@@ -147,12 +151,23 @@ function waitForPort(port, timeoutMs) {
   return new Promise((resolve) => {
     const attempt = () => {
       const socket = net.connect({ host: '127.0.0.1', port });
-      socket.once('connect', () => { socket.destroy(); resolve(true); });
-      socket.once('error', () => {
+      let settled = false;
+      const retry = () => {
+        if (settled) return;
+        settled = true;
         socket.destroy();
         if (Date.now() >= deadline) resolve(false);
         else setTimeout(attempt, 250);
+      };
+      socket.once('connect', () => {
+        if (settled) return;
+        settled = true;
+        socket.destroy();
+        resolve(true);
       });
+      socket.once('error', retry);
+      // A stalled connect must not hang startup past the deadline.
+      socket.setTimeout(2000, retry);
     };
     attempt();
   });
@@ -254,9 +269,11 @@ function setDesktopConfig(patch) {
     }
     let parsed;
     try { parsed = new URL(next.hostedApiUrl); } catch { throw new Error('Invalid hosted URL'); }
-    // Only http(s) is a valid API origin (#2).
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      throw new Error('Hosted URL must use http or https');
+    // https only (http is allowed just for a local backend): the admin key
+    // is sent to this origin.
+    const isLocalHost = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+    if (parsed.protocol !== 'https:' && !(isLocalHost && parsed.protocol === 'http:')) {
+      throw new Error('Hosted URL must use https (http is only allowed for localhost)');
     }
     // Reject URLs with a path prefix — the proxy targets origin only (#15).
     if (parsed.pathname !== '/' && parsed.pathname !== '') {
@@ -312,7 +329,9 @@ function adminKeyForRequest() {
 function installAdminKeyInjection() {
   const cfg = getDesktopConfig();
   const urls = [`http://localhost:${BOT_PORT}/*`, `http://127.0.0.1:${BOT_PORT}/*`];
-  if (cfg.hostedApiUrl) urls.push(cfg.hostedApiUrl.replace(/\/+$/, '') + '/*');
+  // Only the configured hosted origin, and only when it is actually in use:
+  // otherwise a stale hostedApiUrl would receive the local key.
+  if (cfg.mode === 'cloud' && cfg.hostedApiUrl) urls.push(cfg.hostedApiUrl.replace(/\/+$/, '') + '/*');
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls }, (details, callback) => {
     const headers = { ...details.requestHeaders };
     for (const k of Object.keys(headers)) {
@@ -369,6 +388,7 @@ function startBackend() {
     const botDir = path.join(__dirname, '..', '..', 'bot');
     let startAttempts = 0;
     const maxStartAttempts = 5;
+    let retryTimer = null;
 
     function startBot() {
       botProcess = spawn(botPath, [], { env, stdio: ['ignore', 'pipe', 'pipe'], cwd: botDir });
@@ -377,6 +397,10 @@ function startBackend() {
       botProcess.stderr.on('data', (data) => console.error(`[bot:err] ${data.toString().trim()}`));
       botProcess.on('error', (err) => {
         console.error('Failed to start bot:', err);
+        // Node does not emit 'exit' after a spawn error: clear the poller and
+        // detach the handle so stopBot() cannot hang forever.
+        if (!finished) { finished = true; clearInterval(check); }
+        botProcess = null;
         reject(err);
       });
       botProcess.on('exit', (code) => {
@@ -390,7 +414,8 @@ function startBackend() {
         if (!stopping && startAttempts < maxStartAttempts) {
           startAttempts++;
           console.log(`Bot exited quickly (code ${code}), retrying in 2s...`);
-          setTimeout(startBot, 2000);
+          // Track the timer so a quit/stop can cancel the retry.
+          retryTimer = setTimeout(() => { retryTimer = null; if (!stopping) startBot(); }, 2000);
           return;
         }
         // Unexpected crash: tell the user and offer a restart so the window
@@ -408,7 +433,7 @@ function startBackend() {
             } else {
               app.quit();
             }
-          });
+          }).catch(() => {});
         }
       });
 
@@ -418,11 +443,19 @@ function startBackend() {
       const finish = (fn, arg) => { if (!finished) { finished = true; clearInterval(check); fn(arg); } };
       const check = setInterval(() => {
         attempts++;
-        http.get(`http://127.0.0.1:${BOT_PORT}/health`, (res) => {
+        const req = http.get(`http://127.0.0.1:${BOT_PORT}/health`, { timeout: 1000 }, (res) => {
           res.resume(); // consume response so sockets don't leak
-          if (res.statusCode === 200 && botProcess) finish(resolve);
-        }).on('error', () => {
-          if (attempts >= maxAttempts) finish(reject, new Error('Bot failed to start within 60 seconds'));
+          if (res.statusCode === 200 && botProcess) { backendRunning = true; finish(resolve); }
+        });
+        // Don't let a half-open connection leak a socket per tick.
+        req.on('timeout', () => req.destroy());
+        req.on('error', () => {
+          if (attempts >= maxAttempts) {
+            // The comment above claimed the child is killed on timeout -
+            // actually do it so a wedged bot doesn't linger.
+            try { botProcess?.kill(); } catch {}
+            finish(reject, new Error('Bot failed to start within 60 seconds'));
+          }
         });
       }, 500);
     }
@@ -457,34 +490,45 @@ function probePortFree(port) {
 // (child killed on timeout inside the health-poll above)
 
 let stopping = false;
+// True while the embedded backend is known to be serving (survives the retry
+// window where botProcess is momentarily null).
+let backendRunning = false;
 // Stop ONLY the bot (e.g. for a consistent backup snapshot). Never kills
 // Evolution GO, so WhatsApp stays connected across a backup. Resolves after
 // the process exits (and a short port-release grace) to avoid stop races.
 function stopBot() {
   stopping = true;
+  if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
   return new Promise((resolve) => {
-    if (botProcess) {
-      if (botProcess.exitCode !== null) {
-        botProcess = null;
-        resolve();
-      } else {
-        botProcess.once('exit', () => {
-          botProcess = null;
-          // Give Windows time to release port 8090 after process exit
-          setTimeout(resolve, 5000);
-        });
-        try { botProcess.kill('SIGTERM'); } catch {}
-      }
-    } else {
-      resolve();
-    }
+    if (!botProcess) { backendRunning = false; resolve(); return; }
+    const child = botProcess;
+    if (child.exitCode !== null) { botProcess = null; backendRunning = false; resolve(); return; }
+    let settled = false;
+    const done = (graceMs) => {
+      if (settled) return;
+      settled = true;
+      botProcess = null;
+      backendRunning = false;
+      setTimeout(resolve, graceMs);
+    };
+    // A child that ignores SIGTERM must not hang quit/backup forever.
+    const killTimer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, 10000);
+    child.once('exit', () => { clearTimeout(killTimer); done(5000); });
+    try { child.kill('SIGTERM'); } catch { clearTimeout(killTimer); done(0); }
   });
 }
 function stopBackend() {
-  return stopBot().then(() => {
+  return stopBot().then(async () => {
     if (evolutionProcess) {
-      try { evolutionProcess.kill('SIGTERM'); } catch {}
+      const proc = evolutionProcess;
       evolutionProcess = null;
+      try { proc.kill('SIGTERM'); } catch {}
+      // Wait (bounded) so the process is really gone before restarting.
+      await new Promise((resolve) => {
+        if (proc.exitCode !== null) return resolve();
+        const t = setTimeout(resolve, 5000);
+        proc.once('exit', () => { clearTimeout(t); resolve(); });
+      });
     }
   });
 }
@@ -508,7 +552,7 @@ function createWindow() {
     show: true,
   });
 
-  mainWindow.loadURL(`http://localhost:${BOT_PORT}`);
+  mainWindow.loadURL(`http://localhost:${BOT_PORT}`).catch((e) => console.error('loadURL failed:', e.message));
 
   // Only expose DevTools in development — first-run users shouldn't see it.
   // Only open DevTools automatically when explicitly requested.
@@ -528,7 +572,7 @@ function createWindow() {
     }).then((r) => {
       if (r.response === 0) mainWindow?.loadURL(`http://localhost:${BOT_PORT}`);
       else app.quit();
-    });
+    }).catch(() => {});
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
@@ -559,6 +603,17 @@ function createWindow() {
   // Compare parsed ORIGINS, not string prefixes (`http://localhost:8090@evil`
   // has host evil, not localhost).
   mainWindow.webContents.on('will-navigate', (event, url) => {
+    const appOrigin = `http://localhost:${BOT_PORT}`;
+    let targetOrigin = null;
+    try { targetOrigin = new URL(url).origin; } catch { targetOrigin = null; }
+    if (targetOrigin !== appOrigin) {
+      event.preventDefault();
+      if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    }
+  });
+  // Server redirects (302) do not fire will-navigate; without this a redirect
+  // could load a foreign origin in a window that still has the preload bridge.
+  mainWindow.webContents.on('will-redirect', (event, url) => {
     const appOrigin = `http://localhost:${BOT_PORT}`;
     let targetOrigin = null;
     try { targetOrigin = new URL(url).origin; } catch { targetOrigin = null; }
@@ -644,7 +699,7 @@ autoUpdater.on('update-available', (info) => {
     if (result.response === 0) {
       autoUpdater.downloadUpdate().catch((err) => console.error('Download failed:', err));
     }
-  });
+  }).catch(() => {});
 });
 
 autoUpdater.on('update-not-available', () => {
@@ -672,7 +727,7 @@ autoUpdater.on('update-downloaded', (info) => {
       await stopBackend();
       autoUpdater.quitAndInstall(false, true);
     }
-  });
+  }).catch(() => {});
 });
 
 autoUpdater.on('error', (err) => {
@@ -685,18 +740,39 @@ autoUpdater.on('error', (err) => {
 // Persist a backend-mode change, restart the embedded bot against it, and
 // refresh the window/menu. Shared by the Settings card IPC and the menu.
 async function applyDesktopConfig(patch) {
-  const next = setDesktopConfig(patch);
-  await stopBackend();
-  stopping = false;
-  // Windows needs longer to release port 8090 after process exit.
-  await new Promise((r) => setTimeout(r, 5000));
-  await startBackend();
-  // Rebuild the native menu so the Backend menu reflects the new mode (#5).
-  registerNativeMenu();
-  // The origin filter and key depend on the new mode.
-  installAdminKeyInjection();
-  mainWindow?.reload();
-  return next;
+  return withBackendLock(async () => {
+    const prev = { ...getDesktopConfig() };
+    const next = setDesktopConfig(patch);
+    try {
+      await stopBackend();
+      stopping = false;
+      // Windows needs longer to release port 8090 after process exit.
+      await new Promise((r) => setTimeout(r, 5000));
+      await startBackend();
+    } catch (err) {
+      // Revert so the persisted mode matches the running backend, then try
+      // to bring the previous mode back up instead of leaving the app dead.
+      try { setDesktopConfig(prev); } catch {}
+      stopping = false;
+      try { await startBackend(); } catch (e2) { console.error('Revert restart failed:', e2 && e2.message); }
+      throw err;
+    }
+    // Rebuild the native menu so the Backend menu reflects the new mode (#5).
+    registerNativeMenu();
+    // The origin filter and key depend on the new mode.
+    installAdminKeyInjection();
+    mainWindow?.reload();
+    return next;
+  });
+}
+
+// Serialize backend lifecycle operations (backup, restore, mode switch) so
+// two IPC calls can never run startBackend() concurrently.
+let backendOpChain = Promise.resolve();
+function withBackendLock(fn) {
+  const run = backendOpChain.then(fn, fn);
+  backendOpChain = run.then(() => {}, () => {});
+  return run;
 }
 
 function registerIPC() {
@@ -711,12 +787,13 @@ function registerIPC() {
     if (w) w.setFullScreen(!w.isFullScreen());
   });
   ipcMain.on('navigate', (_e, route) => {
-    if (typeof route === 'string' && route.startsWith('/')) {
+    // Reject protocol-relative URLs (//evil.com) - only in-app paths.
+    if (typeof route === 'string' && route.startsWith('/') && !route.startsWith('//')) {
       mainWindow?.webContents.send('navigate-to', route);
     }
   });
   ipcMain.on('set-window-title', (_e, title) => {
-    if (mainWindow) mainWindow.setTitle(title || 'OCP');
+    if (mainWindow && typeof title === 'string') mainWindow.setTitle(title || 'OCP');
   });
   ipcMain.on('open-external', (_e, url) => {
     // Allowlist schemes to prevent arbitrary OS URL launching.
@@ -724,7 +801,12 @@ function registerIPC() {
     else if (typeof url === 'string' && /^tel:/i.test(url)) shell.openExternal(url);
     else if (typeof url === 'string' && /^mailto:/i.test(url)) shell.openExternal(url);
   });
-  ipcMain.handle('get-desktop-config', () => getDesktopConfig());
+  ipcMain.handle('get-desktop-config', () => {
+    // Never hand the hosted admin key to renderer JS: it is injected into
+    // outgoing requests by the main process instead.
+    const cfg = getDesktopConfig();
+    return { mode: cfg.mode, hostedApiUrl: cfg.hostedApiUrl, hostedAdminKeySet: Boolean(cfg.hostedAdminKey) };
+  });
   ipcMain.handle('set-desktop-config', async (_e, patch) => {
     try {
       return await applyDesktopConfig(patch);
@@ -758,9 +840,11 @@ function registerIPC() {
       // BEFORE loading. `print()` is callback-based — wrap it in a promise.
       await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html || ''));
       await new Promise((resolve, reject) => {
+        // A hung driver must not leak the hidden window forever.
+        const timer = setTimeout(() => reject(new Error('print timed out')), 30000);
         win.webContents.print(
-          { silent: options.silent !== false, printBackground: true, deviceName: options.deviceName },
-          (success, failureReason) => { if (success) resolve(); else reject(new Error(failureReason || 'print failed')); }
+          { silent: options.silent !== false, printBackground: true, deviceName: typeof options.deviceName === 'string' ? options.deviceName : undefined },
+          (success, failureReason) => { clearTimeout(timer); if (success) resolve(); else reject(new Error(failureReason || 'print failed')); }
         );
       });
       return { ok: true };
@@ -770,7 +854,7 @@ function registerIPC() {
       win.destroy();
     }
   });
-  ipcMain.handle('backup-data', async () => {
+  ipcMain.handle('backup-data', async () => withBackendLock(async () => {
     const { filePath } = await dialog.showSaveDialog(mainWindow, {
       title: 'Backup OCP data',
       defaultPath: 'ocp-backup.db',
@@ -828,8 +912,8 @@ function registerIPC() {
         }
       }
     }
-  });
-  ipcMain.handle('restore-data', async () => {
+  }));
+  ipcMain.handle('restore-data', async () => withBackendLock(async () => {
     const dataDir = getDataDir();
     const dbFile = path.join(dataDir, 'ocp.db');
     const picked = await dialog.showOpenDialog(mainWindow, {
@@ -862,11 +946,16 @@ function registerIPC() {
       if (wasRunning) { await stopBot(); stopped = true; }
       // Keep the current data as a safety copy before overwriting.
       if (fs.existsSync(dbFile)) fs.copyFileSync(dbFile, dbFile + '.pre-restore');
-      fs.copyFileSync(src, dbFile);
+      // Copy to a temp name and rename into place so a crash mid-copy cannot
+      // leave a corrupt DB.
+      fs.copyFileSync(src, dbFile + '.restore-tmp');
+      for (const suffix of ['-wal', '-shm']) {
+        try { if (fs.existsSync(dbFile + suffix)) fs.unlinkSync(dbFile + suffix); } catch {}
+      }
+      fs.renameSync(dbFile + '.restore-tmp', dbFile);
       for (const suffix of ['-wal', '-shm']) {
         const side = src + suffix;
         if (fs.existsSync(side)) fs.copyFileSync(side, dbFile + suffix);
-        else if (fs.existsSync(dbFile + suffix)) fs.unlinkSync(dbFile + suffix);
       }
       if (hasSecrets) {
         fs.copyFileSync(src + '.secrets.json', path.join(dataDir, 'secrets.json'));
@@ -888,7 +977,7 @@ function registerIPC() {
         }
       }
     }
-  });
+  }));
 }
 
 function registerNativeMenu() {
@@ -978,13 +1067,17 @@ if (!gotLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); }
+    // After close-to-tray the window is hidden, so focus() alone would do
+    // nothing visible.
+    if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus(); }
   });
 
   // All startup runs ONLY in the lock-holding instance.
   app.whenReady().then(async () => {
     try {
       setupLogging();
+      // The app needs no camera/mic/geolocation/etc: deny by default.
+      session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
       registerIPC();
       registerNativeMenu();
       installAdminKeyInjection();
@@ -1034,4 +1127,6 @@ process.on('uncaughtException', (err) => {
   // The process state is undefined after an uncaught exception; exit rather
   // than keep running (will-quit still stops the child processes).
   app.quit();
+  // If quit is prevented (e.g. renderer beforeunload), force exit shortly after.
+  setTimeout(() => app.exit(1), 5000);
 });
