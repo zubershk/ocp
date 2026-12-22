@@ -239,6 +239,7 @@ export default function MenuPanel({
       )}
       {customize && (
         <ItemCustomizer
+          key={customize.id}
           item={customize}
           categoryName={catName.get(customize.category_id) ?? ''}
           onClose={() => setCustomize(null)}
