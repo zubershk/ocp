@@ -167,12 +167,13 @@ export default function AdminHomepage() {
     enabled: authed,
   });
 
-  useEffect(() => {
-    if (settingsQuery.data) {
-      setForm(settingsQuery.data);
-      setSavedForm(settingsQuery.data);
-    }
-  }, [settingsQuery.data]);
+  // Server settings re-sync the form (adjusted during render).
+  const [syncedSettings, setSyncedSettings] = useState<HomepageSettings | undefined>(undefined);
+  if (settingsQuery.data && settingsQuery.data !== syncedSettings) {
+    setSyncedSettings(settingsQuery.data);
+    setForm(settingsQuery.data);
+    setSavedForm(settingsQuery.data);
+  }
 
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(savedForm), [form, savedForm]);
   const isChanged = useCallback((key: keyof HomepageSettings) => JSON.stringify(form[key]) !== JSON.stringify(savedForm[key]), [form, savedForm]);
@@ -225,7 +226,12 @@ export default function AdminHomepage() {
 
   const searching = query.trim().length > 0;
   const sectionsFor = useCallback((tabId: string) => searching ? matchesQuery(tabId) : ALL_SECTIONS.filter((s) => TAB_GROUPS.find((t) => t.id === tabId)?.sections.includes(s.id)), [searching, matchesQuery]);
-  useEffect(() => { if (!searching) return; if (sectionsFor(activeTab).length > 0) return; const other = TAB_GROUPS.find((t) => sectionsFor(t.id).length > 0); if (other) setActiveTab(other.id); }, [query, activeTab, searching, sectionsFor]);
+  // Follow the search results to another tab when the current one has no
+  // matches (adjusted during render instead of from an effect).
+  if (searching && sectionsFor(activeTab).length === 0) {
+    const other = TAB_GROUPS.find((t) => sectionsFor(t.id).length > 0);
+    if (other) setActiveTab(other.id);
+  }
 
   const visibleSections = sectionsFor(activeTab);
   const visibleFieldCount = visibleSections.reduce((n, s) => n + s.fields.length, 0);

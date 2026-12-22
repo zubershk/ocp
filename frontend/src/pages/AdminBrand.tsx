@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Save, ArrowLeft, Palette, Type, Image, Upload } from 'lucide-react';
@@ -52,9 +52,12 @@ export default function AdminBrand() {
     enabled: authed,
   });
 
-  useEffect(() => {
-    if (settingsQuery.data) setForm(settingsQuery.data);
-  }, [settingsQuery.data]);
+  // Server settings re-sync the form (adjusted during render).
+  const [syncedSettings, setSyncedSettings] = useState<BrandSettings | undefined>(undefined);
+  if (settingsQuery.data && settingsQuery.data !== syncedSettings) {
+    setSyncedSettings(settingsQuery.data);
+    setForm(settingsQuery.data);
+  }
 
   const saveMut = useMutation({
     mutationFn: (body: BrandSettings) =>
