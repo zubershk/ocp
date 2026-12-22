@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Banknote, CreditCard, Pause, QrCode, ReceiptText, Tag, Undo2, XCircle } from 'lucide-react';
 import { Modal } from '../ui/Modal';
@@ -131,6 +131,11 @@ export default function CheckoutPanel({
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // Latest callback/due values without re-triggering the pay-request effect
+  // (re-running it could reopen the dialog for an already-consumed request).
+  const latestPayRef = useRef({ onResyncLedger, onPayRequestConsumed, due });
+  useEffect(() => { latestPayRef.current = { onResyncLedger, onPayRequestConsumed, due }; });
+
   useEffect(() => {
     if (payRequest == null) return;
     // Only consume a request addressed to THIS order.
@@ -138,20 +143,20 @@ export default function CheckoutPanel({
     if (!orderOpen) return;
     if (!canPay) {
       setNotice('Pay needs a manager key.');
-      onPayRequestConsumed?.();
+      latestPayRef.current.onPayRequestConsumed?.();
       return;
     }
     const reqKey = payRequest.key;
     void (async () => {
-      const ledger = await onResyncLedger(orderId);
-      setPayDue(ledger?.due_paise ?? due);
+      const ledger = await latestPayRef.current.onResyncLedger(orderId);
+      setPayDue(ledger?.due_paise ?? latestPayRef.current.due);
       if (payRequest.method) setMethod(payRequest.method);
       setPayKey(newIdempotencyKey());
       setTendered('');
       setPayErr(null);
       setPayOpen(true);
       // Consume so it can't re-fire for the next order.
-      if (reqKey === payRequest.key) onPayRequestConsumed?.();
+      if (reqKey === payRequest.key) latestPayRef.current.onPayRequestConsumed?.();
     })();
   }, [payRequest, orderOpen, canPay, orderId]);
 

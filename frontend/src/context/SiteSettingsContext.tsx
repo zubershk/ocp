@@ -467,7 +467,7 @@ export function useSiteSettings(): SiteSettingsData {
 
 export function useBrand() {
   const { settings } = useSiteSettings();
-  const b = settings.brand ?? {};
+  const b = useMemo(() => settings.brand ?? {}, [settings.brand]);
   return useMemo(() => ({
     logoUrl: b.logo_url ?? '',
     favicon: b.favicon_url ?? '',
@@ -481,7 +481,7 @@ export function useBrand() {
 
 export function useSEO() {
   const { settings } = useSiteSettings();
-  const s = settings.seo ?? {};
+  const s = useMemo(() => settings.seo ?? {}, [settings.seo]);
   return useMemo(() => ({
     metaTitle: s.meta_title ?? '',
     metaDescription: s.meta_description ?? '',
@@ -492,7 +492,7 @@ export function useSEO() {
 
 export function useSocial() {
   const { settings } = useSiteSettings();
-  const s = settings.social ?? {};
+  const s = useMemo(() => settings.social ?? {}, [settings.social]);
   return useMemo(() => ({
     instagram: s.instagram ?? '',
     facebook: s.facebook ?? '',
@@ -504,7 +504,7 @@ export function useSocial() {
 
 export function useFooter() {
   const { settings } = useSiteSettings();
-  const f = settings.footer ?? {};
+  const f = useMemo(() => settings.footer ?? {}, [settings.footer]);
   return useMemo(() => ({
     copyrightText: f.copyright_text ?? '',
     tagline: f.tagline ?? '',
@@ -541,7 +541,7 @@ export function useFooter() {
 
 export function useHomepage() {
   const { settings } = useSiteSettings();
-  const h = settings.homepage ?? {};
+  const h = useMemo(() => settings.homepage ?? {}, [settings.homepage]);
   return useMemo(() => ({
     heroTitle: h.hero_title ?? 'Order food you love',
     heroSubtitle: h.hero_subtitle ?? '',
@@ -594,7 +594,7 @@ export function useHomepage() {
 
 export function useContact() {
   const { settings } = useSiteSettings();
-  const c = settings.contact ?? {};
+  const c = useMemo(() => settings.contact ?? {}, [settings.contact]);
   return useMemo(() => ({
     title: c.title ?? 'Contact Us',
     subtitle: c.subtitle ?? "We'd love to hear from you. Reach us by phone, WhatsApp, or visit any of our outlets.",

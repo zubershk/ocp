@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -72,17 +72,18 @@ export default function AdminPrinter() {
   const [authed] = useState(() => getAdminKey().length > 0);
   const qc = useQueryClient();
   const toast = useToast();
+  const { push } = toast;
   const navigate = useNavigate();
   const [form, setForm] = useState<PrinterConfigForm>(DEFAULT_PRINTER_CONFIG);
 
-  const handleAuthError = (e: unknown) => {
+  const handleAuthError = useCallback((e: unknown) => {
     const is401 = (e as { status?: number })?.status === 401 || (e instanceof Error && e.message.includes('401'));
     if (is401) {
       setAdminKey(''); // dispatches ocp-admin-key-changed
-      toast.push({ type: 'error', title: 'Admin key invalid. Please sign in again.' });
+      push({ type: 'error', title: 'Admin key invalid. Please sign in again.' });
       navigate('/admin');
     }
-  };
+  }, [navigate, push]);
 
   const settingsQuery = useQuery({
     queryKey: ['admin-printer'],
@@ -97,9 +98,9 @@ export default function AdminPrinter() {
     if (settingsQuery.data) setForm(settingsQuery.data);
     if (settingsQuery.error) {
       handleAuthError(settingsQuery.error);
-      toast.push({ type: 'error', title: settingsQuery.error.message || 'Failed to load printer config' });
+      push({ type: 'error', title: settingsQuery.error.message || 'Failed to load printer config' });
     }
-  }, [settingsQuery.data, settingsQuery.error]);
+  }, [settingsQuery.data, settingsQuery.error, handleAuthError, push]);
 
   const saveMut = useMutation({
     mutationFn: (body: PrinterConfigForm) =>
