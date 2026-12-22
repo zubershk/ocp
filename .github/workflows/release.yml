@@ -99,7 +99,32 @@ jobs:
         with:
           go-version: "1.27.5"
 
-      # Set the app version from the git tag so auto-updater version comparison works.
+      # Export signing credentials only when the secrets exist (see the note
+      # above). An empty CSC_LINK makes electron-builder fail the macOS build.
+      - name: Configure code signing (optional)
+        shell: bash
+        env:
+          WINDOWS_CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          WINDOWS_CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
+          MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set_env() {
+            if [ -n "$2" ]; then echo "$1=$2" >> "$GITHUB_ENV"; fi
+          }
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            set_env CSC_LINK "$WINDOWS_CSC_LINK"
+            set_env CSC_KEY_PASSWORD "$WINDOWS_CSC_KEY_PASSWORD"
+          else
+            set_env CSC_LINK "$MAC_CSC_LINK"
+            set_env CSC_KEY_PASSWORD "$MAC_CSC_KEY_PASSWORD"
+            set_env APPLE_ID "$APPLE_ID"
+            set_env APPLE_APP_SPECIFIC_PASSWORD "$APPLE_APP_SPECIFIC_PASSWORD"
+            set_env APPLE_TEAM_ID "$APPLE_TEAM_ID"
+          fi
       - name: Set version from tag
         working-directory: frontend
         shell: bash
@@ -188,15 +213,27 @@ jobs:
             esac
           done
           if [ "$found" -eq 0 ]; then echo "No installer found in release assets"; exit 1; fi
+          # Auto-update needs the platform metadata file; it used to be optional.
+          case "$RUNNER_OS" in
+            Windows) meta=latest.yml ;;
+            macOS)   meta=latest-mac.yml ;;
+            *)       meta=latest-linux.yml ;;
+          esac
+          if [ ! -f "release-assets/$meta" ]; then echo "Missing update metadata: $meta"; exit 1; fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: desktop-${{ matrix.target }}
           path: release-assets/*
 
+  # ── Packaged smoke test ── the release must not publish a broken installer:
+  # reuse the smoke workflow before creating the GitHub release.
+  desktop-smoke:
+    uses: ./.github/workflows/desktop-smoke.yml
+
   # ── GitHub Release ── creates the release and attaches all desktop assets.
   release:
-    needs: [build-and-push, desktop]
+    needs: [build-and-push, desktop, desktop-smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: write
