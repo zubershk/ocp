@@ -45,7 +45,7 @@ export default function AdminSettings() {
   const [outletForm, setOutletForm] = useState({ slug: '', name: '', address: '', phones: '', delivery_hours: '11:00 AM to 04:00 AM', online_ordering: true, sort_order: '0' });
   const [backingUp, setBackingUp] = useState(false);
   const [restoring, setRestoring] = useState(false);
-  const [desktopCfg, setDesktopCfg] = useState<{ mode: 'local' | 'cloud'; hostedApiUrl: string; hostedAdminKey: string } | null>(null);
+  const [desktopCfg, setDesktopCfg] = useState<{ mode: 'local' | 'cloud'; hostedApiUrl: string; hostedAdminKeySet?: boolean } | null>(null);
   const [hostedUrl, setHostedUrl] = useState('');
   const [hostedKey, setHostedKey] = useState('');
   const [switching, setSwitching] = useState(false);
@@ -54,11 +54,12 @@ export default function AdminSettings() {
 
   useEffect(() => {
     if (!isDesktop) return;
-    const el = (window as unknown as { electron?: { getDesktopConfig?: () => Promise<{ mode: 'local' | 'cloud'; hostedApiUrl: string; hostedAdminKey: string }> } }).electron;
+    const el = (window as unknown as { electron?: { getDesktopConfig?: () => Promise<{ mode: 'local' | 'cloud'; hostedApiUrl: string; hostedAdminKeySet?: boolean }> } }).electron;
     el?.getDesktopConfig?.().then((cfg) => {
       setDesktopCfg(cfg);
       setHostedUrl(cfg.hostedApiUrl || '');
-      setHostedKey(cfg.hostedAdminKey || '');
+      // The key itself never leaves the main process; leave the field empty.
+      setHostedKey('');
     }).catch(() => undefined);
   }, [isDesktop]);
 
@@ -68,7 +69,7 @@ export default function AdminSettings() {
     setSwitching(true);
     try {
       await el.setDesktopConfig(mode === 'cloud'
-        ? { mode: 'cloud', hostedApiUrl: hostedUrl, hostedAdminKey: hostedKey }
+        ? { mode: 'cloud', hostedApiUrl: hostedUrl, ...(hostedKey ? { hostedAdminKey: hostedKey } : {}) }
         : { mode: 'local' });
       toast.push({ type: 'success', title: 'Backend switched', message: 'Restarting connection…' });
       setTimeout(() => window.location.reload(), 800);
@@ -421,7 +422,7 @@ export default function AdminSettings() {
               <span className="block font-semibold text-sm text-zinc-900">Local (this machine)</span>
               <span className="block text-xs text-zinc-600 mt-1">Self-contained SQLite. No internet needed.</span>
             </button>
-            <button type="button" onClick={() => desktopCfg.mode !== 'cloud' && switchMode('cloud')} disabled={switching || !hostedUrl.trim() || !hostedKey.trim()}
+            <button type="button" onClick={() => desktopCfg.mode !== 'cloud' && switchMode('cloud')} disabled={switching || !hostedUrl.trim() || (!hostedKey.trim() && !desktopCfg.hostedAdminKeySet)}
               aria-pressed={desktopCfg.mode === 'cloud'}
               className={`rounded-xl border-2 p-4 text-left min-h-[44px] ${desktopCfg.mode === 'cloud' ? 'border-brand-600 bg-brand-50' : 'border-zinc-500 bg-white'}`}>
               <span className="block font-semibold text-sm text-zinc-900">Hosted account</span>
@@ -436,9 +437,9 @@ export default function AdminSettings() {
               </div>
               <div>
                 <label htmlFor="ocp-hosted-key" className="block text-xs font-medium text-zinc-700">Hosted admin key</label>
-                <input id="ocp-hosted-key" type="password" value={hostedKey} onChange={(e) => setHostedKey(e.target.value)} placeholder="Your hosted account key" className="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500" />
+                <input id="ocp-hosted-key" type="password" value={hostedKey} onChange={(e) => setHostedKey(e.target.value)} placeholder={desktopCfg?.hostedAdminKeySet ? 'Saved — leave blank to keep' : 'Your hosted account key'} className="mt-1.5 w-full px-3.5 py-2.5 rounded-xl border border-zinc-500 bg-white text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500" />
               </div>
-              <Button onClick={() => switchMode('cloud')} disabled={switching || !hostedUrl.trim() || !hostedKey.trim()} className="inline-flex items-center gap-1.5">
+              <Button onClick={() => switchMode('cloud')} disabled={switching || !hostedUrl.trim() || (!hostedKey.trim() && !desktopCfg?.hostedAdminKeySet)} className="inline-flex items-center gap-1.5">
                 <Database size={14} /> {switching ? 'Connecting…' : 'Connect'}
               </Button>
             </div>

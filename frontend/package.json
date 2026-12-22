@@ -67,7 +67,8 @@
     },
     "files": [
       "dist/**/*",
-      "electron/**/*"
+      "electron/**/*",
+      "!electron/resources/**"
     ],
     "extraResources": [
       {
@@ -83,7 +84,7 @@
       "target": "nsis"
     },
     "mac": {
-      "target": "dmg"
+      "target": ["dmg", "zip"]
     },
     "linux": {
       "target": "AppImage"
