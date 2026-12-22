@@ -30,37 +30,24 @@ export function useSearch(items: MenuItem[], initialQuery?: string): UseSearchRe
   const [query, setQuery] = useState(initialQuery ?? '');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [results, setResults] = useState<MenuItem[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
-  const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(RECENT_KEY);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
   const [highlightedIndex, setHighlightedIndex] = useState<number>(-1);
-  const [openDropdown, setOpenDropdown] = useState(false);
+  // The URL query opens the dropdown on mount; no effect needed.
+  const [openDropdown, setOpenDropdown] = useState(() => Boolean(initialQuery));
   const [dietaryFilter, setDietaryFilter] = useState<DietaryFilter>('all');
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
 
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const initialized = useRef(false);
 
-  // Load recent searches from localStorage
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(RECENT_KEY);
-      if (raw) {
-        setRecentSearches(JSON.parse(raw));
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  // Initialize query from URL param on first mount
-  useEffect(() => {
-    if (initialized.current || typeof window === 'undefined') return;
-    initialized.current = true;
-    if (initialQuery) {
-      setQuery(initialQuery);
-      setOpenDropdown(true);
-    }
-  }, [initialQuery]);
+  // A search is pending while the typed query is ahead of the debounced one.
+  const isSearching = query !== debouncedQuery;
 
   const addRecent = useCallback((q: string) => {
     const trimmed = q.trim();
@@ -89,12 +76,12 @@ export function useSearch(items: MenuItem[], initialQuery?: string): UseSearchRe
   // Debounced search with dietary + category filters
   useEffect(() => {
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
-    setIsSearching(true);
     debounceTimer.current = setTimeout(() => {
       setDebouncedQuery(query);
+      // New results invalidate any keyboard highlight.
+      setHighlightedIndex(-1);
       if (!query.trim()) {
         setResults([]);
-        setIsSearching(false);
         return;
       }
       const q = query.toLowerCase();
@@ -112,17 +99,11 @@ export function useSearch(items: MenuItem[], initialQuery?: string): UseSearchRe
         );
       });
       setResults(filtered);
-      setIsSearching(false);
     }, DEBOUNCE_MS);
     return () => {
       if (debounceTimer.current) clearTimeout(debounceTimer.current);
     };
   }, [query, items, dietaryFilter, categoryFilter]);
-
-  // Reset highlight when query or results change
-  useEffect(() => {
-    setHighlightedIndex(-1);
-  }, [debouncedQuery, results.length]);
 
   return {
     query,
