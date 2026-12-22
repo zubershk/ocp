@@ -481,7 +481,13 @@ ${bodyHtml}
     queryFn: () => apiGet<{ items: { available: boolean }[] }>('/api/menu').then((d) => d.items.filter((i) => !i.available).length),
     refetchInterval: 120000,
   });
-  const staleNew = orders.filter((o) => o.status === 'placed' && Date.now() - new Date(o.created_at).getTime() > 2 * 60 * 1000).length;
+  // Ticking clock so the "stale" badge updates without waiting for a re-render.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const staleNew = orders.filter((o) => o.status === 'placed' && nowMs - new Date(o.created_at).getTime() > 2 * 60 * 1000).length;
 
   // Palette deep-link: focus an order from global search.
   useEffect(() => {

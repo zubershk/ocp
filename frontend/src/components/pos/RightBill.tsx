@@ -198,7 +198,7 @@ export default function RightBill(props: RightBillProps) {
   const tabs = activeOrderTypes?.length ? activeOrderTypes : cfg.order_types.filter((o) => o.active);
   const isDine = orderType === 'dine_in';
   // datetime-local expects LOCAL time; toISOString is UTC. Shift by offset.
-  const _now = new Date();
+  const [_now] = useState(() => new Date());
   const nowLocal = new Date(_now.getTime() - _now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   const billRows = (cfg.bill_rows || []).filter((b) => b.visible);
   const rowValues: Record<string, number> = {

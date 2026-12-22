@@ -3,6 +3,9 @@ import { MapPin, Phone, Clock, Pizza, ArrowUpRight, ShieldCheck, Truck, Star, Cr
 import { useRestaurantName, useDeliveryHours, useOutletsList, usePaymentInfo } from '../../context/RestaurantContext';
 import { useSocial, useFooter, useBrand } from '../../context/SiteSettingsContext';
 
+// Computed once per app load; keeps render pure.
+const CURRENT_YEAR = new Date().getFullYear();
+
 export default function Footer() {
   const restaurantName = useRestaurantName();
   const deliveryHours = useDeliveryHours();
@@ -244,7 +247,7 @@ export default function Footer() {
         {/* Bottom bar */}
         <div className="mt-8 pt-6 border-t border-zinc-800/80 flex flex-col sm:flex-row justify-between gap-3 text-xs text-zinc-600">
           <span>
-            {footer.copyrightText || `\u00a9 ${new Date().getFullYear()} ${restaurantName}${outlets[0]?.name ? `, ${outlets[0].name}` : ''}. All rights reserved.`}
+            {footer.copyrightText || `\u00a9 ${CURRENT_YEAR} ${restaurantName}${outlets[0]?.name ? `, ${outlets[0].name}` : ''}. All rights reserved.`}
           </span>
           <div className="flex items-center gap-4 flex-wrap">
             {social.instagram && (
