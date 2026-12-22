@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Plus, Pencil, Trash2, Save, Package, AlertTriangle } from 'lucide-react';
@@ -48,9 +48,9 @@ export default function AdminFamilyPacks() {
 
   const cfg = packsQuery.data;
 
-  useEffect(() => {
-    if (cfg?.bogo && !bogoTouched) setBogo(cfg.bogo);
-  }, [cfg, bogoTouched]);
+  // Adopt the server BOGO config until the user edits it (adjusted during
+  // render instead of from an effect).
+  if (cfg?.bogo && !bogoTouched && bogo !== cfg.bogo) setBogo(cfg.bogo);
 
   const saveMut = useMutation({
     mutationFn: (next: FamilyPacksConfig) =>
