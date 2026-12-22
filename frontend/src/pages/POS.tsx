@@ -57,9 +57,10 @@ export default function POS() {
   // install key on mount, so locking there would instantly re-auth.
   const isDesktopApp = typeof window !== 'undefined' &&
     Boolean((window as unknown as { electron?: { isDesktop?: boolean } }).electron?.isDesktop);
-  const lastActivityRef = useRef(Date.now());
+  const lastActivityRef = useRef(0);
   useEffect(() => {
     if (!authed || isDesktopApp) return;
+    lastActivityRef.current = Date.now();
     const IDLE_LOCK_MS = 15 * 60 * 1000;
     const bump = () => { lastActivityRef.current = Date.now(); };
     const events: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'touchstart'];
@@ -188,7 +189,7 @@ const canManageTables = ['owner', 'manager'].includes(role);
   // Authoritative payment state comes from the server ledger, never from
   // local arithmetic. localStorage is recovery only, overwritten on resync.
   const orderIdRef = useRef<number | null>(orderId);
-  orderIdRef.current = orderId;
+  useEffect(() => { orderIdRef.current = orderId; }, [orderId]);
   const ledgerReqRef = useRef(0);
   const resyncLedger = useCallback(async (id: number) => {
     const req = ++ledgerReqRef.current;

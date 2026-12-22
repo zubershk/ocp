@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useRestaurantName, useDeliveryHours, useOutletNames, useRestaurantPhone } from '../context/RestaurantContext';
+import { useRestaurantName, useDeliveryHours, useOutletNames } from '../context/RestaurantContext';
 import { apiGet } from '../services/api';
 
 interface FAQItem {
@@ -17,7 +17,6 @@ export default function FAQ() {
   const restaurantName = useRestaurantName();
   const deliveryHours = useDeliveryHours();
   const outletNames = useOutletNames();
-  const restaurantPhone = useRestaurantPhone();
   const [open, setOpen] = useState<number | null>(0);
   const [content, setContent] = useState<FAQContent | null>(null);
   const [loading, setLoading] = useState(true);

@@ -67,7 +67,6 @@ export default function Menu() {
   const [showFilters, setShowFilters] = useState(false);
   const { items: menuItems, loading } = useMenuItems();
   const [visibleProduct, setVisibleProduct] = useState<typeof menuItems[number] | null>(null);
-  const visibleProductRef = useRef<HTMLElement | null>(null);
   const { addItem } = useCart();
   const { defaultCrust } = useCrusts();
   const { push } = useToast();
@@ -83,7 +82,6 @@ export default function Menu() {
   const hp = useHomepage();
   const {
     crustTitle,
-    crustSubtitle,
     crustTossed,
     crustItalianThin,
     crustWheatThin,

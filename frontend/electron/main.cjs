@@ -42,7 +42,7 @@ function setupLogging() {
         } catch {}
       };
     }
-  } catch (e) {
+  } catch {
     // Logging must never prevent startup.
   }
 }
@@ -253,7 +253,7 @@ function setDesktopConfig(patch) {
       throw new Error('Hosted URL and admin key are required for cloud mode');
     }
     let parsed;
-    try { parsed = new URL(next.hostedApiUrl); } catch (e) { throw new Error('Invalid hosted URL'); }
+    try { parsed = new URL(next.hostedApiUrl); } catch { throw new Error('Invalid hosted URL'); }
     // Only http(s) is a valid API origin (#2).
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       throw new Error('Hosted URL must use http or https');
@@ -647,7 +647,7 @@ autoUpdater.on('update-available', (info) => {
   });
 });
 
-autoUpdater.on('update-not-available', (info) => {
+autoUpdater.on('update-not-available', () => {
   console.log('No update available (current version up to date).');
 });
 
@@ -704,7 +704,7 @@ function registerIPC() {
   ipcMain.on('app-minimize', () => BrowserWindow.getFocusedWindow()?.minimize());
   ipcMain.on('app-maximize', () => {
     const w = BrowserWindow.getFocusedWindow();
-    if (w) w.isMaximized() ? w.unmaximize() : w.maximize();
+    if (w) { if (w.isMaximized()) w.unmaximize(); else w.maximize(); }
   });
   ipcMain.on('toggle-fullscreen', () => {
     const w = BrowserWindow.getFocusedWindow();

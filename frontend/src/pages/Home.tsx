@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useCallback } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { MapPin, ChevronRight, ShoppingCart, Phone, ArrowRight } from 'lucide-react';
 import { useMenuItems } from '../hooks/useMenu';
@@ -9,10 +9,8 @@ import { useCrusts } from '../context/CrustContext';
 import { useToast } from '../context/ToastContext';
 import { useMenuCategories, useBrand, useHomepage, useSiteSettings } from '../context/SiteSettingsContext';
 import { SearchBar } from '../components/ui/SearchBar';
-import CategoryScroll from '../components/ui/CategoryScroll';
 import { ProductCard } from '@/components/shadcn-space/blocks/product-listing-01/product-card';
 import { MenuCardSkeleton } from '../components/ui/Skeleton';
-import { useGsapReveal } from '../hooks/useGsap';
 import type { MenuItem } from '../types';
 import FloatingCartBar from '../components/ui/FloatingCartBar';
 
@@ -28,7 +26,6 @@ export default function Home() {
   const { push } = useToast();
   const { defaultCrust } = useCrusts();
   const [activeFilter, setActiveFilter] = useState('all');
-  const [showBackToTop, setShowBackToTop] = useState(false);
   const restaurantName = useRestaurantName();
   const deliveryHours = useDeliveryHours();
   const outlets = useOutletsList();
@@ -47,16 +44,6 @@ export default function Home() {
       // The SearchBar will handle this via initialQuery
     }
   }, [searchParams]);
-
-  useEffect(() => {
-    const onScroll = () => setShowBackToTop(window.scrollY > 400);
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
-  const scrollToTop = useCallback(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
 
   const baseList = useMemo(() => {
     const rest = items.filter((i) => !popular.some((p) => p.id === i.id));

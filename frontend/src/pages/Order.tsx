@@ -4,7 +4,6 @@ import { PartyPopper, RefreshCw, Star, Send, CheckCircle, Clock } from 'lucide-r
 import { orderService, type OrderView } from '../services/orderService';
 import { apiBaseUrl, apiGet } from '../services/api';
 import { useCart } from '../context/CartContext';
-import { useRestaurantName } from '../context/RestaurantContext';
 import { menuService } from '../services/menuService';
 import { useRestaurantPhone, useDeliveryHours } from '../context/RestaurantContext';
 import { useGsapFadeIn } from '../hooks/useGsap';
@@ -27,10 +26,11 @@ const legacyStep: Record<string, string> = { completed: 'delivered' };
 export default function Order() {
   const { id } = useParams();
   const nav = useNavigate();
-  const restaurantName = useRestaurantName();
   const [order, setOrder] = useState<OrderView | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'missing'>('loading');
-  const [lastUpdate, setLastUpdate] = useState<Date>(new Date());
+  const [lastUpdate, setLastUpdate] = useState<Date>(() => new Date());
+  // Stable per mount; keeps render pure for the "recent order" badge.
+  const [nowMs] = useState(() => Date.now());
   const titleRef = useGsapFadeIn({ y: 16 });
   const restaurantPhone = useRestaurantPhone();
   const deliveryHours = useDeliveryHours();
@@ -40,7 +40,7 @@ export default function Order() {
   const [hoverRating, setHoverRating] = useState(0);
   const [reviewTitle, setReviewTitle] = useState('');
   const [reviewBody, setReviewBody] = useState('');
-  const [itemRatings, setItemRatings] = useState<Record<string, number>>({});
+  const [itemRatings] = useState<Record<string, number>>({});
   const [reviewState, setReviewState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle');
   const [reviewError, setReviewError] = useState('');
   const [reordering, setReordering] = useState(false);
@@ -186,20 +186,6 @@ export default function Order() {
     }
   };
 
-  const handleShare = () => {
-    if (navigator.share) {
-      navigator.share({
-        title: `Order ${order.orderNumber}`,
-        text: `I just ordered from ${restaurantName || 'Restaurant'}! Order #${order.orderNumber}`,
-        url: window.location.href,
-      }).catch(() => {});
-    } else {
-      navigator.clipboard.writeText(window.location.href).then(() => {
-        push({ type: 'success', title: 'Order link copied!' });
-      });
-    }
-  };
-
   const handleReorder = async () => {
     if (!order || reordering) return;
     setReordering(true);
@@ -251,7 +237,7 @@ export default function Order() {
     <div className="container-page py-6 pb-24 lg:pb-8">
       <div ref={titleRef} className="max-w-2xl mx-auto space-y-4">
         {/* Thank you banner */}
-        {(order.status === 'placed' || (order.status === 'confirmed' && Date.now() - new Date(order.createdAt).getTime() < 30 * 60 * 1000)) && (
+        {(order.status === 'placed' || (order.status === 'confirmed' && nowMs - new Date(order.createdAt).getTime() < 30 * 60 * 1000)) && (
           <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex items-start gap-3 animate-slide-in-up">
             <PartyPopper size={20} className="text-emerald-700 shrink-0 mt-0.5" aria-hidden />
             <div>
