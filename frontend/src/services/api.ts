@@ -111,7 +111,7 @@ export class ApiError extends Error {
 }
 
 export async function adminFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(`${API_BASE_URL}${withTenant(path)}`, {
     ...options,
     headers: {
       Accept: 'application/json',
@@ -123,6 +123,9 @@ export async function adminFetch<T>(path: string, options: RequestInit = {}): Pr
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
+    // The injected desktop key was rejected (misconfigured backend): drop the
+    // placeholder so the key gate can be shown instead of a silently dead UI.
+    if (response.status === 401 && getAdminKey() === DESKTOP_ADMIN_KEY) setAdminKey('');
     const message =
       payload && typeof payload === 'object' && 'error' in payload
         ? String((payload as { error: unknown }).error)

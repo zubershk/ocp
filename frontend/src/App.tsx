@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react';
+import { isDesktopApp } from './lib/desktop';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import Navbar from './components/layout/Navbar';
@@ -157,7 +158,11 @@ function ScrollToTop() {
     // Route-aware native window title for desktop app.
     const el = (window as unknown as { electron?: { setWindowTitle?: (title: string) => void } }).electron;
     if (el?.setWindowTitle) {
-      el.setWindowTitle(pathname.startsWith('/pos') ? 'OCP — POS' : 'OCP — Admin');
+      const title = pathname.startsWith('/pos') ? 'OCP — POS'
+        : pathname.startsWith('/admin') ? 'OCP — Admin'
+        : pathname.startsWith('/r') ? 'OCP — Storefront'
+        : 'OCP';
+      el.setWindowTitle(title);
     }
   }, [pathname]);
   return null;
@@ -166,9 +171,7 @@ function ScrollToTop() {
 function AppRoutes() {
   const location = useLocation();
   const navigate = useNavigate();
-  const isDesktop =
-    import.meta.env.VITE_DESKTOP === '1' ||
-    Boolean((window as unknown as { electron?: { isDesktop?: boolean } }).electron?.isDesktop);
+  const isDesktop = isDesktopApp();
 
   // Desktop-only: handle navigate-to IPC from the native menu (#6).
   useEffect(() => {

@@ -7,7 +7,11 @@ const DesktopOnboarding = lazy(() => import('./DesktopOnboarding'));
 
 const FLAG = 'ocp_desktop_onboarding_complete';
 
-type GateState = 'checking' | 'onboarding' | 'done';
+type GateState = 'checking' | 'onboarding' | 'done' | 'error';
+
+function readFlag(): boolean {
+  try { return localStorage.getItem(FLAG) === 'true'; } catch { return false; }
+}
 
 /**
  * Desktop-only first-run gate. Returns null on web builds and while the app
@@ -20,6 +24,7 @@ export default function DesktopOnboardingGate() {
   const { ready } = useDesktopAutoAuth();
   const [state, setState] = useState<GateState>('checking');
   const [resumeStep, setResumeStep] = useState<string | undefined>(undefined);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!ready) return;
@@ -39,15 +44,36 @@ export default function DesktopOnboardingGate() {
       })
       .catch(() => {
         if (cancelled) return;
-        // Backend unreachable: fall back to the last known local state
-        // instead of blocking the app.
-        setState(localStorage.getItem(FLAG) === 'true' ? 'done' : 'onboarding');
+        // Backend unreachable: trust the last known state only for an install
+        // already recorded as complete. Otherwise ask for a retry instead of
+        // opening an unprefilled wizard that could overwrite settings.
+        setState(readFlag() ? 'done' : 'error');
       });
 
     return () => {
       cancelled = true;
     };
-  }, [ready]);
+  }, [ready, attempt]);
+
+  if (state === 'error') {
+    return (
+      <div className="fixed inset-0 z-[100] bg-white flex items-center justify-center p-6">
+        <div className="max-w-sm text-center">
+          <h2 className="font-bold text-lg text-zinc-900">Can’t reach the OCP backend</h2>
+          <p className="text-sm text-zinc-600 mt-2">
+            The setup state could not be checked. Retry once the backend is available.
+          </p>
+          <button
+            type="button"
+            className="mt-4 px-4 py-2 rounded-xl bg-zinc-900 text-white text-sm"
+            onClick={() => { setState('checking'); setAttempt((a) => a + 1); }}
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (state !== 'onboarding') return null;
 

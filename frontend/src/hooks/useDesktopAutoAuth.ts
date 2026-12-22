@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { DESKTOP_ADMIN_KEY, setAdminKey } from '../services/api';
 
+import { isDesktopApp } from '../lib/desktop';
+
 /**
  * Desktop-only: mark the session as authenticated for admin pages.
  *
@@ -10,9 +12,7 @@ import { DESKTOP_ADMIN_KEY, setAdminKey } from '../services/api';
  * On web builds this is a no-op, so `ready` is true immediately.
  */
 export function useDesktopAutoAuth(): { ready: boolean; isDesktop: boolean } {
-  const isDesktop =
-    import.meta.env.VITE_DESKTOP === '1' ||
-    Boolean((window as unknown as { electron?: { isDesktop?: boolean } }).electron?.isDesktop);
+  const isDesktop = isDesktopApp();
   const [ready, setReady] = useState(!isDesktop);
 
   useEffect(() => {

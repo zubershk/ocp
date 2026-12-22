@@ -3,12 +3,12 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './design-tokens.css'
 import App from './App.tsx'
+import { isDesktopApp } from './lib/desktop';
 
 // Register service worker for PWA — only in production web builds, never in dev
 // (breaks Vite HMR) and never in the desktop app (the native updater manages
 // cache invalidation; a cache-first SW serves stale HTML after an update).
-const isDesktop = import.meta.env.VITE_DESKTOP === '1' ||
-  (typeof window !== 'undefined' && Boolean((window as unknown as { electron?: { isDesktop?: boolean } }).electron?.isDesktop));
+const isDesktop = isDesktopApp();
 if ('serviceWorker' in navigator && import.meta.env.PROD && !isDesktop) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -23,8 +23,10 @@ if (electronBridge?.isDesktop) {
     const anchor = (e.target as HTMLElement)?.closest('a');
     const href = anchor?.getAttribute('href');
     if (href && /^(tel:|mailto:)/i.test(href)) {
+      // Only intercept when the bridge can actually handle it.
+      if (typeof electronBridge.openExternal !== 'function') return;
       e.preventDefault();
-      electronBridge.openExternal?.(href);
+      electronBridge.openExternal(href);
     }
   }, true);
 }
