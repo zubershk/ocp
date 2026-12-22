@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { ShoppingBag, Tag, Package, ArrowRight, Check, Plus, Minus, X, Sparkles, RotateCcw } from 'lucide-react';
@@ -56,21 +56,16 @@ export default function Offers() {
   const { addCombo } = useCart();
   const { push } = useToast();
 
-  const fetchOffers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await apiGet<{ combos: Combo[] }>('/api/combos');
-      setCombos(res.combos ?? []);
-    } catch {
-      setCombos([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    fetchOffers();
-  }, [fetchOffers]);
+    // No state is set synchronously here: `loading` starts true and the
+    // request settles it asynchronously.
+    let cancelled = false;
+    apiGet<{ combos: Combo[] }>('/api/combos')
+      .then((res) => { if (!cancelled) setCombos(res.combos ?? []); })
+      .catch(() => { if (!cancelled) setCombos([]); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, []);
 
   if (loading) {
     return (
