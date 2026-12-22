@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { adminFetch } from '../services/api';
 import { Card, CardContent } from '@/components/shadcn/card';
@@ -31,7 +31,12 @@ export default function AdminPosConfig() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
-  useEffect(() => { if (data) setLocal(data.config); }, [data]);
+  // Adopt the loaded config during render (identity-guarded).
+  const [syncedData, setSyncedData] = useState<typeof data>(undefined);
+  if (data && data !== syncedData) {
+    setSyncedData(data);
+    setLocal(data.config);
+  }
   const fromFallback = data?.fromFallback ?? false;
   // Display currency is authoritative from the restaurant record. The symbol
   // is derived on every load and stripped on save — it is not editable here.
