@@ -6,7 +6,7 @@ import { Modal } from '../ui/Modal';
 import { posApi, formatCurrency, type PosMenuItem } from '../../services/posService';
 import { useCrusts } from '../../context/CrustContext';
 import type { CartLine } from './types';
-import { sizesOf, unitRupees } from './MenuPanel';
+import { sizesOf, unitRupees } from './menuItemHelpers';
 import { usePosConfig } from '../../hooks/usePosConfig';
 
 const FALLBACK_INCHES: Record<string, string> = { regular: '7"', medium: '10"', large: '13"' };

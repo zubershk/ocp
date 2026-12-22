@@ -8,7 +8,8 @@ import { menuService } from '../services/menuService';
 import { useRestaurantPhone, useDeliveryHours } from '../context/RestaurantContext';
 import { useGsapFadeIn } from '../hooks/useGsap';
 import { useToast } from '../context/ToastContext';
-import { ComboBreakdown, toComboPicks } from '../components/ComboBreakdown';
+import { ComboBreakdown } from '../components/ComboBreakdown';
+import { toComboPicks } from '../components/comboPicks';
 
 const labels: Record<string, string> = { placed: 'Order Placed', confirmed: 'Confirmed', preparing: 'Preparing', ready: 'Ready', out_for_delivery: 'Out for Delivery', delivered: 'Delivered', completed: 'Completed', cancelled: 'Cancelled' };
 const orderSteps = ['placed', 'confirmed', 'preparing', 'ready', 'out_for_delivery', 'delivered'];

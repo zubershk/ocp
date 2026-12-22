@@ -1,5 +1,4 @@
 import { createContext, useContext, useMemo } from 'react';
-import { apiGet } from '../services/api';
 import { isDesktopApp } from '../lib/desktop';
 import { brandRamp } from '../utils/color';
 
