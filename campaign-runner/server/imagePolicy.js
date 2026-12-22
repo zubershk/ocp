@@ -41,12 +41,17 @@ export function isPrivateIP(ip) {
     if (a === 0) return true;
     if (a === 10) return true;
     if (a === 127) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // 100.64/10 CGNAT
     if (a === 169 && b === 254) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 192 && b === 168) return true;
+    if (a === 192 && b === 0 && parts[2] === 0) return true; // 192.0.0/24
     if (a === 192 && b === 0 && parts[2] === 2) return true;
+    if (a === 192 && b === 88 && parts[2] === 99) return true; // 192.88.99/24
+    if (a === 198 && (b === 18 || b === 19)) return true; // 198.18/15 benchmarking
     if (a === 198 && b === 51 && parts[2] === 100) return true;
     if (a === 203 && b === 0 && parts[2] === 113) return true;
+    if (a >= 240) return true; // 240/4 reserved + broadcast
     if (a === 255 && b === 255 && parts[2] === 255 && parts[3] === 255) return true;
     return false;
   }
@@ -57,6 +62,9 @@ export function isPrivateIP(ip) {
     if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // fc00::/7 unique local
     if (lower.startsWith('fe80:')) return true; // link-local
     if (lower.startsWith('ff')) return true; // multicast
+    if (lower.startsWith('2002:')) return true; // 6to4
+    if (lower.startsWith('2001:db8')) return true; // documentation
+    if (lower.startsWith('64:ff9b:')) return true; // NAT64
     // IPv4-mapped already stripped, but check original
     return false;
   }
