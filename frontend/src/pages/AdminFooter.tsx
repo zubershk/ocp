@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Save, ArrowLeft, Footprints, Type } from 'lucide-react';
@@ -56,9 +56,12 @@ export default function AdminFooter() {
     enabled: authed,
   });
 
-  useEffect(() => {
-    if (settingsQuery.data) setForm(settingsQuery.data);
-  }, [settingsQuery.data]);
+  // Server settings re-sync the form (adjusted during render).
+  const [syncedSettings, setSyncedSettings] = useState<FooterSettings | undefined>(undefined);
+  if (settingsQuery.data && settingsQuery.data !== syncedSettings) {
+    setSyncedSettings(settingsQuery.data);
+    setForm(settingsQuery.data);
+  }
 
   const saveMut = useMutation({
     mutationFn: (body: FooterSettings) =>
