@@ -14,6 +14,13 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   // Latest connect through a ref: the retry timer must not capture `connect`
   // while it is still being initialized.
   const connectRef = useRef<() => void>(() => {});
+  // Event listeners: consumers get events directly instead of reacting to
+  // lastEvent from an effect.
+  const listenersRef = useRef<Set<(ev: RealtimeEvent) => void>>(new Set());
+  const subscribe = useCallback((cb: (ev: RealtimeEvent) => void) => {
+    listenersRef.current.add(cb);
+    return () => { listenersRef.current.delete(cb); };
+  }, []);
 
   const connect = useCallback(() => {
     const key = getAdminKey();
@@ -54,6 +61,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
                 if (ev.type === 'ping' || ev.type === 'hello') continue;
                 setLastEvent(ev);
                 setLastSeq((n) => n + 1);
+                for (const listener of Array.from(listenersRef.current)) listener(ev);
               } catch {}
             }
           }
@@ -98,7 +106,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   }, [connect]);
 
   return (
-    <RealtimeContext.Provider value={{ live, lastEvent, lastSeq, reconnect: connect }}>
+    <RealtimeContext.Provider value={{ live, lastEvent, lastSeq, reconnect: connect, subscribe }}>
       {children}
     </RealtimeContext.Provider>
   );

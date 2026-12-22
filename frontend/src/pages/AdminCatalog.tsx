@@ -334,6 +334,16 @@ export default function AdminCatalog() {
       });
     } catch (e) { toast.push({ type: 'error', title: e instanceof Error ? e.message : 'Bulk delete failed' }); }
   };
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((i) =>
+      (catFilter === 'all' || i.category_id === catFilter) &&
+      (dietFilter === 'all' || (i.dietary || 'veg') === dietFilter) &&
+      (!showAvailOnly || i.available) &&
+      (!q || i.name.toLowerCase().includes(q) || i.slug.toLowerCase().includes(q) || i.description.toLowerCase().includes(q))
+    );
+  }, [items, catFilter, dietFilter, showAvailOnly, search]);
+
   const exportCsv = () => {
     const rows = [['id', 'name', 'slug', 'price', 'available', 'category_id'], ...filtered.map((i) => [i.id, i.name, i.slug, i.price, i.available, i.category_id])];
     const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
@@ -343,16 +353,6 @@ export default function AdminCatalog() {
     a.click();
     URL.revokeObjectURL(a.href);
   };
-
-  const filtered = useMemo(() => {
-    let out = items;
-    if (catFilter !== 'all') out = out.filter((i) => i.category_id === catFilter);
-    if (dietFilter !== 'all') out = out.filter((i) => (i.dietary || 'veg') === dietFilter);
-    if (showAvailOnly) out = out.filter((i) => i.available);
-    const q = search.trim().toLowerCase();
-    if (q) out = out.filter((i) => i.name.toLowerCase().includes(q) || i.slug.toLowerCase().includes(q) || i.description.toLowerCase().includes(q));
-    return out;
-  }, [items, catFilter, dietFilter, showAvailOnly, search]);
 
   const openCreate = () => {
     setEditing(null);

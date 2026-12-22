@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminFetch } from '../services/api';
 import { useRealtime } from '../context/RealtimeContext';
@@ -84,10 +84,6 @@ export function useAnalyticsFunnel(from?: string, to?: string) {
 
 // Derived deltas for super-advanced insight overlay
 export function useAnalyticsDeltas(byDay: { day: string; revenue: number; orders: number }[] | undefined) {
-  const [prev, setPrev] = useState<typeof byDay>(undefined);
-  useEffect(() => {
-    if (byDay && byDay.length) setPrev((p) => p ?? byDay);
-  }, [byDay]);
   return useMemo(() => {
     if (!byDay || byDay.length < 2) return null;
     const last = byDay[byDay.length - 1];
@@ -103,6 +99,6 @@ export function useAnalyticsDeltas(byDay: { day: string; revenue: number; orders
       }
       return c;
     })();
-    return { last, avgRev, avgOrders, revDelta, ordDelta, upStreak, prev };
-  }, [byDay, prev]);
+    return { last, avgRev, avgOrders, revDelta, ordDelta, upStreak };
+  }, [byDay]);
 }

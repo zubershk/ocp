@@ -53,20 +53,24 @@ const dismissingNotifications = new Set<string>();
 
 export function NotificationCenter() {
   const { push } = useToast();
-  const { lastEvent, lastSeq } = useRealtime();
+  const { subscribe } = useRealtime();
   const [open, setOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
-  const swipeRefs = useRef<Map<string, { x: number; startX: number }>>(new Map());
+  // Swipe-to-dismiss offset of the active row. State (not a ref): the offset is
+  // rendered as a transform, so it must re-render as the finger moves.
+  const [swipe, setSwipe] = useState<{ id: string; x: number; startX: number } | null>(null);
+  const eventCounter = useRef(0);
 
-  // Convert incoming realtime events into notifications (dedup by lastSeq).
-  const lastSeqRef = useRef(0);
+  // Convert incoming realtime events into notifications. Runs inside the
+  // subscription callback (event handler), not during an effect.
   useEffect(() => {
-    if (!lastEvent || lastSeq === lastSeqRef.current) return;
-    lastSeqRef.current = lastSeq;
-    const n = eventToNotification(lastEvent, `evt-${lastSeq}`);
-    if (!n) return;
-    setNotifications((prev) => [n, ...prev].slice(0, MAX_NOTIFICATIONS));
-  }, [lastEvent, lastSeq]);
+    return subscribe((ev) => {
+      eventCounter.current += 1;
+      const n = eventToNotification(ev, `evt-${eventCounter.current}`);
+      if (!n) return;
+      setNotifications((prev) => [n, ...prev].slice(0, MAX_NOTIFICATIONS));
+    });
+  }, [subscribe]);
 
   const markRead = useCallback((id: string) => {
     setNotifications((prev) =>
@@ -115,28 +119,26 @@ export function NotificationCenter() {
   );
 
   const handleSwipeStart = (id: string, clientX: number) => {
-    swipeRefs.current.set(id, { x: clientX, startX: clientX });
+    setSwipe({ id, x: 0, startX: clientX });
   };
 
   const handleSwipeMove = (id: string, clientX: number) => {
-    const state = swipeRefs.current.get(id);
-    if (!state) return;
-    const dx = clientX - state.startX;
-    // Only allow rightward swipe (dismiss)
-    if (dx > 0 && dx < 200) {
-      state.x = dx;
-    }
+    setSwipe((s) => {
+      if (!s || s.id !== id) return s;
+      const dx = clientX - s.startX;
+      // Only allow rightward swipe (dismiss)
+      return dx > 0 && dx < 200 ? { ...s, x: dx } : s;
+    });
   };
 
   const handleSwipeEnd = (id: string, n: Notification) => {
-    const state = swipeRefs.current.get(id);
-    if (!state) return;
-    if (state.x > 80) {
-      dismissNotification(id);
-      showToast(n);
+    if (swipe && swipe.id === id) {
+      if (swipe.x > 80) {
+        dismissNotification(id);
+        showToast(n);
+      }
+      setSwipe(null);
     }
-    swipeRefs.current.delete(id);
-    state.x = 0;
   };
 
   return (
@@ -196,8 +198,7 @@ export function NotificationCenter() {
                     n.type === 'error' ? X :
                     Bell;
                   const isDismissing = dismissingNotifications.has(n.id);
-                  const state = swipeRefs.current.get(n.id);
-                  const offsetX = state?.x || 0;
+                  const offsetX = swipe?.id === n.id ? swipe.x : 0;
 
                   return (
                     <div
