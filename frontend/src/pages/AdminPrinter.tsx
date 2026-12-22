@@ -94,13 +94,18 @@ export default function AdminPrinter() {
     enabled: authed,
   });
 
+  // Adopt the loaded config during render (identity-guarded).
+  const [syncedPrinter, setSyncedPrinter] = useState<PrinterConfigForm | undefined>(undefined);
+  if (settingsQuery.data && settingsQuery.data !== syncedPrinter) {
+    setSyncedPrinter(settingsQuery.data);
+    setForm(settingsQuery.data);
+  }
   useEffect(() => {
-    if (settingsQuery.data) setForm(settingsQuery.data);
     if (settingsQuery.error) {
       handleAuthError(settingsQuery.error);
       push({ type: 'error', title: settingsQuery.error.message || 'Failed to load printer config' });
     }
-  }, [settingsQuery.data, settingsQuery.error, handleAuthError, push]);
+  }, [settingsQuery.error, handleAuthError, push]);
 
   const saveMut = useMutation({
     mutationFn: (body: PrinterConfigForm) =>

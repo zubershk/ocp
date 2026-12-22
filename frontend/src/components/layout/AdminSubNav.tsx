@@ -244,9 +244,12 @@ export default function AdminSubNav() {
   const current = items.find((i) => isActiveFor(location.pathname, i)) ?? items[0];
   const CurrentIcon = current.icon;
 
-  useEffect(() => {
+  // Close the mobile menu when the route changes (adjusted during render).
+  const [lastPath, setLastPath] = useState(location.pathname);
+  if (lastPath !== location.pathname) {
+    setLastPath(location.pathname);
     setOpen(false);
-  }, [location.pathname]);
+  }
 
   useEffect(() => {
     if (!open) return;
