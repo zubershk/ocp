@@ -26,6 +26,8 @@ interface MenuItem {
 }
 
 interface MenuResponse { categories: Category[]; items: MenuItem[]; }
+// Stable empty fallback so `?? EMPTY_ITEMS` doesn't create a new array each render.
+const EMPTY_ITEMS: MenuItem[] = [];
 
 interface Crust {
   id: number; slug: string; name: string; description: string;
@@ -244,7 +246,7 @@ export default function AdminCatalog() {
   };
 
   const categories: Category[] = menuQuery.data?.categories ?? catQuery.data ?? [];
-  const items: MenuItem[] = menuQuery.data?.items ?? [];
+  const items: MenuItem[] = menuQuery.data?.items ?? EMPTY_ITEMS;
 
   // ---- Media library ----
   interface MediaFile { name: string; size: number; modified: string; url: string; referenced: boolean }

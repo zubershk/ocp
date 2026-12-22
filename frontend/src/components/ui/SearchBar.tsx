@@ -58,7 +58,7 @@ export function SearchBar({ items, placeholder = 'Search for a dish or cuisine..
       push({ type: 'success', title: `Added ${item.name} to cart` });
       addItem(item, 'regular', 'tossed', 1);
     },
-    [addItem, navigate, onSelect, push],
+    [addItem, navigate, onSelect, push, addRecent, setOpenDropdown],
   );
 
   const handleKeyDown = useCallback(
@@ -87,7 +87,7 @@ export function SearchBar({ items, placeholder = 'Search for a dish or cuisine..
         setHighlightedIndex(-1);
       }
     },
-    [query, results, highlightedIndex, handleSelect, navigate],
+    [query, results, highlightedIndex, handleSelect, navigate, addRecent, setOpenDropdown, setHighlightedIndex],
   );
 
   const handleInputChange = useCallback(
@@ -96,12 +96,12 @@ export function SearchBar({ items, placeholder = 'Search for a dish or cuisine..
       setOpenDropdown(true);
       setHighlightedIndex(-1);
     },
-    [setQuery],
+    [setQuery, setOpenDropdown, setHighlightedIndex],
   );
 
   const handleBlur = useCallback(() => {
     setTimeout(() => setOpenDropdown(false), 150);
-  }, []);
+  }, [setOpenDropdown]);
 
   const dietaryLabel: Record<DietaryFilter, string> = {
     all: 'All',

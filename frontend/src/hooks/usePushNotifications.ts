@@ -35,7 +35,7 @@ export function usePushNotifications(restaurantName?: string) {
     } catch {
       return false;
     }
-  }, [state.supported, state.permission]);
+  }, [state.supported, state.permission, restaurantName]);
 
   const sendNotification = useCallback((title: string, body: string, options?: NotificationOptions) => {
     if (state.permission === 'granted') {
