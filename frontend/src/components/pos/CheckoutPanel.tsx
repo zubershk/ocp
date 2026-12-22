@@ -120,14 +120,17 @@ export default function CheckoutPanel({
   const [payDue, setPayDue] = useState<number | null>(null);
   const [discOpen, setDiscOpen] = useState(false);
 
-  // Reset payment-dialog state when the order changes (no key remount).
-  useEffect(() => {
+  // Reset payment-dialog state when the order changes (no key remount):
+  // adjust during render, which React applies before committing.
+  const [seenOrderId, setSeenOrderId] = useState(orderId);
+  if (seenOrderId !== orderId) {
+    setSeenOrderId(orderId);
     setPayDue(null);
     setPayOpen(false);
     setPayKey(newIdempotencyKey());
     setTendered('');
     setPayErr(null);
-  }, [orderId]);
+  }
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 

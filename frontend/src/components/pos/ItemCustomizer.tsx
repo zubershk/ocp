@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Minus, Plus, Search } from 'lucide-react';
 import Input from '../ui/Input';
@@ -44,19 +44,9 @@ export default function ItemCustomizer({
   const optionsNest = !item.no_crust && crusts.length > 0;
   const selectedCrust = crusts.find((c) => c.slug === crust);
 
-  // Reset size/qty/addons when item changes (fixes stale customizer)
-  useEffect(() => {
-    setSize(sizes.includes('regular') ? 'regular' : sizes[0]);
-    setCrust('');
-    setQty(1);
-    setSelectedAddons({});
-    setAddonSearch('');
-  }, [item.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Clear addons that are not valid for new size
-  useEffect(() => {
-    setSelectedAddons({});
-  }, [size]);
+  // Reset-on-item-change is handled by remounting this component with
+  // key={item.id} at the call site; addon selections are cleared when the
+  // size changes (see the size buttons below).
 
   const groupsQuery = useQuery({
     queryKey: ['pos-addon-groups', item.id],
@@ -126,7 +116,7 @@ export default function ItemCustomizer({
                   <button
                     key={s}
                     type="button"
-                    onClick={() => setSize(s)}
+                    onClick={() => { setSize(s); setSelectedAddons({}); }}
                     aria-pressed={isSel}
                     aria-label={`Size ${label} ${inches} price ${currency}${unitRupees(item, s)}`}
                     className={`h-16 rounded font-bold border-2 transition-all capitalize active:scale-[0.97] flex flex-col items-center justify-center gap-0.5 ${isSel ? 'bg-[var(--pos-accent,#b91c1c)] text-white border-[var(--pos-accent,#b91c1c)]' : 'bg-zinc-800 text-white border-zinc-800 hover:bg-zinc-700'}`}

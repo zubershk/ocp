@@ -67,10 +67,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const count = items.reduce((a,b)=>a+b.quantity,0);
   const subtotal = items.reduce((a,b)=>a+b.subtotal,0);
   // A coupon's discount is tied to the subtotal it was validated against.
-  // If the cart changes, drop the code rather than show/submit a stale discount.
-  useEffect(() => {
-    if (coupon.code && Math.abs(coupon.subtotalAtApply - subtotal) > 0.01) clearCoupon();
-  }, [subtotal, coupon.code, coupon.subtotalAtApply, clearCoupon]);
+  // Derive validity instead of clearing from an effect: if the cart changes,
+  // the code/discount simply stop being exposed (and a stale stored coupon is
+  // ignored on load by the same check), so no state update is needed.
+  const couponValid = coupon.code !== '' && Math.abs(coupon.subtotalAtApply - subtotal) <= 0.01;
   const clear = ()=> { setItems([]); clearCoupon(); };
-  return <CartContext.Provider value={{ items, addItem, addCombo, updateQty, removeItem, clear, count, subtotal, couponCode: coupon.code, couponDiscount: coupon.discount, setCoupon, clearCoupon }}>{children}</CartContext.Provider>;
+  return <CartContext.Provider value={{ items, addItem, addCombo, updateQty, removeItem, clear, count, subtotal, couponCode: couponValid ? coupon.code : '', couponDiscount: couponValid ? coupon.discount : 0, setCoupon, clearCoupon }}>{children}</CartContext.Provider>;
 }

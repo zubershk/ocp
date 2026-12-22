@@ -17,7 +17,10 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
   const connect = useCallback(() => {
     const key = getAdminKey();
-    if (!key) { setLive(false); return; }
+    // No key: stay disconnected. `live` is only ever true while a stream is
+    // open, and the key-changed/storage handlers below clear it when the key
+    // goes away, so there is nothing to set synchronously here.
+    if (!key) return;
     abortRef.current?.abort();
     if (timerRef.current) clearTimeout(timerRef.current);
     const ctrl = new AbortController();
@@ -72,13 +75,16 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     // (re)connect when an admin key appears (login happens in-page)
     connect();
     const onStorage = (e: StorageEvent) => {
-      if (e.key === 'ocp_admin_key') connect();
+      if (e.key !== 'ocp_admin_key') return;
+      if (!getAdminKey()) setLive(false);
+      connect();
     };
     // `storage` doesn't fire in the window that wrote it; setAdminKey emits
     // this custom event. On key change/clear, abort the old stream + reconnect.
     const onKeyChanged = () => {
       abortRef.current?.abort();
       if (timerRef.current) clearTimeout(timerRef.current);
+      if (!getAdminKey()) setLive(false);
       connect();
     };
     window.addEventListener('storage', onStorage);
