@@ -25,10 +25,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    // Read the token from storage rather than the `token` state: the storage
-    // listener below keeps state in sync, and this keeps the effect mount-only.
-    if (getCustomerToken()) refresh();
-    else setLoading(false);
+    // Validate the stored token in the background. No state is set
+    // synchronously here: `loading` starts as !!token and is cleared once the
+    // check settles (it is already false when there is no token).
+    const t = getCustomerToken();
+    let cancelled = false;
+    if (t) {
+      fetchMe()
+        .then((c) => { if (!cancelled) { setCustomerState(c); setToken(t); } })
+        .catch(() => {
+          // token invalid — clear
+          try { localStorage.removeItem('ocp_customer_token'); localStorage.removeItem('ocp_customer'); } catch { /* ignore */ }
+          if (!cancelled) { setCustomerState(null); setToken(''); }
+        })
+        .finally(() => { if (!cancelled) setLoading(false); });
+    }
     // listen for storage changes (login in another tab)
     const onStorage = (e: StorageEvent) => {
       if (e.key === 'ocp_customer_token' || e.key === 'ocp_customer') {
@@ -37,7 +48,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
 
   const setCustomer = (c: Customer | null, t?: string) => {

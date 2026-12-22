@@ -112,10 +112,10 @@ function AdminPageShell({ children }: { children: React.ReactNode }) {
 
 function ConnBanner() {
   const { live, reconnect } = useRealtime();
+  // Adjust state during render (React's documented pattern) instead of from
+  // an effect: remember that we were live at least once.
   const [wasLive, setWasLive] = useState(false);
-  useEffect(() => {
-    if (live) setWasLive(true);
-  }, [live ]);
+  if (live && !wasLive) setWasLive(true);
   if (live || !wasLive) return null;
   return (
     <div className="bg-amber-100 border-b border-amber-200 text-amber-900 text-xs px-4 py-2 flex items-center justify-center gap-2" role="alert">
