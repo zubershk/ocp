@@ -217,13 +217,18 @@ export default function AdminPrinterTemplate() {
     enabled: authed,
   });
 
+  // Adopt the loaded config during render (identity-guarded).
+  const [syncedTemplate, setSyncedTemplate] = useState<PrinterTemplateConfig | undefined>(undefined);
+  if (settingsQuery.data && settingsQuery.data !== syncedTemplate) {
+    setSyncedTemplate(settingsQuery.data);
+    setForm(settingsQuery.data);
+  }
   useEffect(() => {
-    if (settingsQuery.data) setForm(settingsQuery.data);
     if (settingsQuery.error) {
       handleAuthError(settingsQuery.error);
       push({ type: 'error', title: settingsQuery.error.message || 'Failed to load printer template config' });
     }
-  }, [settingsQuery.data, settingsQuery.error, handleAuthError, push]);
+  }, [settingsQuery.error, handleAuthError, push]);
 
   // Fetch restaurant info from config
   useEffect(() => {

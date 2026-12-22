@@ -145,7 +145,9 @@ export default function CheckoutPanel({
     if (payRequest.orderId != null && payRequest.orderId !== orderId) return;
     if (!orderOpen) return;
     if (!canPay) {
-      setNotice('Pay needs a manager key.');
+      // Reaction to an incoming request, not render state: notify after the
+      // commit phase instead of synchronously inside the effect.
+      queueMicrotask(() => setNotice('Pay needs a manager key.'));
       latestPayRef.current.onPayRequestConsumed?.();
       return;
     }

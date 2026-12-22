@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -127,7 +127,7 @@ export default function Admin() {
   const queryClient = useQueryClient();
   const prevIdsRef = useRef<Set<number>>(new Set());
   const searchRef = useRef<HTMLInputElement>(null);
-  const { live, lastEvent, lastSeq } = useRealtime();
+  const { live, subscribe } = useRealtime();
   const [freshIds, setFreshIds] = useState<Set<number>>(new Set());
   const [selId, setSelId] = useState<number | null>(focusOrder?.id ?? null);
   const [liveMsg, setLiveMsg] = useState('');
@@ -172,7 +172,7 @@ export default function Admin() {
     enabled: authed,
   });
 
-  const printOrderReceipt = async (orderId: number) => {
+  const printOrderReceipt = useCallback(async (orderId: number) => {
     try {
       const order = await adminFetch<any>(`/admin/orders/${orderId}`);
       if (!order) return;
@@ -410,16 +410,16 @@ ${bodyHtml}
       toast.push({ type: 'error', title: 'Print failed', message: 'Could not print receipt' });
       return false;
     }
-  };
+  }, [printerQuery.data, toast]);
 
-  // Realtime: instant refresh + pulse + sound on order events.
-  useEffect(() => {
-    if (!lastEvent) return;
-    if (lastEvent.type === 'order.created' || lastEvent.type === 'order.status') {
+  // Realtime: instant refresh + pulse + sound on order events. The work runs
+  // in the subscription callback (an event handler), not in the effect body.
+  useEffect(() => subscribe((ev) => {
+    if (ev.type === 'order.created' || ev.type === 'order.status') {
       queryClient.invalidateQueries({ queryKey: ['admin-orders'] });
     }
-    if (lastEvent.type === 'order.created') {
-      const d = (lastEvent.data ?? {}) as { order_id?: number; order_number?: string };
+    if (ev.type === 'order.created') {
+      const d = (ev.data ?? {}) as { order_id?: number; order_number?: string };
       const id = Number(d.order_id);
       if (id) {
         setFreshIds((s) => new Set(s).add(id));
@@ -434,8 +434,7 @@ ${bodyHtml}
         }
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lastSeq]);
+  }), [subscribe, queryClient, soundOn, printerQuery.data, printOrderReceipt, toast]);
 
   // Polling fallback beep (realtime path above handles the live case).
   useEffect(() => {
