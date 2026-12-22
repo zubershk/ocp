@@ -100,19 +100,27 @@ function isToday(iso: string) {
   return d.getDate() === n.getDate() && d.getMonth() === n.getMonth() && d.getFullYear() === n.getFullYear();
 }
 
-export default function Admin() {
-  const [keyInput, setKeyInput] = useState('');
-  const [authed, setAuthed] = useState(() => getAdminKey().length > 0);
+// Desktop app: the main process holds a per-install admin key and injects it
+// into requests; the renderer only stores the placeholder. Done at module
+// load (idempotent) so `authed` can initialize true without an effect.
+const isDesktopAdmin = isDesktopApp();
+if (isDesktopAdmin) setAdminKey(DESKTOP_ADMIN_KEY);
 
-  // Desktop app: the main process holds a per-install admin key and injects
-  // it into requests; the renderer only marks the session as authed.
-  useEffect(() => {
-    if (!isDesktopApp()) return;
-    setAdminKey(DESKTOP_ADMIN_KEY);
-    setAuthed(true);
-  }, []);
+export default function Admin() {
+  // Palette deep-link: read the handoff once (lazy init instead of a mount
+  // effect), then scroll it into view below when it is rendered.
+  const [focusOrder] = useState<{ id: number; number: string } | null>(() => {
+    try {
+      const raw = sessionStorage.getItem('ocp_order_focus');
+      if (!raw) return null;
+      sessionStorage.removeItem('ocp_order_focus');
+      return JSON.parse(raw) as { id: number; number: string };
+    } catch { return null; }
+  });
+  const [keyInput, setKeyInput] = useState('');
+  const [authed, setAuthed] = useState(() => isDesktopAdmin || getAdminKey().length > 0);
   const [tab, setTab] = useState('active');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(focusOrder?.number ?? '');
   const [view, setView] = useState<'board' | 'list'>('board');
   const [soundOn, setSoundOn] = useState(() => { try { return localStorage.getItem('ocp_admin_sound') !== 'off'; } catch { return true; } });
   const [autoRefresh, setAutoRefresh] = useState(() => { try { return localStorage.getItem('ocp_admin_autorefresh') !== 'off'; } catch { return true; } });
@@ -121,7 +129,7 @@ export default function Admin() {
   const searchRef = useRef<HTMLInputElement>(null);
   const { live, lastEvent, lastSeq } = useRealtime();
   const [freshIds, setFreshIds] = useState<Set<number>>(new Set());
-  const [selId, setSelId] = useState<number | null>(null);
+  const [selId, setSelId] = useState<number | null>(focusOrder?.id ?? null);
   const [liveMsg, setLiveMsg] = useState('');
   const toast = useToast();
 
@@ -504,23 +512,15 @@ ${bodyHtml}
   }, []);
   const staleNew = orders.filter((o) => o.status === 'placed' && nowMs - new Date(o.created_at).getTime() > 2 * 60 * 1000).length;
 
-  // Palette deep-link: focus an order from global search.
+  // Palette deep-link: scroll the focused order into view once it rendered.
   useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem('ocp_order_focus');
-      if (!raw) return;
-      sessionStorage.removeItem('ocp_order_focus');
-      const { id, number } = JSON.parse(raw) as { id: number; number: string };
-      setSearch(number ?? '');
-      setSelId(id ?? null);
-      setTimeout(() => document.getElementById(`order-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400);
-    } catch {}
-  }, []);
+    if (!focusOrder) return;
+    const t = setTimeout(() => document.getElementById(`order-${focusOrder.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400);
+    return () => clearTimeout(t);
+  }, [focusOrder]);
 
-  // Keep selection inside the visible list.
-  useEffect(() => {
-    setSelId((cur) => (cur != null && filtered.some((o) => o.id === cur) ? cur : null));
-  }, [filtered]);
+  // Keep selection inside the visible list (adjusted during render).
+  if (selId != null && !filtered.some((o) => o.id === selId)) setSelId(null);
 
   // Board keyboard: j/k move, Enter scrolls, c runs primary action.
   useEffect(() => {

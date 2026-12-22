@@ -75,10 +75,12 @@ export default function Menu() {
 
   // Keep the filter in sync with the URL so searching from the navbar
   // (or the browser back button) updates the list even when the page
-  // is already open.
-  useEffect(() => {
+  // is already open. Adjusted during render instead of from an effect.
+  const [lastInitialQ, setLastInitialQ] = useState(initialQ);
+  if (lastInitialQ !== initialQ) {
+    setLastInitialQ(initialQ);
     setQ(initialQ);
-  }, [initialQ]);
+  }
   const hp = useHomepage();
   const {
     crustTitle,
@@ -123,23 +125,23 @@ export default function Menu() {
   // The banner only renders when the combo actually loads; if the
   // request fails the customer simply sees the normal menu, with no
   // error surfaced.
-  const [combo, setCombo] = useState<Combo | null>(null);
+  // The loaded combo is keyed by slug and derived during render, so a
+  // slug change hides the old combo immediately without setState in the
+  // effect body.
+  const [comboState, setComboState] = useState<{ slug: string; combo: Combo | null } | null>(null);
+  const combo = comboState && comboState.slug === comboSlug ? comboState.combo : null;
 
   useEffect(() => {
-    if (!comboSlug) {
-      setCombo(null);
-      return;
-    }
+    if (!comboSlug) return;
     let alive = true;
-    setCombo(null);
     apiGet<{ combo: Combo }>(`/api/combos/${encodeURIComponent(comboSlug)}`)
       .then((res) => {
-        if (alive) setCombo(res.combo ?? null);
+        if (alive) setComboState({ slug: comboSlug, combo: res.combo ?? null });
       })
       .catch(() => {
         // Combo missing, deactivated, expired or the server is down.
         // Fall back to the regular menu without telling the customer.
-        if (alive) setCombo(null);
+        if (alive) setComboState({ slug: comboSlug, combo: null });
       });
     return () => {
       alive = false;
@@ -158,6 +160,8 @@ export default function Menu() {
   }, [filtered, combo, comboItemSlugs]);
 
   const displayList = combo ? comboFiltered : filtered;
+  // Quick-add bar: never show a dish that is no longer in the rendered list.
+  const activeProduct = displayList.length === 0 ? null : visibleProduct;
 
   const quickAdd = (item: (typeof menuItems)[number]) => {
     addItem(item, 'regular', defaultCrust, 1);
@@ -173,10 +177,7 @@ export default function Menu() {
   // that have been removed from the DOM and the bar would go stale.
   useEffect(() => {
     const cards = document.querySelectorAll('[data-product-id]');
-    if (cards.length === 0) {
-      setVisibleProduct(null);
-      return;
-    }
+    if (cards.length === 0) return;
 
     // Track every card currently on screen so the topmost one wins.
     const onScreen = new Set<Element>();
@@ -463,12 +464,12 @@ export default function Menu() {
       {/* Quick-add bar for the dish currently on screen. Mobile only:
           on desktop every card already carries its own Add to Cart
           button, and a pinned bar there reads like a cart line. */}
-      {visibleProduct && (
+      {activeProduct && (
         <div className="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-white border-t border-stone-200 p-3 shadow-[0_-4px_20px_rgba(0,0,0,0.15)]">
           <div className="flex items-center gap-3 max-w-3xl mx-auto">
             <ItemThumb
-              src={visibleProduct.image}
-              alt={visibleProduct.name}
+              src={activeProduct.image}
+              alt={activeProduct.name}
               className="w-12 h-12 rounded-xl"
               iconSize={18}
             />
@@ -476,11 +477,11 @@ export default function Menu() {
               <div className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
                 Quick add
               </div>
-              <div className="font-semibold text-sm truncate">{visibleProduct.name}</div>
-              <div className="text-xs text-amber-600 font-bold">₹{visibleProduct.price}</div>
+              <div className="font-semibold text-sm truncate">{activeProduct.name}</div>
+              <div className="text-xs text-amber-600 font-bold">₹{activeProduct.price}</div>
             </div>
             <Button
-              onClick={() => quickAdd(visibleProduct)}
+              onClick={() => quickAdd(activeProduct)}
               className="bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold px-4 py-2 rounded-lg shrink-0"
             >
               Add to Cart
