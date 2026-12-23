@@ -193,7 +193,9 @@ func SendOTPFor(phone string, restaurantID int, evolution *EvolutionClient) (str
 	if err != nil {
 		return "", err
 	}
-	if _, err := database.DB.Exec(`DELETE FROM customer_otps WHERE phone=$1 AND restaurant_id=$2`, normalized, rid); err != nil {
+	// Keep recent rows: they are the 24h send counter for the cap above.
+	// Only prune what is no longer counted.
+	if _, err := database.DB.Exec(`DELETE FROM customer_otps WHERE phone=$1 AND restaurant_id=$2 AND created_at <= NOW() - INTERVAL '24 hours'`, normalized, rid); err != nil {
 		return "", err
 	}
 	expires := time.Now().Add(otpExpiry)
@@ -282,12 +284,12 @@ func VerifyOTPFor(phone, code, name string, restaurantID int) (string, *Customer
 		return "", nil, err
 	}
 	if time.Now().After(expiresAt) {
-		_, _ = tx.Exec(`DELETE FROM customer_otps WHERE phone=$1 AND restaurant_id=$2`, normalized, rid)
+		_, _ = tx.Exec(`UPDATE customer_otps SET expires_at = NOW() WHERE phone=$1 AND restaurant_id=$2`, normalized, rid)
 		_ = tx.Commit()
 		return "", nil, &ValidationError{Msg: "code expired — request a new one"}
 	}
 	if attempts >= 3 {
-		_, _ = tx.Exec(`DELETE FROM customer_otps WHERE phone=$1 AND restaurant_id=$2`, normalized, rid)
+		_, _ = tx.Exec(`UPDATE customer_otps SET expires_at = NOW() WHERE phone=$1 AND restaurant_id=$2`, normalized, rid)
 		_ = tx.Commit()
 		return "", nil, &ValidationError{Msg: "too many attempts — request a new code"}
 	}
@@ -303,7 +305,10 @@ func VerifyOTPFor(phone, code, name string, restaurantID int) (string, *Customer
 		if err := tx.Commit(); err != nil { return "", nil, err }
 		return "", nil, &ValidationError{Msg: "incorrect code"}
 	}
-	if _, err := tx.Exec(`DELETE FROM customer_otps WHERE phone=$1 AND restaurant_id=$2`, normalized, rid); err != nil { return "", nil, err }
+	// Mark the code consumed instead of deleting it: the row stays part of
+	// the 24h send counter, and replay is blocked because the newest row is
+	// expired.
+	if _, err := tx.Exec(`UPDATE customer_otps SET expires_at = NOW() WHERE phone=$1 AND restaurant_id=$2`, normalized, rid); err != nil { return "", nil, err }
 	if err := tx.Commit(); err != nil {
 		return "", nil, err
 	}
@@ -378,9 +383,13 @@ func ValidateSessionFor(token string, restaurantID int) (string, *Customer, erro
 		}
 		expiresAt = newExp
 	}
-	// tenant check: if request has tenant, session must match or be global (NULL) for transition
+	// tenant check: in multi-tenant mode the session must carry a tenant and
+	// match the request's; single-tenant keeps the NULL/global transition.
 	if restaurantID != 0 {
 		reqRid := ResolveRestaurant(restaurantID)
+		if !IsSingleTenantMode() && (!sessRid.Valid || sessRid.Int64 == 0) {
+			return "", nil, ErrTenantRequired
+		}
 		if sessRid.Valid && int(sessRid.Int64) != reqRid {
 			return "", nil, fmt.Errorf("invalid token")
 		}
@@ -408,7 +417,12 @@ func ValidateSessionFor(token string, restaurantID int) (string, *Customer, erro
 		}
 	}
 	if cerr != nil {
-		return phone, nil, nil
+		// A failed lookup is an error, not a successful session with no
+		// customer: callers dereference the customer.
+		return phone, nil, cerr
+	}
+	if cust == nil {
+		return phone, nil, fmt.Errorf("customer not found for session")
 	}
 	return phone, cust, nil
 }
@@ -465,7 +479,8 @@ func dummyWebsiteOrderService() *WebsiteOrderService {
 
 // CleanupExpired purges stale rows (call periodically or on each request lazily).
 func CleanupExpired() {
-	database.DB.Exec(`DELETE FROM customer_otps WHERE expires_at < CURRENT_TIMESTAMP`)
+	// OTP rows double as the 24h send counter, so keep them for a day.
+	database.DB.Exec(`DELETE FROM customer_otps WHERE created_at < NOW() - INTERVAL '24 hours'`)
 	database.DB.Exec(`DELETE FROM customer_sessions WHERE expires_at < CURRENT_TIMESTAMP`)
 	database.DB.Exec(`DELETE FROM customer_email_verification WHERE expires_at < CURRENT_TIMESTAMP`)
 	database.DB.Exec(`DELETE FROM customer_password_reset WHERE expires_at < CURRENT_TIMESTAMP`)
@@ -1175,19 +1190,23 @@ func CheckPasswordHistory(customerID int, newPassword string) error {
 	if database.DB == nil {
 		return nil
 	}
-	hashedNewPassword, err := hashPassword(newPassword)
+	rows, err := database.DB.Query(`SELECT password_hash FROM customer_password_history WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 5`, customerID)
 	if err != nil {
 		return err
 	}
-	var count int
-	err = database.DB.QueryRow(`SELECT COUNT(*) FROM customer_password_history WHERE customer_id = $1 AND password_hash = $2`, customerID, hashedNewPassword).Scan(&count)
-	if err != nil {
-		return err
+	defer rows.Close()
+	for rows.Next() {
+		var hash string
+		if err := rows.Scan(&hash); err != nil {
+			return err
+		}
+		// bcrypt hashes are salted, so string equality can never match:
+		// compare with bcrypt itself.
+		if bcrypt.CompareHashAndPassword([]byte(hash), []byte(newPassword)) == nil {
+			return &ValidationError{Msg: "password has been used previously. Please choose a different password"}
+		}
 	}
-	if count > 0 {
-		return &ValidationError{Msg: "password has been used previously. Please choose a different password"}
-	}
-	return nil
+	return rows.Err()
 }
 
 // StorePasswordHistory saves the current password hash to history before changing.
