@@ -104,8 +104,9 @@ func SecurityHeaders() gin.HandlerFunc {
 		if isDesktopMode() && !strings.HasPrefix(c.Request.URL.Path, "/api/") &&
 			c.Request.URL.Path != "/health" && c.Request.URL.Path != "/ready" {
 			c.Header("Content-Security-Policy",
-				"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "+
-					"img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https:; "+
+				"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "+
+					"img-src 'self' data: https:; font-src 'self' data: https://fonts.gstatic.com; "+
+					"connect-src 'self' https://nominatim.openstreetmap.org https://api.github.com; "+
 					"manifest-src 'self'; frame-ancestors 'none'")
 		} else {
 			c.Header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")

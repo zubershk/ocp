@@ -62,6 +62,14 @@
     "appId": "com.ocp.desktop",
     "productName": "OCP",
     "icon": "electron/icon.png",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
     "directories": {
       "output": "dist-electron"
     },
