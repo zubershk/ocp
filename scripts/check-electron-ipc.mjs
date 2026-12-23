@@ -11,7 +11,7 @@ const uniq = (arr) => [...new Set(arr)];
 
 const invoked = uniq(channels(preload, /ipcRenderer\.(?:invoke|send)\(\s*'([^']+)'/g));
 const subscribed = uniq(channels(preload, /ipcRenderer\.on\(\s*'([^']+)'/g));
-const handled = uniq(channels(main, /ipcMain\.(?:handle|on)\(\s*'([^']+)'/g));
+const handled = uniq(channels(main, /(?:ipcMain\.(?:handle|on)|handleTrusted)\(\s*'([^']+)'/g));
 const sent = uniq(channels(main, /(?:\.send|webContents\.send)\(\s*'([^']+)'/g));
 
 const missingHandlers = invoked.filter((c) => !handled.includes(c));

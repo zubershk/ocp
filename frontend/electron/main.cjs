@@ -517,20 +517,20 @@ function stopBot() {
     try { child.kill('SIGTERM'); } catch { clearTimeout(killTimer); done(0); }
   });
 }
-function stopBackend() {
-  return stopBot().then(async () => {
-    if (evolutionProcess) {
-      const proc = evolutionProcess;
-      evolutionProcess = null;
-      try { proc.kill('SIGTERM'); } catch {}
-      // Wait (bounded) so the process is really gone before restarting.
-      await new Promise((resolve) => {
-        if (proc.exitCode !== null) return resolve();
-        const t = setTimeout(resolve, 5000);
-        proc.once('exit', () => { clearTimeout(t); resolve(); });
-      });
-    }
+async function stopEvolution() {
+  if (!evolutionProcess) return;
+  const proc = evolutionProcess;
+  evolutionProcess = null;
+  try { proc.kill('SIGTERM'); } catch {}
+  // Wait (bounded) so the process is really gone before restarting.
+  await new Promise((resolve) => {
+    if (proc.exitCode !== null) return resolve();
+    const t = setTimeout(resolve, 5000);
+    proc.once('exit', () => { clearTimeout(t); resolve(); });
   });
+}
+function stopBackend() {
+  return stopBot().then(stopEvolution);
 }
 
 // ── Window management ──
@@ -570,8 +570,10 @@ function createWindow() {
       buttons: ['Retry', 'Quit'],
       defaultId: 0,
     }).then((r) => {
-      if (r.response === 0) mainWindow?.loadURL(`http://localhost:${BOT_PORT}`);
-      else app.quit();
+      const w = mainWindow;
+      if (r.response === 0) {
+        if (w) w.loadURL(`http://localhost:${BOT_PORT}`).catch((e) => console.error('loadURL retry failed:', e.message));
+      } else app.quit();
     }).catch(() => {});
   });
 
@@ -594,7 +596,7 @@ function createWindow() {
     // Only http(s) is forwarded externally; everything else (file:, data:)
     // is denied so renderer content cannot open arbitrary OS URLs.
     if (/^https?:\/\//i.test(url)) {
-      shell.openExternal(url);
+      shell.openExternal(url).catch((e) => console.error('openExternal failed:', e && e.message));
       return { action: 'deny' };
     }
     return { action: 'deny' };
@@ -775,8 +777,24 @@ function withBackendLock(fn) {
   return run;
 }
 
+// Only the app's own top-level window may drive privileged IPC. Anything
+// else (sandboxed print window, injected iframe, popup, devtools) is denied.
+function trustedSender(event) {
+  return Boolean(
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    event.sender === mainWindow.webContents &&
+    event.senderFrame === mainWindow.webContents.mainFrame
+  );
+}
+
+// ipcMain.handle with a sender check; `denied` is returned to untrusted callers.
+function handleTrusted(channel, fn, denied = undefined) {
+  ipcMain.handle(channel, (event, ...args) => (trustedSender(event) ? fn(event, ...args) : denied));
+}
+
 function registerIPC() {
-  ipcMain.on('app-quit', () => app.quit());
+  ipcMain.on('app-quit', (event) => { if (trustedSender(event)) app.quit(); });
   ipcMain.on('app-minimize', () => BrowserWindow.getFocusedWindow()?.minimize());
   ipcMain.on('app-maximize', () => {
     const w = BrowserWindow.getFocusedWindow();
@@ -795,27 +813,30 @@ function registerIPC() {
   ipcMain.on('set-window-title', (_e, title) => {
     if (mainWindow && typeof title === 'string') mainWindow.setTitle(title || 'OCP');
   });
-  ipcMain.on('open-external', (_e, url) => {
+  ipcMain.on('open-external', (event, url) => {
+    if (!trustedSender(event)) return;
     // Allowlist schemes to prevent arbitrary OS URL launching.
-    if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url);
-    else if (typeof url === 'string' && /^tel:/i.test(url)) shell.openExternal(url);
-    else if (typeof url === 'string' && /^mailto:/i.test(url)) shell.openExternal(url);
+    const fail = (e) => console.error('openExternal failed:', e && e.message);
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url).catch(fail);
+    else if (typeof url === 'string' && /^tel:/i.test(url)) shell.openExternal(url).catch(fail);
+    else if (typeof url === 'string' && /^mailto:/i.test(url)) shell.openExternal(url).catch(fail);
   });
-  ipcMain.handle('get-desktop-config', () => {
+  handleTrusted('get-desktop-config', () => {
     // Never hand the hosted admin key to renderer JS: it is injected into
     // outgoing requests by the main process instead.
     const cfg = getDesktopConfig();
     return { mode: cfg.mode, hostedApiUrl: cfg.hostedApiUrl, hostedAdminKeySet: Boolean(cfg.hostedAdminKey) };
-  });
-  ipcMain.handle('set-desktop-config', async (_e, patch) => {
+  }, null);
+  handleTrusted('set-desktop-config', async (_e, patch) => {
     try {
       return await applyDesktopConfig(patch);
     } catch (err) {
       dialog.showErrorBox('Switch failed', err.message);
       return getDesktopConfig();
     }
-  });
-  ipcMain.handle('print-receipt', async (_e, html, options = {}) => {
+  }, null);
+  handleTrusted('print-receipt', async (_e, html, options = {}) => {
+    if (typeof html !== 'string' || html.length > 5_000_000) return { ok: false, error: 'invalid receipt html' };
     if (!mainWindow) return { ok: false, error: 'no window' };
     const win = new BrowserWindow({
       show: false,
@@ -826,6 +847,11 @@ function registerIPC() {
         contextIsolation: true,
         sandbox: true,
         // No preload bridge in the print window.
+        // Static receipt HTML only - script never needs to run.
+        javascript: false,
+        // Own session: the admin-key injection only exists on defaultSession,
+        // so receipt content can never reach the admin API with credentials.
+        partition: 'print-receipt',
         webSecurity: true,
       },
     });
@@ -843,7 +869,8 @@ function registerIPC() {
         // A hung driver must not leak the hidden window forever.
         const timer = setTimeout(() => reject(new Error('print timed out')), 30000);
         win.webContents.print(
-          { silent: options.silent !== false, printBackground: true, deviceName: typeof options.deviceName === 'string' ? options.deviceName : undefined },
+          // Silent printing is opt-in only: a renderer must ask for it.
+          { silent: options.silent === true, printBackground: true, deviceName: typeof options.deviceName === 'string' && options.deviceName.length <= 200 ? options.deviceName : undefined },
           (success, failureReason) => { clearTimeout(timer); if (success) resolve(); else reject(new Error(failureReason || 'print failed')); }
         );
       });
@@ -853,8 +880,8 @@ function registerIPC() {
     } finally {
       win.destroy();
     }
-  });
-  ipcMain.handle('backup-data', async () => withBackendLock(async () => {
+  }, { ok: false, error: 'denied' });
+  handleTrusted('backup-data', async () => withBackendLock(async () => {
     const { filePath } = await dialog.showSaveDialog(mainWindow, {
       title: 'Backup OCP data',
       defaultPath: 'ocp-backup.db',
@@ -906,14 +933,17 @@ function registerIPC() {
     } finally {
       if (stopped) {
         stopping = false;
-        try { await startBackend(); } catch (e) {
-          console.error('Backup restart failed:', e && e.message);
-          dialog.showErrorBox('Backend did not restart', `The backup finished, but the OCP backend failed to restart: ${e && e.message}. Restart the app.`);
+        // Never restart the backend while the app is quitting.
+        if (!isQuitting) {
+          try { await startBackend(); } catch (e) {
+            console.error('Backup restart failed:', e && e.message);
+            dialog.showErrorBox('Backend did not restart', `The backup finished, but the OCP backend failed to restart: ${e && e.message}. Restart the app.`);
+          }
         }
       }
     }
-  }));
-  ipcMain.handle('restore-data', async () => withBackendLock(async () => {
+  }), { ok: false, error: 'denied' });
+  handleTrusted('restore-data', async () => withBackendLock(async () => {
     const dataDir = getDataDir();
     const dbFile = path.join(dataDir, 'ocp.db');
     const picked = await dialog.showOpenDialog(mainWindow, {
@@ -941,6 +971,9 @@ function registerIPC() {
     if (confirm !== 0) return { ok: false, cancelled: true };
 
     const wasRunning = Boolean(botProcess);
+    // Evolution keeps the old GLOBAL_API_KEY in memory; after restoring
+    // secrets.json it must be restarted or WhatsApp/API calls 401.
+    const wasEvolution = Boolean(evolutionProcess);
     let stopped = false;
     try {
       if (wasRunning) { await stopBot(); stopped = true; }
@@ -972,12 +1005,17 @@ function registerIPC() {
     } finally {
       if (stopped) {
         stopping = false;
-        try { await startBackend(); mainWindow?.reload(); } catch (e) {
-          dialog.showErrorBox('Backend did not restart', `The restore finished, but the OCP backend failed to restart: ${e && e.message}. Restart the app.`);
+        if (!isQuitting) {
+          try {
+            await startBackend(); mainWindow?.reload();
+            if (wasEvolution) { await stopEvolution(); await startEvolution(); }
+          } catch (e) {
+            dialog.showErrorBox('Backend did not restart', `The restore finished, but the OCP backend failed to restart: ${e && e.message}. Restart the app.`);
+          }
         }
       }
     }
-  }));
+  }), { ok: false, error: 'denied' });
 }
 
 function registerNativeMenu() {
@@ -1042,7 +1080,7 @@ function registerNativeMenu() {
       label: 'Help',
       submenu: [
         { label: 'Check for Updates', click: () => checkForUpdates(true) },
-        { label: 'Open Logs Folder', click: () => shell.openPath(path.join(app.getPath('userData'), 'logs')) },
+        { label: 'Open Logs Folder', click: () => { shell.openPath(path.join(app.getPath('userData'), 'logs')).then((msg) => { if (msg) console.error('openPath failed:', msg); }); } },
         { label: 'About OCP', click: () => dialog.showMessageBox(mainWindow, {
           type: 'info', title: 'About OCP',
           message: `OCP — Your Restaurant. Your Platform. No Commission. (v${app.getVersion()})`,
@@ -1106,7 +1144,10 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 app.on('activate', () => {
-  if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  const wins = BrowserWindow.getAllWindows();
+  if (wins.length === 0) createWindow();
+  // The window is hidden (not destroyed) after close: re-show it.
+  else if (mainWindow) { mainWindow.show(); mainWindow.focus(); }
 });
 // Only stop the backend once quitting is actually happening, NOT in
 // before-quit: a renderer `beforeunload` can cancel the quit, which would
@@ -1114,11 +1155,22 @@ app.on('activate', () => {
 // Async quit: stop children, then re-quit. `will-quit` is cancellable, so
 // preventDefault once, await stopBackend(), then app.quit() (guard re-entry).
 let quitFinal = false;
+let quitStopping = false;
 app.on('will-quit', (event) => {
   if (quitFinal) return;
   event.preventDefault();
-  quitFinal = true;
-  (async () => { try { await stopBackend(); } finally { app.quit(); } })();
+  // A second quit request while stopBackend is still running must not fall
+  // through and exit with the bot still alive.
+  if (quitStopping) return;
+  quitStopping = true;
+  (async () => { try { await stopBackend(); } finally { quitFinal = true; app.quit(); } })();
+});
+
+process.on('unhandledRejection', (reason) => {
+  // Log only: most rejections come from dropped fire-and-forget promises,
+  // and under Node's default they would crash (or hit uncaughtException and
+  // quit the app). A rejection is not a reason to kill a running till.
+  console.error('Unhandled rejection:', reason);
 });
 
 process.on('uncaughtException', (err) => {
