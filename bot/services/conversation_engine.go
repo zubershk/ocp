@@ -337,7 +337,7 @@ func (e *ConversationEngine) route(cust *Customer, conv *conversation, phone, in
 		if len(name) < 2 || len(name) > 60 {
 			return e.msgBrand("name_invalid")
 		}
-		_ = UpdateCustomerProfile(phone, map[string]string{"name": name})
+		_ = UpdateCustomerProfileFor(phone, e.tenantID(conv), map[string]string{"name": name})
 		cust2, _ := GetOrCreateCustomer(phone)
 		if cust2 != nil {
 			e.profileText(cust2, conv, phone)
@@ -349,7 +349,7 @@ func (e *ConversationEngine) route(cust *Customer, conv *conversation, phone, in
 		if len(addr) < 8 {
 			return e.msgBrand("address_too_short")
 		}
-		_ = UpdateCustomerProfile(phone, map[string]string{"default_address": addr})
+		_ = UpdateCustomerProfileFor(phone, e.tenantID(conv), map[string]string{"default_address": addr})
 		cust2, _ := GetOrCreateCustomer(phone)
 		if cust2 != nil {
 			e.profileText(cust2, conv, phone)
@@ -362,7 +362,7 @@ func (e *ConversationEngine) route(cust *Customer, conv *conversation, phone, in
 			return e.msgBrand("name_invalid")
 		}
 		conv.Context["name"] = name
-		_ = UpdateCustomerProfile(phone, map[string]string{"name": name})
+		_ = UpdateCustomerProfileFor(phone, e.tenantID(conv), map[string]string{"name": name})
 		if conv.Context["delivery_type"] == "delivery" && conv.Context["address"] == "" {
 			conv.State = "ADDRESS"
 			_ = conv.save()
@@ -377,7 +377,7 @@ func (e *ConversationEngine) route(cust *Customer, conv *conversation, phone, in
 			return e.msgBrand("address_too_short")
 		}
 		conv.Context["address"] = addr
-		_ = UpdateCustomerProfile(phone, map[string]string{"default_address": addr})
+		_ = UpdateCustomerProfileFor(phone, e.tenantID(conv), map[string]string{"default_address": addr})
 		conv.State = "LANDMARK"
 		_ = conv.save()
 		return e.msgBrand("address_prompt")
@@ -389,7 +389,7 @@ func (e *ConversationEngine) route(cust *Customer, conv *conversation, phone, in
 		}
 		conv.Context["landmark"] = lm
 		if lm != "" {
-			_ = UpdateCustomerProfile(phone, map[string]string{"landmark": lm})
+			_ = UpdateCustomerProfileFor(phone, e.tenantID(conv), map[string]string{"landmark": lm})
 		}
 		e.askPayment(conv, phone)
 		return ""

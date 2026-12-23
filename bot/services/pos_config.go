@@ -165,6 +165,26 @@ func defaultPOSConfig() *POSConfig {
 	}
 }
 
+// clonePOSConfig copies the maps that callers may mutate (SizeMeta is
+// enriched in place, CustomerFields can be edited), so a returned config
+// never shares mutable memory with the cache.
+func clonePOSConfig(c *POSConfig) POSConfig {
+	out := *c
+	if c.SizeMeta != nil {
+		out.SizeMeta = make(map[string]POSSizeMeta, len(c.SizeMeta))
+		for k, v := range c.SizeMeta {
+			out.SizeMeta[k] = v
+		}
+	}
+	if c.CustomerFields != nil {
+		out.CustomerFields = make(map[string]POSCustomerField, len(c.CustomerFields))
+		for k, v := range c.CustomerFields {
+			out.CustomerFields[k] = v
+		}
+	}
+	return out
+}
+
 func enrichPOSSizeMeta(cfg *POSConfig, restaurantID int) {
 	if cfg == nil || cfg.SizeMeta == nil {
 		return
@@ -268,7 +288,7 @@ func LoadPOSConfigForEx(restaurantID int) (*POSConfig, ConfigSource) {
 	posCfgMu.RLock()
 	if c, ok := posCfgCache[rid]; ok {
 		posCfgMu.RUnlock()
-		out := *c.cfg
+		out := clonePOSConfig(c.cfg)
 		enrichPOSSizeMeta(&out, rid)
 		return &out, c.src
 	}
@@ -283,7 +303,7 @@ func LoadPOSConfigForEx(restaurantID int) (*POSConfig, ConfigSource) {
 		posCfgMu.Lock()
 		posCfgCache[rid] = cachedPOSConfig{cfg: cfg, src: src}
 		posCfgMu.Unlock()
-		out := *cfg
+		out := clonePOSConfig(cfg)
 		enrichPOSSizeMeta(&out, rid)
 		return &out, src
 	}

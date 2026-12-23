@@ -51,7 +51,9 @@ func MetricsMiddleware() gin.HandlerFunc {
 		c.Next()
 		route := c.FullPath()
 		if route == "" {
-			route = c.Request.URL.Path
+			// Unmatched routes carry attacker-controlled paths: never use the
+			// raw URL as a metrics label (unbounded cardinality -> OOM).
+			route = "(unmatched)"
 		}
 		key := c.Request.Method + " " + route
 		// Double-checked locking: re-check under the write lock so two
