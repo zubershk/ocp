@@ -87,6 +87,11 @@ func cacheablePublicGET(c *gin.Context) bool {
 			return false
 		}
 	}
+	// Device-authenticated stateful pulls (/api/sync/pull and its /api/v1
+	// alias): never share across anonymous callers.
+	if strings.HasSuffix(p, "/sync/pull") {
+		return false
+	}
 	return true
 }
 

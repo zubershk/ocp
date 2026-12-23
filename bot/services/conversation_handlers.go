@@ -296,7 +296,7 @@ func (e *ConversationEngine) handleMainAction(cust *Customer, conv *conversation
 	case "main_browse", "act_menu":
 		e.showCategories(conv, phone)
 	case "main_cart", "act_cart":
-		lines, _ := GetWACart(phone)
+		lines, _ := GetWACartFor(phone, e.tenantID(conv))
 		e.cartView(phone, lines)
 	case "main_orders", "act_orders":
 		e.sendOrderHistoryList(conv, phone)
@@ -577,7 +577,7 @@ func (e *ConversationEngine) addToCart(conv *conversation, phone string, qty int
 			}
 		}
 	}
-	if err := AddToWACart(phone, item.ID, size, crustSlug, qty, unit); err != nil {
+	if err := AddToWACartFor(phone, item.ID, size, crustSlug, qty, unit, e.tenantID(conv)); err != nil {
 		e.evolution.SendText(phone, e.msgBrand("cart_update_failed"))
 		return
 	}
@@ -636,7 +636,7 @@ func (e *ConversationEngine) cartView(phone string, lines []WACartLine) {
 
 // change-qty: pick a line, then set its quantity via buttons.
 func (e *ConversationEngine) sendCartLinePicker(conv *conversation, phone string) {
-	lines, _ := GetWACart(phone)
+	lines, _ := GetWACartFor(phone, e.tenantID(conv))
 	if len(lines) == 0 {
 		e.evolution.SendText(phone, e.msgBrand("cart_empty"))
 		return
@@ -691,7 +691,7 @@ func (e *ConversationEngine) applyLineQty(conv *conversation, phone string, qty 
 	delete(conv.Context, "edit_line")
 	conv.State = "CART_MENU"
 	_ = conv.save()
-	lines, _ := GetWACart(phone)
+	lines, _ := GetWACartFor(phone, e.tenantID(conv))
 	e.cartView(phone, lines)
 }
 
@@ -712,7 +712,7 @@ func (e *ConversationEngine) askClearCart(conv *conversation, phone string) {
 // ---------- CHECKOUT ----------
 
 func (e *ConversationEngine) promptFulfillment(conv *conversation, phone string) {
-	lines, _ := GetWACart(phone)
+	lines, _ := GetWACartFor(phone, e.tenantID(conv))
 	if len(lines) == 0 {
 		e.evolution.SendText(phone, e.msgBrand("cart_item_first"))
 		return
@@ -754,7 +754,7 @@ func subtotalOf(lines []WACartLine) float64 {
 }
 
 func (e *ConversationEngine) fulfillmentChosen(conv *conversation, phone, kind string) {
-	lines, _ := GetWACart(phone)
+	lines, _ := GetWACartFor(phone, e.tenantID(conv))
 	if len(lines) == 0 {
 		e.evolution.SendText(phone, e.msgBrand("cart_item_first"))
 		return
@@ -867,7 +867,7 @@ func (e *ConversationEngine) askPaymentAfter(conv *conversation, phone, intro st
 
 func (e *ConversationEngine) paymentChosen(conv *conversation, phone, method string) {
 	conv.Context["payment"] = method
-	lines, _ := GetWACart(phone)
+	lines, _ := GetWACartFor(phone, e.tenantID(conv))
 	if len(lines) == 0 {
 		conv.reset("IDLE")
 		e.evolution.SendText(phone, e.msgBrand("cart_empty_checkout"))
@@ -928,7 +928,7 @@ func (e *ConversationEngine) paymentChosen(conv *conversation, phone, method str
 }
 
 func (e *ConversationEngine) placeOrder(conv *conversation, phone string) {
-	lines, _ := GetWACart(phone)
+	lines, _ := GetWACartFor(phone, e.tenantID(conv))
 	if len(lines) == 0 {
 		conv.reset("IDLE")
 		e.evolution.SendText(phone, e.msgBrand("cart_empty_place"))
@@ -956,8 +956,9 @@ func (e *ConversationEngine) placeOrder(conv *conversation, phone string) {
 		return
 	}
 
-	_ = RecordCustomerOrder(phone, result.Total)
-	ClearWACart(phone)
+	// CreateFor already records the customer's order (total_orders /
+	// total_spent); recording again would double-count.
+	ClearWACart(phone, e.tenantID(conv))
 	conv.reset("IDLE")
 
 	confirmation := e.msg("order_placed", map[string]interface{}{
@@ -1098,7 +1099,7 @@ func (e *ConversationEngine) reorderAll(conv *conversation, phone, number string
 			skipped = append(skipped, it.Name)
 			continue
 		}
-		if err := AddToWACart(phone, item.ID, "", "", it.Quantity, item.Price); err != nil {
+		if err := AddToWACartFor(phone, item.ID, "", "", it.Quantity, item.Price, e.tenantID(conv)); err != nil {
 			skipped = append(skipped, it.Name)
 			continue
 		}
@@ -1112,7 +1113,7 @@ func (e *ConversationEngine) reorderAll(conv *conversation, phone, number string
 	_ = conv.save()
 	log.Printf("reorder %s: added=%d skipped=%v", number, added, skipped)
 	e.evolution.SendText(phone, msg)
-	lines, _ := GetWACart(phone)
+	lines, _ := GetWACartFor(phone, e.tenantID(conv))
 	e.cartView(phone, lines)
 }
 

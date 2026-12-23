@@ -365,8 +365,10 @@ func (s *POSOrderService) createOrderInternal(restaurantID int, outletID int, dr
 	`, orderNumber, customerName, customerPhone, normalizedType, address, locality, source, restaurantID, outletID, tableNull, guestCount, draft.ContainerCharge, draft.TipAmount, draft.IsComplimentary, advanceAt, string(customerSnapshot), idempotencyNull).Scan(&orderID)
 	if err != nil {
 		if IsUniqueViolation(err, "uq_orders_idempotency_restaurant") && idempotencyNull.Valid {
+			// The failed INSERT aborted this transaction: look the winning
+			// row up on a separate connection, then roll back.
 			var existingID int
-			if err2 := tx.QueryRow(`SELECT id FROM orders WHERE restaurant_id=$1 AND idempotency_key=$2`, restaurantID, idempotencyNull.String).Scan(&existingID); err2 == nil {
+			if err2 := database.DB.QueryRow(`SELECT id FROM orders WHERE restaurant_id=$1 AND idempotency_key=$2`, restaurantID, idempotencyNull.String).Scan(&existingID); err2 == nil {
 				_ = tx.Rollback()
 				var order models.Order
 				var advanceAt3 sql.NullTime
