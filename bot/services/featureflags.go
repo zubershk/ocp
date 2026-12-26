@@ -51,7 +51,8 @@ func ListFeatureFlags(restaurantID int) (map[string]bool, error) {
 	return out, rows.Err()
 }
 
-// OfflineSyncEnabled is the Phase 2 rollout gate (default off).
+// OfflineSyncEnabled is the Phase 2 rollout gate (default on — restaurants
+// can opt out via the restaurant_feature_flags table).
 func OfflineSyncEnabled(restaurantID int) bool {
-	return GetFeatureFlag(restaurantID, "offline_sync", false)
+	return GetFeatureFlag(restaurantID, "offline_sync", true)
 }
