@@ -145,16 +145,26 @@ func TenantResolverMiddleware(baseDomain string, trustedProxiesCSV string) gin.H
 				rid = RestaurantBySlug(slug)
 			}
 		}
-		// NOTE: ?restaurant= query param intentionally NOT honored here.
-		// It allowed unauthenticated tenant selection on read and write routes,
-		// which is an IDOR/brute-force vector. Tenant is resolved only from
-		// host/domain or /r/:slug path.
+		// ?restaurant= query param: honored only on safe (read-only) methods
+		// to avoid IDOR on write routes. Tenant selection via query is
+		// secondary to host/domain and /r/:slug resolution.
+		if rid == 0 && strings.HasPrefix(strings.ToUpper(c.Request.Method), "GET") {
+			if slug := strings.TrimSpace(c.Query("restaurant")); slug != "" {
+				rid = RestaurantBySlug(slug)
+			}
+		}
 		// Opt-in dev tenant header (OFF by default). For local/path-based
 		// multi-tenant development set ALLOW_TENANT_HEADER=1 on the bot and
 		// send X-Tenant-Slug from a trusted dev origin. Production leaves this
 		// disabled so an attacker cannot pick a tenant with a header.
 		if rid == 0 && strings.EqualFold(strings.TrimSpace(os.Getenv("ALLOW_TENANT_HEADER")), "1") {
 			if slug := strings.TrimSpace(c.GetHeader("X-Tenant-Slug")); slug != "" {
+				rid = RestaurantBySlug(slug)
+			}
+		}
+		// local fallback /r/:slug route param
+		if rid == 0 {
+			if slug := c.Param("restaurantSlug"); slug != "" {
 				rid = RestaurantBySlug(slug)
 			}
 		}
