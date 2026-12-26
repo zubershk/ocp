@@ -5,6 +5,7 @@ import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { useRestaurantName } from '../../context/RestaurantContext';
 import { useBrand } from '../../context/SiteSettingsContext';
+import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { useState, useEffect, useRef } from 'react';
 
 const navItems = [
@@ -177,6 +178,9 @@ export default function Navbar() {
                   </span>
                 )}
               </Link>
+
+              {/* Language switcher */}
+              <LanguageSwitcher className="hidden sm:flex" />
 
               {/* CTA */}
               <Link
