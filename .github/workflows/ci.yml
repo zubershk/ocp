@@ -24,6 +24,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # ── Secret file guard — fail if any .env file is tracked in git ──
+  env-file-guard:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fail if any .env file is tracked in git
+        run: |
+          echo "Checking for tracked .env files..."
+          if git ls-files | grep '\.env' | grep -v '\.example$' | grep -v '\.env\.go$' | grep -q .; then
+            echo "ERROR: The following .env files are tracked in git:"
+            git ls-files | grep '\.env' | grep -v '\.example$' | grep -v '\.env\.go$'
+            exit 1
+          fi
+          echo "No tracked .env files — secret files are properly gitignored."
+
   # ── SAST (CodeQL) — static analysis for Go + JS/TS ──
   sast:
     runs-on: ubuntu-latest
