@@ -38,7 +38,7 @@ import { RestaurantProvider } from './context/RestaurantProvider';
 import { SiteSettingsProvider } from './context/SiteSettingsProvider';
 import { CrustProvider } from './context/CrustProvider';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { LanguageProvider } from './context/i18n/LanguageContext';
+import { LanguageProvider } from './context/i18n/LanguageProvider';
 
 const Admin = lazy(() => import('./pages/Admin'));
 const AdminCatalog = lazy(() => import('./pages/AdminCatalog'));
