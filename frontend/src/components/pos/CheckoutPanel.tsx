@@ -153,15 +153,19 @@ export default function CheckoutPanel({
     }
     const reqKey = payRequest.key;
     void (async () => {
-      const ledger = await latestPayRef.current.onResyncLedger(orderId);
-      setPayDue(ledger?.due_paise ?? latestPayRef.current.due);
-      if (payRequest.method) setMethod(payRequest.method);
-      setPayKey(newIdempotencyKey());
-      setTendered('');
-      setPayErr(null);
-      setPayOpen(true);
-      // Consume so it can't re-fire for the next order.
-      if (reqKey === payRequest.key) latestPayRef.current.onPayRequestConsumed?.();
+      try {
+        const ledger = await latestPayRef.current.onResyncLedger(orderId);
+        setPayDue(ledger?.due_paise ?? latestPayRef.current.due);
+        if (payRequest.method) setMethod(payRequest.method);
+        setPayKey(newIdempotencyKey());
+        setTendered('');
+        setPayErr(null);
+        setPayOpen(true);
+        // Consume so it can't re-fire for the next order.
+        if (reqKey === payRequest.key) latestPayRef.current.onPayRequestConsumed?.();
+      } catch (e) {
+        setPayErr(posErrorMessage(e).message);
+      }
     })();
   }, [payRequest, orderOpen, canPay, orderId]);
 
@@ -172,13 +176,17 @@ export default function CheckoutPanel({
   const validTender = Number.isFinite(tenderedPaise) && (method !== 'cash' || tenderedPaise >= collectPaise || tendered.trim() === '');
 
   const openPay = async () => {
-    const ledger = await onResyncLedger(orderId);
-    setPayDue(ledger?.due_paise ?? due);
-    setPayKey(newIdempotencyKey());
-    setTendered('');
-    setPayErr(null);
-    setMethod('cash');
-    setPayOpen(true);
+    try {
+      const ledger = await onResyncLedger(orderId);
+      setPayDue(ledger?.due_paise ?? due);
+      setPayKey(newIdempotencyKey());
+      setTendered('');
+      setPayErr(null);
+      setMethod('cash');
+      setPayOpen(true);
+    } catch (e) {
+      setPayErr(posErrorMessage(e).message);
+    }
   };
 
   const submitPayment = async () => {
