@@ -34,9 +34,9 @@ jobs:
       - name: Fail if any .env file is tracked in git
         run: |
           echo "Checking for tracked .env files..."
-          if git ls-files | grep -qE '\.env(\.[a-zA-Z0-9_-]+)?$'; then
+          if git ls-files | grep '\.env' | grep -v '\.example$' | grep -v '\.env\.go$' | grep -q .; then
             echo "ERROR: The following .env files are tracked in git:"
-            git ls-files | grep -E '\.env(\.[a-zA-Z0-9_-]+)?$'
+            git ls-files | grep '\.env' | grep -v '\.example$' | grep -v '\.env\.go$'
             exit 1
           fi
           echo "No tracked .env files — secret files are properly gitignored."
