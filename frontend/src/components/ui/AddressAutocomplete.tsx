@@ -44,7 +44,10 @@ export default function AddressAutocomplete({ value, onChange, placeholder = 'St
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener('mousedown', h);
-    return () => document.removeEventListener('mousedown', h);
+    return () => {
+      document.removeEventListener('mousedown', h);
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
   }, []);
 
   const search = (q: string) => {
