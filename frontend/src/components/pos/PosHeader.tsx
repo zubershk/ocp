@@ -16,6 +16,8 @@ interface PosHeaderProps {
   billNo?: string | null;
   kotNo?: string | null;
   headerTitle?: string;
+  offlineOpCount?: number;
+  paired?: boolean;
 }
 
 function useClock(): string {
@@ -27,7 +29,7 @@ function useClock(): string {
   return now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
-export default function PosHeader({ outletId, onOutlet, operator, role, heldCount, onNewSale, onHeld, onLock, online, billNo, kotNo, headerTitle }: PosHeaderProps) {
+export default function PosHeader({ outletId, onOutlet, operator, role, heldCount, onNewSale, onHeld, onLock, online, billNo, kotNo, headerTitle, offlineOpCount, paired }: PosHeaderProps) {
   const time = useClock();
   return (
     <header className="sticky top-0 z-40 bg-[var(--pos-header)] text-[var(--pos-header-fg)] border-b border-[var(--pos-header-border)] shadow-sm">
@@ -48,6 +50,11 @@ export default function PosHeader({ outletId, onOutlet, operator, role, heldCoun
             <Badge variant={online ? 'success' : 'error'} icon={online ? <Wifi size={13} aria-hidden /> : <WifiOff size={13} aria-hidden />}>
               {online ? 'Online' : 'Offline'}
             </Badge>
+            {offlineOpCount && offlineOpCount > 0 && paired && (
+              <Badge variant="warning" icon={<Plus size={13} aria-hidden />}>
+                {offlineOpCount} pending sync
+              </Badge>
+            )}
           </span>
           <span className="hidden lg:flex items-center gap-1 text-xs text-zinc-600 ml-2">
             <span className="px-2 py-1 rounded bg-white border text-zinc-700 truncate max-w-[140px]">Bill No {billNo ?? '-'}</span>

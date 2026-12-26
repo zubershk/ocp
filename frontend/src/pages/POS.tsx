@@ -23,6 +23,7 @@ import { useToast } from '../context/ToastContext';
 import ReceiptModal from '../components/pos/ReceiptModal';
 import { extractReceiptHtml, wrapPrintDocument } from '../components/pos/printDocument';
 import type { CartLine, CustomerInfo, HeldOrder, RecordedPayment } from '../components/pos/types';
+import { enqueueOp, flushOutbox, getDeviceToken, pairDevice, pendingOps } from '../services/posSync';
 
 type PendingConfirm =
   | { kind: 'outlet'; id: number | null }
@@ -126,6 +127,12 @@ export default function POS() {
   const [guestCount, setGuestCount] = useState(1);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
+  // Offline sync state
+  const [deviceToken, setDeviceTokenState] = useState<string>(() => getDeviceToken());
+  const [paired, setPaired] = useState<boolean>(() => Boolean(getDeviceToken()));
+  const offlineOpCount = pendingOps().length;
+  const [offlineNotice, setOfflineNotice] = useState<string | null>(null);
+
   const [online, setOnline] = useState(true);
   useEffect(() => {
     const on = () => setOnline(true);
@@ -147,6 +154,52 @@ export default function POS() {
       window.removeEventListener('beforeunload', onBeforeUnload);
     };
   }, [cart.length, orderId]);
+
+  // Flush queued offline ops when connectivity returns.
+  useEffect(() => {
+    if (!online || !deviceToken) return;
+    let flushed = false;
+    const flush = async () => {
+      if (flushed) return;
+      flushed = true;
+      try {
+        const results = await flushOutbox();
+        const applied = results.filter((r) => r.status === 'applied').length;
+        const rejected = results.filter((r) => r.status === 'rejected').length;
+        setOfflineNotice(
+          applied > 0
+            ? `Synced ${applied} offline operation${applied > 1 ? 's' : ''}.`
+            : rejected > 0
+              ? `${rejected} offline operation${rejected > 1 ? 's' : ''} could not be applied.`
+              : null,
+        );
+      } catch (e) {
+        setOfflineNotice(`Sync flush failed: ${(e as Error).message}`);
+      }
+    };
+    flush();
+    const interval = setInterval(flush, 10_000);
+    return () => clearInterval(interval);
+  }, [online, deviceToken]);
+
+  // Pair device if no token yet (one-time setup for offline mode).
+  useEffect(() => {
+    if (deviceToken) return;
+    (async () => {
+      try {
+        const code = sessionStorage.getItem('ocp_pos_pair_code');
+        if (!code) return; // No pairing code available — offline queue disabled
+        await pairDevice(code, `POS-${outletId ?? 'default'}`);
+        const token = getDeviceToken();
+        setDeviceTokenState(token);
+        setPaired(true);
+        sessionStorage.removeItem('ocp_pos_pair_code');
+        setOfflineNotice('Device paired — offline mode enabled.');
+      } catch {
+        // Pairing failed — offline mode unavailable, user must pair from Admin → Devices
+      }
+    })();
+  }, [deviceToken, outletId]);
 
   const roleQuery = useQuery({
     queryKey: ['pos-role'],
@@ -376,6 +429,43 @@ const canManageTables = ['owner', 'manager'].includes(role);
       setNotice(`Order #${created.order_number} created and confirmed.`);
     } catch (e) {
       const { status, message } = posErrorMessage(e);
+      // Network error (bot unreachable): queue order for offline sync
+      if (!status && deviceToken) {
+        const op = enqueueOp('order.create', {
+          items: cart.map((l) => ({
+            menuItemID: l.menuItemID,
+            size: l.size,
+            crust: l.crust,
+            quantity: l.quantity,
+            addons: (l.addons ?? []).map(a => ({ group_id: a.group_id, menu_item_id: a.menu_item_id })),
+          })),
+          table_id: orderType === 'dine_in' ? tableId : 0,
+          source: 'pos',
+          order_type: orderType,
+          customer_phone: customer.phone,
+          customer_name: customer.name,
+          address: customer.address,
+          locality: customer.locality,
+          guest_count: Math.max(1, Math.min(50, guestCount)),
+          container_charge: Math.max(0, containerCharge),
+          tip_amount: Math.max(0, tip),
+          is_complimentary: isComplimentary,
+          advance_at: isAdvance ? advanceAt : '',
+          idempotency_key: createKey,
+        });
+        // Clear cart and set a temporary order id so UI can proceed offline.
+        const tempOrderId = -Date.now();
+        setOrderId(tempOrderId);
+        setPayments([]);
+        setDuePaise(null);
+        setOverpaidPaise(0);
+        setLedgerReady(true);
+        setCart([]);
+        setTableId(0);
+        setOfflineNotice(`Order queued for offline sync (op ${op.op_id.slice(0, 8)}). Will sync when back online.`);
+        setNotice(`Order queued offline — ${offlineOpCount + 1} pending sync.`);
+        return;
+      }
       setFatal(status === 403 ? 'Your role cannot create orders.' : message);
     } finally { creatingRef.current = false; setCreating(false); }
   };
@@ -441,11 +531,13 @@ const canManageTables = ['owner', 'manager'].includes(role);
       onHeld={() => setHoldOpen(true)}
       onLock={() => { try { sessionStorage.setItem('ocp_pos_locked', '1'); setAdminKey(''); } catch {} setAuthed(false); }}
       online={online}
+      offlineOpCount={offlineOpCount}
+      paired={paired}
       billNo={orderId ? `#${orderId}` : null}
       kotNo={null}
       headerTitle={config.ui.header_title}
     />
-  ), [outletId, operatorName, role, held.length, cart.length, orderId, resetSale, doOutletSwitch, online, config.ui.header_title]);
+  ), [outletId, operatorName, role, held.length, cart.length, orderId, resetSale, doOutletSwitch, online, config.ui.header_title, offlineOpCount, paired]);
 
   const orderQuery = useQuery({
     queryKey: ['pos-order', orderId],
@@ -510,6 +602,13 @@ const canManageTables = ['owner', 'manager'].includes(role);
         Skip to menu
       </a>
       {header}
+      {offlineNotice && (
+        <div role="alert" className="mx-auto w-full max-w-[1600px] px-2 pt-2">
+          <div className="rounded-xl border border-orange-300 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-800">
+            {offlineNotice}
+          </div>
+        </div>
+      )}
       {isFallback && (
         <div role="alert" className="mx-auto w-full max-w-[1600px] px-2 pt-2">
           <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
