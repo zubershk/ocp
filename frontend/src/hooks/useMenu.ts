@@ -16,6 +16,8 @@ export function useMenuItems(): UseMenuResult {
     let alive = true;
     loadMenu().then((loaded) => {
       if (alive) setSnapshot(loaded);
+    }).catch(() => {
+      if (alive) setSnapshot(null);
     });
     return () => {
       alive = false;
