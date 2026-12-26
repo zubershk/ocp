@@ -23,7 +23,7 @@ export function saveOrderToken(orderNumber: string, id: number | undefined, toke
   const tokens = loadTokens();
   tokens[orderNumber] = token;
   if (id) tokens[String(id)] = token;
-  localStorage.setItem(TOKEN_STORE, JSON.stringify(tokens));
+  try { localStorage.setItem(TOKEN_STORE, JSON.stringify(tokens)); } catch {}
 }
 
 function tokenFor(idOrNumber: string): string {

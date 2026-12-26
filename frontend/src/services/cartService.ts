@@ -5,7 +5,7 @@ export const cartService = {
     try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { return []; }
   },
   saveCart(items: CartItem[]) {
-    localStorage.setItem(KEY, JSON.stringify(items));
+    try { localStorage.setItem(KEY, JSON.stringify(items)); } catch {}
   },
-  clear() { localStorage.removeItem(KEY); }
+  clear() { try { localStorage.removeItem(KEY); } catch {} }
 };

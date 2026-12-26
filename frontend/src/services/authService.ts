@@ -17,9 +17,12 @@ export function getCustomerToken(): string {
   return localStorage.getItem(TOKEN_KEY) ?? '';
 }
 export function setCustomerToken(token: string) {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {}
 }
+
 export function getStoredCustomer(): Customer | null {
   try {
     const raw = localStorage.getItem(CUSTOMER_KEY);
@@ -27,8 +30,10 @@ export function getStoredCustomer(): Customer | null {
   } catch { return null; }
 }
 export function setStoredCustomer(c: Customer | null) {
-  if (c) localStorage.setItem(CUSTOMER_KEY, JSON.stringify(c));
-  else localStorage.removeItem(CUSTOMER_KEY);
+  try {
+    if (c) localStorage.setItem(CUSTOMER_KEY, JSON.stringify(c));
+    else localStorage.removeItem(CUSTOMER_KEY);
+  } catch {}
 }
 
 function normalizeCustomer(c: Customer): Customer {
