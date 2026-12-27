@@ -397,6 +397,10 @@ func main() {
 		adminGroup.PATCH("/orders/:id/status", adminHandler.RequireRole("owner", "manager", "kitchen"), adminHandler.RequirePermission("orders.update"), adminHandler.UpdateOrderStatus)
 		// Campaign runner integration
 		adminGroup.GET("/customers", adminHandler.RequireRole("owner", "manager"), adminHandler.ListCustomers)
+		adminGroup.GET("/customers/:id", adminHandler.RequireRole("owner", "manager"), adminHandler.GetCustomer)
+		adminGroup.PUT("/customers/:id", adminHandler.RequireRole("owner", "manager"), adminHandler.UpdateCustomer)
+		adminGroup.DELETE("/customers/:id", adminHandler.RequireRole("owner", "manager"), adminHandler.DeleteCustomer)
+		adminGroup.GET("/customers/:id/orders", adminHandler.RequireRole("owner", "manager"), adminHandler.ListCustomerOrders)
 		adminGroup.POST("/broadcast/send", adminHandler.RequireRole("owner", "manager"), adminHandler.BroadcastSend)
 		adminGroup.GET("/broadcast/jobs/:id", adminHandler.BroadcastJobStatus)
 		// Site settings admin endpoints
