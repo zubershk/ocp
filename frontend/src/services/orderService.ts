@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiBaseUrl } from './api';
+import { adminFetch, apiGet, apiPost, apiBaseUrl } from './api';
 import { getCustomerToken } from './authService';
 
 // ------------------------------------------------------------------
@@ -253,3 +253,109 @@ export const orderService = {
     }
   },
 };
+
+// ------------------------------------------------------------------
+// Admin order API (X-Admin-Key auth)
+// Backend: GET/PATCH/POST /admin/orders ... (see bot/main.go)
+// ------------------------------------------------------------------
+
+export interface AdminOrderItem {
+  id?: number;
+  name: string;
+  slug?: string;
+  size?: string;
+  crust?: string;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+  combo_slug?: string;
+  addons?: { name: string; quantity?: number; price?: number }[];
+}
+
+export interface AdminOrder {
+  id: number;
+  order_number: string;
+  customer_name: string;
+  customer_phone: string;
+  order_type: string;
+  address?: string;
+  landmark?: string;
+  payment_method: string;
+  subtotal: number;
+  delivery_fee: number;
+  discount: number;
+  tax_amount?: number;
+  container_charge?: number;
+  tip_amount?: number;
+  total: number;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  items: AdminOrderItem[];
+  source?: string;
+  table_id?: number | null;
+  guest_count?: number | null;
+}
+
+export interface AdminOrderListResponse {
+  items: AdminOrder[];
+  total: number;
+}
+
+export interface ListOrdersParams {
+  search?: string;
+  status?: string;
+  limit?: number;
+  offset?: number;
+}
+
+/** GET /admin/orders?search=&status=&limit=&offset= */
+export async function listOrders(params: ListOrdersParams = {}): Promise<AdminOrderListResponse> {
+  const requested = Math.min(params.limit ?? 20, 50);
+  // Ask for one extra item (capped at the backend max of 50) so the caller can
+  // tell whether a next page exists without a total-count header.
+  const fetchLimit = Math.min(requested + 1, 50);
+  const qs = new URLSearchParams();
+  if (params.search) qs.set('search', params.search);
+  if (params.status && params.status !== 'all') qs.set('status', params.status);
+  qs.set('limit', String(fetchLimit));
+  if (params.offset !== undefined) qs.set('offset', String(params.offset));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  const raw = await adminFetch<unknown>(`/admin/orders${suffix}`);
+  const all: AdminOrder[] = Array.isArray(raw) ? (raw as AdminOrder[]) : [];
+  const hasMore = all.length > requested;
+  return {
+    items: all.slice(0, requested),
+    total: hasMore ? requested + 1 : all.length,
+  };
+}
+
+/** GET /admin/orders/:id */
+export async function getAdminOrder(id: number | string): Promise<AdminOrder> {
+  return adminFetch<AdminOrder>(`/admin/orders/${encodeURIComponent(String(id))}`);
+}
+
+/** PATCH /admin/orders/:id/status  { status } */
+export async function updateAdminOrderStatus(
+  id: number | string,
+  status: string,
+): Promise<AdminOrder> {
+  return adminFetch<AdminOrder>(`/admin/orders/${encodeURIComponent(String(id))}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
+/** POST /admin/orders/:id/cancel */
+export async function cancelAdminOrder(id: number | string): Promise<void> {
+  await adminFetch<void>(`/admin/orders/${encodeURIComponent(String(id))}/cancel`, {
+    method: 'POST',
+  });
+}
+
+/** POST /admin/orders/:id/print */
+export async function printAdminOrder(id: number | string): Promise<void> {
+  await adminFetch<void>(`/admin/orders/${encodeURIComponent(String(id))}/print`, {
+    method: 'POST',
+  });
+}
