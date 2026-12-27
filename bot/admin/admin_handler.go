@@ -388,6 +388,195 @@ func (h *AdminHandler) ListCustomers(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"customers": list, "total": total})
 }
 
+// GetCustomer returns a single customer's profile, tenant-scoped.
+func (h *AdminHandler) GetCustomer(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid customer id"})
+		return
+	}
+	rid := services.ResolveRestaurant(c.GetInt("restaurantID"))
+	customer, err := services.GetCustomerByID(id, rid)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "customer not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": safeError(err)})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"customer": gin.H{
+		"id":             customer.ID,
+		"whatsapp_number": customer.WhatsAppNumber,
+		"name":           customer.Name.String,
+		"email":          customer.Email.String,
+		"default_address": customer.DefaultAddress.String,
+		"landmark":       customer.Landmark.String,
+		"total_orders":   customer.TotalOrders,
+		"total_spent":    customer.TotalSpent,
+	}})
+}
+
+// UpdateCustomer updates a customer's name/address/landmark, tenant-scoped.
+// Empty values are ignored so existing data is never blanked out.
+func (h *AdminHandler) UpdateCustomer(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid customer id"})
+		return
+	}
+	var req struct {
+		Name          string `json:"name"`
+		DefaultAddress string `json:"default_address"`
+		Landmark      string `json:"landmark"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+		return
+	}
+	rid := services.ResolveRestaurant(c.GetInt("restaurantID"))
+	if _, err := services.GetCustomerByID(id, rid); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "customer not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": safeError(err)})
+		return
+	}
+	fields := map[string]string{}
+	if v := strings.TrimSpace(req.Name); v != "" {
+		fields["name"] = v
+	}
+	if v := strings.TrimSpace(req.DefaultAddress); v != "" {
+		fields["default_address"] = v
+	}
+	if v := strings.TrimSpace(req.Landmark); v != "" {
+		fields["landmark"] = v
+	}
+	if err := services.UpdateCustomerProfileByID(id, rid, fields); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": safeError(err)})
+		return
+	}
+	customer, err := services.GetCustomerByID(id, rid)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "customer not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": safeError(err)})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"customer": gin.H{
+		"id":             customer.ID,
+		"whatsapp_number": customer.WhatsAppNumber,
+		"name":           customer.Name.String,
+		"email":          customer.Email.String,
+		"default_address": customer.DefaultAddress.String,
+		"landmark":       customer.Landmark.String,
+		"total_orders":   customer.TotalOrders,
+		"total_spent":    customer.TotalSpent,
+	}})
+}
+
+// DeleteCustomer hard-deletes a customer, tenant-scoped.
+func (h *AdminHandler) DeleteCustomer(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid customer id"})
+		return
+	}
+	rid := services.ResolveRestaurant(c.GetInt("restaurantID"))
+	if err := services.DeleteCustomer(id, rid); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "customer not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": safeError(err)})
+		return
+	}
+	auditLog(c, "delete_customer", strconv.Itoa(id), nil)
+	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+// ListCustomerOrders returns paginated order history for a customer, tenant-scoped.
+// Orders are keyed by customer phone, so the customer is resolved first to get the phone.
+func (h *AdminHandler) ListCustomerOrders(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid customer id"})
+		return
+	}
+	rid := services.ResolveRestaurant(c.GetInt("restaurantID"))
+	customer, err := services.GetCustomerByID(id, rid)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "customer not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": safeError(err)})
+		return
+	}
+	limit := 20
+	if l := c.Query("limit"); l != "" {
+		if v, err := strconv.Atoi(l); err == nil && v > 0 && v <= 100 {
+			limit = v
+		}
+	}
+	offset := 0
+	if o := c.Query("offset"); o != "" {
+		if v, err := strconv.Atoi(o); err == nil && v >= 0 {
+			offset = v
+		}
+	}
+	total, err := services.CountCustomerOrders(customer.WhatsAppNumber, rid)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": safeError(err)})
+		return
+	}
+	rows, err := database.DB.Query(`
+		SELECT id, order_number, customer_name, customer_phone, order_type,
+		       payment_method, subtotal, delivery_fee, discount, total, status,
+		       created_at, updated_at
+		FROM orders
+		WHERE customer_phone = $1 AND restaurant_id = $2
+		ORDER BY id DESC LIMIT $3 OFFSET $4
+	`, customer.WhatsAppNumber, rid, limit, offset)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": safeError(err)})
+		return
+	}
+	defer rows.Close()
+	type orderResp struct {
+		ID            int       `json:"id"`
+		OrderNumber   string    `json:"order_number"`
+		CustomerName  string    `json:"customer_name"`
+		CustomerPhone string    `json:"customer_phone"`
+		OrderType     string    `json:"order_type"`
+		PaymentMethod string    `json:"payment_method"`
+		Subtotal      float64   `json:"subtotal"`
+		DeliveryFee   float64   `json:"delivery_fee"`
+		Discount      float64   `json:"discount"`
+		Total         float64   `json:"total"`
+		Status        string    `json:"status"`
+		CreatedAt     time.Time `json:"created_at"`
+		UpdatedAt     time.Time `json:"updated_at"`
+	}
+	var orders []orderResp
+	for rows.Next() {
+		var o orderResp
+		if err := rows.Scan(&o.ID, &o.OrderNumber, &o.CustomerName, &o.CustomerPhone,
+			&o.OrderType, &o.PaymentMethod, &o.Subtotal, &o.DeliveryFee, &o.Discount,
+			&o.Total, &o.Status, &o.CreatedAt, &o.UpdatedAt); err != nil {
+			continue
+		}
+		orders = append(orders, o)
+	}
+	if orders == nil {
+		orders = []orderResp{}
+	}
+	c.JSON(http.StatusOK, gin.H{"orders": orders, "total": total})
+}
+
 // BroadcastSend sends a text message to multiple phone numbers via Evolution GO.
 //
 // Idempotency: callers may pass idempotency_base (e.g. campaign ID); the key
