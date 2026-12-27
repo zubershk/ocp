@@ -67,6 +67,29 @@ const SMS_API_URL = process.env.SMS_API_URL || '';
 const SMS_ACCOUNT_SID = process.env.SMS_ACCOUNT_SID || '';
 const SMS_AUTH_TOKEN = process.env.SMS_AUTH_TOKEN || '';
 const SMS_FROM_NUMBER = process.env.SMS_FROM_NUMBER || '';
+const SMS_GATEWAY_URL = process.env.SMS_GATEWAY_URL || '';
+const SMS_API_KEY = process.env.SMS_API_KEY || '';
+const SMS_DAILY_LIMIT = parseInt(process.env.SMS_DAILY_LIMIT || '100', 10);
+
+// Daily SMS counter (resets at midnight)
+let smsDailyCount = 0;
+let smsDailyDate = new Date().toDateString();
+
+function resetDailyCounter() {
+  const today = new Date().toDateString();
+  if (today !== smsDailyDate) {
+    smsDailyDate = today;
+    smsDailyCount = 0;
+  }
+}
+function canSendSMS() {
+  resetDailyCounter();
+  return smsDailyCount < SMS_DAILY_LIMIT;
+}
+function incrementSmsCount() {
+  resetDailyCounter();
+  smsDailyCount++;
+}
 function getBotConfig() {
   return { url: BOT_API_URL, key: BOT_ADMIN_KEY };
 }
@@ -1138,23 +1161,54 @@ async function botApi(path, opts = {}) {
 
 // ── SMS sending (Twilio-compatible) ──
 async function sendSMS({ to, message, mediaUrl } = {}) {
-  if (!SMS_API_URL || !SMS_ACCOUNT_SID || !SMS_AUTH_TOKEN || !SMS_FROM_NUMBER) {
-    throw Object.assign(new Error('SMS not configured (set SMS_API_URL, SMS_ACCOUNT_SID, SMS_AUTH_TOKEN, SMS_FROM_NUMBER)'), { status: 500 });
-  }
   if (!phone || typeof phone !== 'string') throw Object.assign(new Error('SMS "to" is required'), { status: 400 });
   const norm = normPhone(phone);
   if (!isSendablePhone(norm)) throw Object.assign(new Error('invalid phone'), { status: 400 });
-  const url = SMS_API_URL.replace('{ACCOUNT_SID}', SMS_ACCOUNT_SID);
-  const form = new URLSearchParams();
-  form.append('To', norm);
-  form.append('From', SMS_FROM_NUMBER);
-  form.append('Body', message.slice(0, 1600));
-  if (mediaUrl) form.append('MediaUrl', mediaUrl);
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Authorization': 'Basic ' + Buffer.from(`${SMS_ACCOUNT_SID}:${SMS_AUTH_TOKEN}`).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: form,
-  });
+
+  // Check daily SMS limit
+  resetDailyCounter();
+  if (smsDailyCount >= SMS_DAILY_LIMIT) {
+    throw Object.assign(new Error(`Daily SMS limit (${SMS_DAILY_LIMIT}) reached. Try again tomorrow.`), { status: 429 });
+  }
+
+  // Determine which gateway to use
+  const useCustomGateway = SMS_GATEWAY_URL && SMS_API_KEY;
+
+  let res;
+  if (useCustomGateway) {
+    // Use your own SMS gateway
+    const form = new URLSearchParams();
+    form.append('to', norm);
+    form.append('from', SMS_FROM_NUMBER);
+    form.append('message', message.slice(0, 1600));
+    if (mediaUrl) form.append('media_url', mediaUrl);
+
+    res = await fetch(SMS_GATEWAY_URL, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${SMS_API_KEY}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: form,
+    });
+  } else if (SMS_API_URL && SMS_ACCOUNT_SID && SMS_AUTH_TOKEN) {
+    // Use Twilio
+    const url = SMS_API_URL.replace('{ACCOUNT_SID}', SMS_ACCOUNT_SID);
+    const form = new URLSearchParams();
+    form.append('To', norm);
+    form.append('From', SMS_FROM_NUMBER);
+    form.append('Body', message.slice(0, 1600));
+    if (mediaUrl) form.append('MediaUrl', mediaUrl);
+
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Authorization': 'Basic ' + Buffer.from(`${SMS_ACCOUNT_SID}:${SMS_AUTH_TOKEN}`).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form,
+    });
+  } else {
+    throw Object.assign(new Error('SMS not configured. Set SMS_GATEWAY_URL+SMS_API_KEY for your own gateway, or SMS_API_URL+SMS_ACCOUNT_SID+SMS_AUTH_TOKEN for Twilio.'), { status: 500 });
+  }
+
   const text = await res.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
@@ -1164,7 +1218,26 @@ async function sendSMS({ to, message, mediaUrl } = {}) {
     err.data = data;
     throw err;
   }
+
+  // Increment daily count on successful send
+  incrementSmsCount();
   return data;
+}
+
+// ── WhatsApp SMS sending (free, via bot/Evolution GO) ──
+async function sendWhatsApp({ to, message, mediaUrl } = {}) {
+  // WhatsApp is free via Evolution GO - no SMS provider needed
+  if (!BOT_API_URL || !BOT_ADMIN_KEY) {
+    throw Object.assign(new Error('Bot not configured (set BOT_API_URL, BOT_ADMIN_KEY)'), { status: 500 });
+  }
+  if (!phone || typeof phone !== 'string') throw Object.assign(new Error('SMS "to" is required'), { status: 400 });
+  const norm = normPhone(phone);
+  if (!isSendablePhone(norm)) throw Object.assign(new Error('invalid phone'), { status: 400 });
+  const res = await botApi(`/admin/conversations/${encodeURIComponent(norm)}/send`, {
+    method: 'POST',
+    body: JSON.stringify({ phone: norm, message: message.slice(0, 1600) }),
+  });
+  return data || { ok: true, messageId: `wa-${Date.now()}` };
 }
 
 async function botApiWithRetry(path, opts = {}, retries = 3) {
@@ -2163,6 +2236,23 @@ app.post('/api/campaigns/:id/send-sms', rateLimit({ windowMs: 60 * 1000, max: 10
   } catch (e) {
     const status = e.status || 500;
     res.status(status).json({ error: e.message || 'SMS send failed' });
+  }
+});
+
+// Send a single WhatsApp message via the bot/Evolution GO (completely free)
+// Requires: BOT_API_URL and BOT_ADMIN_KEY configured
+app.post('/api/campaigns/:id/send-whatsapp', rateLimit({ windowMs: 60 * 1000, max: 10 }), async (req, res) => {
+  const { phone, message } = req.body || {};
+  if (!phone || !message) return res.status(400).json({ error: 'phone and message required' });
+  if (!BOT_API_URL || !BOT_ADMIN_KEY) {
+    return res.status(500).json({ error: 'WhatsApp/SMS not configured - set BOT_API_URL and BOT_ADMIN_KEY' });
+  }
+  try {
+    const result = await sendWhatsApp({ to: phone, message: message.slice(0, 1600) });
+    res.json({ ok: true, messageId: result.sid || result.message_sid || null, via: 'whatsapp' });
+  } catch (e) {
+    const status = e.status || 500;
+    res.status(status).json({ error: e.message || 'WhatsApp send failed' });
   }
 });
 
