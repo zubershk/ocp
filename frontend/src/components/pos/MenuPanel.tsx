@@ -8,6 +8,7 @@ import { useCrusts } from '../../context/CrustContext';
 import { usePosConfig } from '../../hooks/usePosConfig';
 import ItemCustomizer from './ItemCustomizer';
 import type { CartLine } from './types';
+import { useTranslation } from '../../context/i18n/useTranslation';
 import { cartLineKey } from './types';
 import { isSimple } from './menuItemHelpers';
 
@@ -38,6 +39,7 @@ export default function MenuPanel({
   selectedCategory?: string;
   onSelectCategory?: (id: string) => void;
 }) {
+  const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [catIdInternal, setCatIdInternal] = useState<number | 'all'>('all');
   const catId: number | 'all' = selectedCategory !== undefined ? (selectedCategory === 'all' ? 'all' : (Number(selectedCategory) as number | 'all')) : catIdInternal;
@@ -119,7 +121,7 @@ export default function MenuPanel({
   };
 
   return (
-    <section aria-label="Menu" className="flex flex-col min-h-0 h-full flex-1 gap-3">
+    <section aria-label={t('posPanels.menuPanel.menu')} className="flex flex-col min-h-0 h-full flex-1 gap-3">
       {/* Search */}
       <div className="relative">
         <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 pointer-events-none z-10" aria-hidden />
@@ -127,16 +129,16 @@ export default function MenuPanel({
           ref={searchRef}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search menu… (Ctrl+K)"
-          aria-label="Search menu (Ctrl+K)"
+          placeholder={t('posPanels.menuPanel.searchPlaceholder')}
+          aria-label={t('posPanels.menuPanel.searchAria')}
           aria-keyshortcuts="Control+K"
           className="h-12 rounded-2xl border-2 pl-10 pr-4 text-base font-medium"
         />
       </div>
 
       {/* Category tabs — below lg where the vertical sidebar shows */}
-      <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 lg:hidden snap-x" role="tablist" aria-label="Categories">
-        {[{ id: 'all' as const, name: 'All' }, ...(catsQuery.data ?? []).map((c) => ({ id: c.id, name: c.name }))].map((c) => {
+      <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 lg:hidden snap-x" role="tablist" aria-label={t('posPanels.menuPanel.categories')}>
+        {[{ id: 'all' as const, name: t('posPanels.menuPanel.all') }, ...(catsQuery.data ?? []).map((c) => ({ id: c.id, name: c.name }))].map((c) => {
           const active = catId === c.id;
           return (
             <button
@@ -164,15 +166,15 @@ export default function MenuPanel({
         </div>
       ) : menuQuery.isError ? (
         <div className="rounded-2xl border-2 border-red-200 bg-red-50 p-5 text-red-700 font-medium" role="alert" aria-live="polite">
-          Menu failed to load.{' '}
-          <button type="button" aria-label="Retry loading menu" className="font-bold underline" onClick={() => menuQuery.refetch()}>
-            Retry
+          {t('posPanels.menuPanel.menuFailed')}{' '}
+          <button type="button" aria-label={t('posPanels.menuPanel.retryAria')} className="font-bold underline" onClick={() => menuQuery.refetch()}>
+            {t('posPanels.menuPanel.retry')}
           </button>
         </div>
       ) : items.length === 0 ? (
         <div className="py-16 text-center text-zinc-400 font-medium" role="status" aria-live="polite">
-          No items found
-          <div className="text-sm">Try another search or category.</div>
+          {t('posPanels.menuPanel.noItemsFound')}
+          <div className="text-sm">{t('posPanels.menuPanel.tryAnother')}</div>
         </div>
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2 overflow-y-auto flex-1 min-h-0 pb-3">
@@ -192,7 +194,7 @@ export default function MenuPanel({
                         tapItem(item);
                       }
                     }}
-                    aria-label={`${item.name} ${currencySymbol}${item.price}${hasCart ? `, ${inCart} in cart` : ''}`}
+                    aria-label={`${item.name} ${currencySymbol}${item.price}${hasCart ? t('posPanels.menuPanel.inCartSuffix', { count: inCart }) : ''}`}
                     className="flex-1 text-left focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)]/30"
                   >
                     <div className="bg-white px-1.5 pt-1.5">
@@ -204,7 +206,7 @@ export default function MenuPanel({
                         <span className="font-black text-xs tabular-nums">{currencySymbol}{item.price}</span>
                         {!simple || inCart === 0 ? (
                           <span className="inline-flex items-center gap-1 text-[var(--pos-accent,#b91c1c)] font-bold text-sm">
-                            <Plus size={15} aria-hidden /> Add
+                            <Plus size={15} aria-hidden /> {t('posPanels.menuPanel.add')}
                           </span>
                         ) : null}
                       </div>
@@ -214,7 +216,7 @@ export default function MenuPanel({
                     <div className="px-2 pb-2 flex items-center justify-end gap-1">
                       <button
                         type="button"
-                        aria-label={`Decrease ${item.name}`}
+                        aria-label={t('posPanels.menuPanel.decreaseItem', { name: item.name })}
                         onClick={() => onQty(cartLineKey(item.id, 'regular', ''), -1)}
                         className="w-11 h-11 rounded-xl bg-zinc-100 hover:bg-zinc-200 grid place-items-center font-bold min-h-[44px] min-w-[44px]"
                       >
@@ -223,7 +225,7 @@ export default function MenuPanel({
                       <span className="w-6 text-center font-black tabular-nums">{inCart}</span>
                       <button
                         type="button"
-                        aria-label={`Increase ${item.name}`}
+                        aria-label={t('posPanels.menuPanel.increaseItem', { name: item.name })}
                         onClick={() => onQty(cartLineKey(item.id, 'regular', ''), 1)}
                               className="w-11 h-11 rounded-xl bg-[var(--pos-accent,#b91c1c)] text-white hover:bg-[var(--pos-accent-hover,#991b1b)] grid place-items-center font-bold min-h-[44px] min-w-[44px]"
                       >

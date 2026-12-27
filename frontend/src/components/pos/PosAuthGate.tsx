@@ -4,6 +4,7 @@ import Button from '../ui/Button';
 import Input from '../ui/Input';
 import { adminFetch, setAdminKey, DESKTOP_ADMIN_KEY } from '../../services/api';
 import { isDesktopApp } from '../../lib/desktop';
+import { useTranslation } from '../../context/i18n/useTranslation';
 
 const LOCK_FLAG = 'ocp_pos_locked';
 
@@ -13,6 +14,7 @@ function isExplicitlyLocked(): boolean {
 
 /** Mirrors the Admin page gate: POS needs an admin key for X-Admin-Key auth. */
 export default function PosAuthGate({ onAuthed }: { onAuthed: () => void }) {
+  const { t } = useTranslation();
   const [keyInput, setKeyInput] = useState('');
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
@@ -42,7 +44,7 @@ export default function PosAuthGate({ onAuthed }: { onAuthed: () => void }) {
       try { sessionStorage.removeItem(LOCK_FLAG); } catch {}
       onAuthedRef.current();
     } catch {
-      setError('That key was not accepted. Try again.');
+      setError(t('posPanels.posAuthGate.badKey'));
       setKeyInput('');
     } finally {
       setChecking(false);
@@ -55,20 +57,20 @@ export default function PosAuthGate({ onAuthed }: { onAuthed: () => void }) {
         <div className="w-12 h-12 mx-auto rounded-2xl bg-zinc-900 grid place-items-center">
           <KeyRound size={20} className="text-white" />
         </div>
-        <h1 className="font-bold text-lg mt-4">POS terminal</h1>
-        <p className="text-sm text-zinc-500 mt-1">On desktop this unlocks automatically; otherwise enter a staff admin key.</p>
+        <h1 className="font-bold text-lg mt-4">{t('posPanels.posAuthGate.title')}</h1>
+        <p className="text-sm text-zinc-500 mt-1">{t('posPanels.posAuthGate.subtitle')}</p>
         <form onSubmit={submit} className="mt-6 text-left space-y-3">
           <Input
-            label="Admin key"
+            label={t('posPanels.posAuthGate.adminKey')}
             type="password"
             value={keyInput}
             onChange={(e) => setKeyInput(e.target.value)}
-            placeholder="paste staff key"
+            placeholder={t('posPanels.posAuthGate.placeholder')}
             autoComplete="off"
           />
           {error && <p className="text-xs text-red-600">{error}</p>}
           <Button type="submit" className="w-full" disabled={!keyInput.trim() || checking}>
-            {checking ? 'Checking…' : 'Open register'}
+            {checking ? t('posPanels.posAuthGate.checking') : t('posPanels.posAuthGate.openRegister')}
           </Button>
         </form>
       </div>
