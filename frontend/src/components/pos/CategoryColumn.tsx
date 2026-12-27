@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { posApi } from '../../services/posService';
+import { useTranslation } from '../../context/i18n/useTranslation';
 
 export interface CategoryColumnProps {
   selected: string;
@@ -7,6 +8,7 @@ export interface CategoryColumnProps {
 }
 
 export default function CategoryColumn({ selected, onSelect }: CategoryColumnProps) {
+  const { t } = useTranslation();
   const catQuery = useQuery({
     queryKey: ['pos-categories'],
     queryFn: () => posApi.getCategories(),
@@ -16,7 +18,7 @@ export default function CategoryColumn({ selected, onSelect }: CategoryColumnPro
   return (
     <div className="p-2 space-y-0.5">
       <button type="button" aria-pressed={selected === 'all'} onClick={() => onSelect('all')} className={`w-full text-left px-2 py-2 rounded text-xs font-bold flex justify-between items-center ${selected === 'all' ? 'bg-[var(--pos-accent,#b91c1c)] text-white' : 'hover:bg-zinc-50 text-zinc-700'}`}>
-        <span>All Items</span><span className="text-2xs bg-white/20 px-1.5 py-0.5 rounded">{cats.length}</span>
+        <span>{t('posPanels.categoryColumn.allItems')}</span><span className="text-2xs bg-white/20 px-1.5 py-0.5 rounded">{cats.length}</span>
       </button>
       {cats.map((c: { id: number; name: string; isDeliverable?: boolean }) => (
         <button

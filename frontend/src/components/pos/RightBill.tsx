@@ -10,6 +10,7 @@ import { shouldShowField } from './billRules';
 import type { POSConfig } from '../../config/posDefaults';
 import { formatCurrency, posApi, posErrorMessage, toRupees, type LedgerSummary, type PosOrder, type PosOrderType, type PosPayMethod } from '../../services/posService';
 import type { CartLine, CustomerInfo, RecordedPayment } from './types';
+import { useTranslation } from '../../context/i18n/useTranslation';
 
 export interface RightBillProps {
   config: POSConfig;
@@ -71,15 +72,16 @@ function CustomerQuickAdd({ cfg, orderType, customer, setCustomer, locked }: {
   setCustomer: (c: CustomerInfo) => void;
   locked: boolean;
 }) {
+  const { t } = useTranslation();
   const fields = ([
-    { key: 'name', label: 'Name', autoComplete: 'name' },
-    { key: 'phone', label: 'Mobile', autoComplete: 'tel' },
-    { key: 'address', label: 'Address', autoComplete: 'street-address' },
-    { key: 'locality', label: 'Locality', autoComplete: undefined },
+    { key: 'name', label: t('posPanels.rightBill.fieldName'), autoComplete: 'name' },
+    { key: 'phone', label: t('posPanels.rightBill.fieldMobile'), autoComplete: 'tel' },
+    { key: 'address', label: t('posPanels.rightBill.fieldAddress'), autoComplete: 'street-address' },
+    { key: 'locality', label: t('posPanels.rightBill.fieldLocality'), autoComplete: undefined },
   ] as const).filter((f) => f.key === 'name' || f.key === 'phone' ? true : shouldShowField(cfg, orderType, f.key));
   return (
     <div className="px-2 py-1.5 border-b border-[var(--pos-border)] bg-[var(--pos-panel)]">
-      <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Customer details">
+      <div className="grid grid-cols-2 gap-1.5" role="group" aria-label={t('posPanels.rightBill.customerDetails')}>
         {fields.map((f) => {
           const required = !!cfg.customer_fields?.[f.key]?.required;
           return (
@@ -108,7 +110,7 @@ function CustomerQuickAdd({ cfg, orderType, customer, setCustomer, locked }: {
         })}
       </div>
       {locked && (
-        <p role="note" className="mt-1 text-xs text-zinc-500">Customer details are fixed after saving.</p>
+        <p role="note" className="mt-1 text-xs text-zinc-500">{t('posPanels.rightBill.customerFixed')}</p>
       )}
     </div>
   );
@@ -124,6 +126,7 @@ function CartLines({ order, cart, onQty, onRequestRemove, onRequestClear, lineRe
   pulseKey: string | null;
   currencySymbol?: string;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="p-2 space-y-2 bg-white">
       {order ? (
@@ -140,7 +143,7 @@ function CartLines({ order, cart, onQty, onRequestRemove, onRequestClear, lineRe
               <div className="text-xs text-zinc-500 truncate" title={(it.addons ?? []).map((a) => a.name).join(', ')}>{(it.addons ?? []).map((a) => a.name).join(', ')}</div>
             )}
           </div>
-        )) : <div className="grid place-items-center py-8 text-center" role="status"><div className="text-sm font-bold">No Item Selected</div><div className="text-xs text-zinc-500">Please Select Item from Left Menu</div></div>
+        )) : <div className="grid place-items-center py-8 text-center" role="status"><div className="text-sm font-bold">{t('posPanels.rightBill.noItemSelected')}</div><div className="text-xs text-zinc-500">{t('posPanels.rightBill.selectItemHint')}</div></div>
       ) : cart.length ? cart.map((l) => (
         <div
           key={l.key}
@@ -158,10 +161,10 @@ function CartLines({ order, cart, onQty, onRequestRemove, onRequestClear, lineRe
             <div className="text-xs text-zinc-500 truncate" title={(l.addons ?? []).map((a) => a.name).join(', ')}>{(l.addons ?? []).map((a) => a.name).join(', ')}</div>
           )}
           <div className="flex items-center gap-1">
-            <button type="button" aria-label={`Decrease ${l.name}`} aria-disabled={l.quantity <= 1} onClick={() => onQty(l.key, -1)} disabled={l.quantity <= 1} className="w-11 h-11 min-h-[44px] min-w-[44px] rounded border grid place-items-center disabled:opacity-50 shrink-0">−</button>
+            <button type="button" aria-label={t('posPanels.rightBill.decreaseItem', { name: l.name })} aria-disabled={l.quantity <= 1} onClick={() => onQty(l.key, -1)} disabled={l.quantity <= 1} className="w-11 h-11 min-h-[44px] min-w-[44px] rounded border grid place-items-center disabled:opacity-50 shrink-0">−</button>
             <span className="w-6 text-center shrink-0">{l.quantity}</span>
-            <button type="button" aria-label={`Increase ${l.name}`} aria-disabled={l.quantity >= 20} onClick={() => onQty(l.key, 1)} disabled={l.quantity >= 20} className="w-11 h-11 min-h-[44px] min-w-[44px] rounded border bg-zinc-900 text-white disabled:opacity-50 grid place-items-center shrink-0">+</button>
-            <button type="button" aria-label={`Remove ${l.name}`} onClick={() => onRequestRemove(l.key, l.name)} className="w-11 h-11 min-h-[44px] min-w-[44px] ml-auto rounded border border-red-200 text-red-600 grid place-items-center text-lg shrink-0">×</button>
+            <button type="button" aria-label={t('posPanels.rightBill.increaseItem', { name: l.name })} aria-disabled={l.quantity >= 20} onClick={() => onQty(l.key, 1)} disabled={l.quantity >= 20} className="w-11 h-11 min-h-[44px] min-w-[44px] rounded border bg-zinc-900 text-white disabled:opacity-50 grid place-items-center shrink-0">+</button>
+            <button type="button" aria-label={t('posPanels.rightBill.removeItem', { name: l.name })} onClick={() => onRequestRemove(l.key, l.name)} className="w-11 h-11 min-h-[44px] min-w-[44px] ml-auto rounded border border-red-200 text-red-600 grid place-items-center text-lg shrink-0">×</button>
           </div>
         </div>
       )) : (
@@ -172,11 +175,11 @@ function CartLines({ order, cart, onQty, onRequestRemove, onRequestClear, lineRe
               <path d="M8 12v8M11 12v8M14 12v8M11 20v16" />
               <path d="M37 12v8M37 20v16" />
             </svg>
-            <div className="text-sm font-bold">No Item Selected</div>
-            <div className="text-xs text-zinc-500">Please Select Item from Left Menu</div>
+            <div className="text-sm font-bold">{t('posPanels.rightBill.noItemSelected')}</div>
+            <div className="text-xs text-zinc-500">{t('posPanels.rightBill.selectItemHint')}</div>
           </div>
       )}
-      {cart.length > 0 && <button type="button" onClick={() => onRequestClear(cart.length)} className="w-full mt-2 h-11 min-h-[44px] rounded border text-xs text-zinc-600 hover:bg-zinc-50">Clear cart</button>}
+      {cart.length > 0 && <button type="button" onClick={() => onRequestClear(cart.length)} className="w-full mt-2 h-11 min-h-[44px] rounded border text-xs text-zinc-600 hover:bg-zinc-50">{t('posPanels.rightBill.clearCart')}</button>}
     </div>
   );
 }
@@ -185,6 +188,7 @@ export default function RightBill(props: RightBillProps) {
   const { config, activeOrderTypes, orderType, onOrderType, tableId, setTableId, guestCount, setGuestCount, customer, setCustomer, cart, order, orderId, containerCharge, setContainerCharge, tip, setTip, isComplimentary, setIsComplimentary, isAdvance, setIsAdvance, advanceAt, setAdvanceAt, onQty, onCreate, creating, canCreate, payments, duePaise, overpaidPaise, ledgerReady, onPaid, onResyncLedger, onCompleted, onHold, onCancel, onModify, onReceipt, onSavePrint, canPay, canDiscount, canCancel, canManageTables, lineRefs, pulseKey, onRequestRemove, onRequestClear, fatal, setFatal, notice } = props;
   const cfg = config;
   const currency = cfg.ui?.currency_symbol || '₹';
+  const { t } = useTranslation();
   // Display-only estimates for immediate UI feedback (quantity/addon/cart edits).
   // Invariant: these values are presentation previews only. Order creation
   // and all persisted financial values are calculated and validated
@@ -241,19 +245,19 @@ export default function RightBill(props: RightBillProps) {
     }
   };
 
-  const changeOrderType = async (t: PosOrderType) => {
-    if (t === orderType) return;
+  const changeOrderType = async (nextType: PosOrderType) => {
+    if (nextType === orderType) return;
     if (!orderMutable) {
-      setFatal('Frozen order — start a new sale to change the order type.');
+      setFatal(t('posPanels.rightBill.frozenOrderType'));
       return;
     }
     if (orderId == null) {
-      onOrderType(t);
+      onOrderType(nextType);
       return;
     }
     try {
-      await posApi.updateOrderType(orderId, t);
-      onOrderType(t);
+      await posApi.updateOrderType(orderId, nextType);
+      onOrderType(nextType);
       await qc.invalidateQueries({ queryKey: ['pos-order', orderId] });
     } catch (e) {
       setFatal(posErrorMessage(e).message);
@@ -262,15 +266,15 @@ export default function RightBill(props: RightBillProps) {
 
   const requestPay = (method?: PosPayMethod) => {
     if (!hasOrder) {
-      setFatal('Save the order before collecting payment.');
+      setFatal(t('posPanels.rightBill.saveBeforePay'));
       return;
     }
     if (!orderMutable) {
-      setFatal('Frozen order — start a new sale to collect payment.');
+      setFatal(t('posPanels.rightBill.frozenOrderPay'));
       return;
     }
     if (!canPay) {
-      setFatal('Pay needs a manager key.');
+      setFatal(t('posPanels.rightBill.payNeedsManager'));
       return;
     }
     setPayRequest({ key: Date.now(), method, orderId: orderId ?? undefined });
@@ -278,15 +282,15 @@ export default function RightBill(props: RightBillProps) {
 
   const handleBogo = () => {
     if (!bogoEnabled) {
-      setFatal('Enable BOGO in Admin → POS Config → Features.');
+      setFatal(t('posPanels.rightBill.enableBogo'));
       return;
     }
     if (!hasOrder) {
-      setFatal('Save the order first, then apply the BOGO discount.');
+      setFatal(t('posPanels.rightBill.saveBeforeBogo'));
       return;
     }
     if (!canDiscount) {
-      setFatal('BOGO needs a manager key.');
+      setFatal(t('posPanels.rightBill.bogoNeedsManager'));
       return;
     }
     setBogoOpen(true);
@@ -323,10 +327,10 @@ export default function RightBill(props: RightBillProps) {
 
   const handleKot = () => {
     if (!kotEnabled) {
-      setFatal('Enable KOT in Admin → POS Config → Features.');
+      setFatal(t('posPanels.rightBill.enableKot'));
       return;
     }
-    setFatal('KOT printing is not wired yet; use Save & Print for the receipt.');
+    setFatal(t('posPanels.rightBill.kotNotWired'));
   };
 
   const dueRupeesValue = duePaise != null ? toRupees(duePaise) : null;
@@ -337,23 +341,23 @@ export default function RightBill(props: RightBillProps) {
         {isDine && (
           <div className="px-2 py-1.5 space-y-1.5 border-b border-[var(--pos-border)] bg-[var(--pos-panel)]">
             <div className="flex gap-2 items-center">
-              <span id="pos-table-label" className="text-xs font-bold w-14 shrink-0 text-zinc-600">Table</span>
+              <span id="pos-table-label" className="text-xs font-bold w-14 shrink-0 text-zinc-600">{t('posPanels.rightBill.table')}</span>
               <div className="flex-1 flex gap-1 min-w-0" role="group" aria-labelledby="pos-table-label">
-                <button type="button" aria-label="Decrease table number" onClick={() => void assignTableId(Math.max(0, tableId - 1))} disabled={(orderId != null && !canManageTables) || tableId <= 0} className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-lg border border-zinc-500 bg-white grid place-items-center disabled:opacity-50 shrink-0">−</button>
-                <input id="pos-table" type="text" inputMode="numeric" pattern="[0-9]*" value={tableId || ''} disabled={orderId != null && !canManageTables} onChange={e => setTableId(Math.max(0, Math.min(99, parseInt(e.target.value) || 0)))} onBlur={() => void assignTableId(tableId)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} placeholder="—" aria-label="Table number" aria-disabled={orderId != null && !canManageTables} className="flex-1 min-w-0 h-11 min-h-[44px] rounded-lg border border-zinc-400 bg-white text-center text-sm font-bold tabular-nums focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)] disabled:opacity-60" />
-                <button type="button" aria-label="Increase table number" onClick={() => void assignTableId(Math.min(99, tableId + 1))} disabled={orderId != null && !canManageTables} className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-lg border border-zinc-500 bg-white grid place-items-center disabled:opacity-50 shrink-0">+</button>
+                <button type="button" aria-label={t('posPanels.rightBill.decreaseTable')} onClick={() => void assignTableId(Math.max(0, tableId - 1))} disabled={(orderId != null && !canManageTables) || tableId <= 0} className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-lg border border-zinc-500 bg-white grid place-items-center disabled:opacity-50 shrink-0">−</button>
+                <input id="pos-table" type="text" inputMode="numeric" pattern="[0-9]*" value={tableId || ''} disabled={orderId != null && !canManageTables} onChange={e => setTableId(Math.max(0, Math.min(99, parseInt(e.target.value) || 0)))} onBlur={() => void assignTableId(tableId)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} placeholder="—" aria-label={t('posPanels.rightBill.tableNumber')} aria-disabled={orderId != null && !canManageTables} className="flex-1 min-w-0 h-11 min-h-[44px] rounded-lg border border-zinc-400 bg-white text-center text-sm font-bold tabular-nums focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)] disabled:opacity-60" />
+                <button type="button" aria-label={t('posPanels.rightBill.increaseTable')} onClick={() => void assignTableId(Math.min(99, tableId + 1))} disabled={orderId != null && !canManageTables} className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-lg border border-zinc-500 bg-white grid place-items-center disabled:opacity-50 shrink-0">+</button>
               </div>
             </div>
             <div className="flex gap-2 items-center">
-              <span id="pos-guests-label" className="text-xs font-bold w-14 shrink-0 text-zinc-600">Guests</span>
+              <span id="pos-guests-label" className="text-xs font-bold w-14 shrink-0 text-zinc-600">{t('posPanels.rightBill.guests')}</span>
               <div className="flex-1 flex gap-1 items-center min-w-0" role="group" aria-labelledby="pos-guests-label">
-                <button type="button" aria-label="Decrease guests" disabled={orderId != null || (guestCount ?? 1) <= 1} onClick={() => setGuestCount(Math.max(1, (guestCount ?? 1) - 1))} className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-lg border border-zinc-500 bg-white grid place-items-center disabled:opacity-50 shrink-0">−</button>
-                <input id="pos-guests" type="text" inputMode="numeric" pattern="[0-9]*" value={guestCount} disabled={orderId != null} onChange={e => setGuestCount(Math.max(1, Math.min(50, parseInt(e.target.value) || 1)))} aria-label="Guest count" aria-disabled={orderId != null} className="flex-1 min-w-0 h-11 min-h-[44px] rounded-lg border border-zinc-400 bg-white text-center text-sm font-bold tabular-nums focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)] disabled:opacity-60" />
-                <button type="button" aria-label="Increase guests" disabled={orderId != null || (guestCount ?? 1) >= 50} onClick={() => setGuestCount(Math.min(50, (guestCount ?? 1) + 1))} className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-lg border border-zinc-500 bg-white grid place-items-center disabled:opacity-50 shrink-0">+</button>
+                <button type="button" aria-label={t('posPanels.rightBill.decreaseGuests')} disabled={orderId != null || (guestCount ?? 1) <= 1} onClick={() => setGuestCount(Math.max(1, (guestCount ?? 1) - 1))} className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-lg border border-zinc-500 bg-white grid place-items-center disabled:opacity-50 shrink-0">−</button>
+                <input id="pos-guests" type="text" inputMode="numeric" pattern="[0-9]*" value={guestCount} disabled={orderId != null} onChange={e => setGuestCount(Math.max(1, Math.min(50, parseInt(e.target.value) || 1)))} aria-label={t('posPanels.rightBill.guestCount')} aria-disabled={orderId != null} className="flex-1 min-w-0 h-11 min-h-[44px] rounded-lg border border-zinc-400 bg-white text-center text-sm font-bold tabular-nums focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)] disabled:opacity-60" />
+                <button type="button" aria-label={t('posPanels.rightBill.increaseGuests')} disabled={orderId != null || (guestCount ?? 1) >= 50} onClick={() => setGuestCount(Math.min(50, (guestCount ?? 1) + 1))} className="w-11 h-11 min-h-[44px] min-w-[44px] rounded-lg border border-zinc-500 bg-white grid place-items-center disabled:opacity-50 shrink-0">+</button>
               </div>
             </div>
             {orderId != null && (
-              <p role="note" className="text-xs text-zinc-500">{canManageTables ? 'Table changes apply immediately. Guests are fixed after saving.' : 'Table and guests are fixed after saving.'}</p>
+              <p role="note" className="text-xs text-zinc-500">{canManageTables ? t('posPanels.rightBill.tableApplyNote') : t('posPanels.rightBill.tableFixedNote')}</p>
             )}
           </div>
         )}
@@ -363,13 +367,13 @@ export default function RightBill(props: RightBillProps) {
           locked={orderId != null}
         />
         <div className="px-2 py-1.5 bg-zinc-900 text-white text-2xs font-bold tracking-wider">
-          ITEMS ({order ? ((order.items ?? []).length) : cart.length})
+          {t('posPanels.rightBill.itemsHeading')} ({order ? ((order.items ?? []).length) : cart.length})
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto">
       {(cart.length > 0 || orderId != null) && (
         <p role="status" aria-live="polite" className="sr-only">
-          {order ? (order.items ?? []).length : cart.length} items, {order ? formatCurrency(order.total, currency) : `${currency}${displaySubtotal.toFixed(2)} estimated`}
+          {t('posPanels.rightBill.itemsSummary', { count: order ? (order.items ?? []).length : cart.length, total: order ? formatCurrency(order.total, currency) : `${currency}${displaySubtotal.toFixed(2)} estimated` })}
         </p>
       )}
       <CartLines order={order} cart={cart} onQty={onQty} onRequestRemove={onRequestRemove} onRequestClear={onRequestClear} lineRefs={lineRefs} pulseKey={pulseKey} currencySymbol={currency} />
@@ -382,7 +386,7 @@ export default function RightBill(props: RightBillProps) {
         aria-controls="pos-tape"
         className="w-full min-h-[44px] flex items-center justify-between px-3 border-t bg-white text-xs font-bold text-zinc-700"
       >
-        Bill details
+        {t('posPanels.rightBill.billDetails')}
         {tapeOpen ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
       </button>
       {tapeOpen ? (
@@ -396,7 +400,7 @@ export default function RightBill(props: RightBillProps) {
           if (br.key === 'tip' && cfg.charges && cfg.charges.tip_enabled === false) return null;
           return (
             <div key={br.key} className="grid grid-cols-[1fr_80px] gap-2 px-3 py-1.5 text-xs odd:bg-zinc-100 even:bg-white border-b">
-              <dt className="font-medium">{br.label} {br.key === 'discount' && <span className="text-2xs text-zinc-500"> (after order)</span>}</dt>
+              <dt className="font-medium">{br.label} {br.key === 'discount' && <span className="text-2xs text-zinc-500">{t('posPanels.rightBill.afterOrder')}</span>}</dt>
               <dd className="text-right tabular-nums">{isDiscount ? `(${currency}${Number(val).toFixed(2)})` : `${currency}${Number(val).toFixed(2)}`}</dd>
             </div>
           );
@@ -404,10 +408,10 @@ export default function RightBill(props: RightBillProps) {
         </dl>
         <div className="grid grid-cols-1 @[360px]:grid-cols-2 gap-2 p-2 bg-white">
           {billRows.find((b) => b.key === 'container') && (
-            <label htmlFor="pos-container" className="flex items-center gap-1 text-xs">{billRows.find((b) => b.key === 'container')?.label || 'Container'} <input id="pos-container" type="number" inputMode="numeric" min={0} value={containerCharge} onChange={e => setContainerCharge(Math.max(0, parseFloat(e.target.value) || 0))} className="ml-auto w-16 h-11 min-h-[44px] rounded border border-zinc-400 px-1 text-right focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)]" /></label>
+            <label htmlFor="pos-container" className="flex items-center gap-1 text-xs">{billRows.find((b) => b.key === 'container')?.label || t('posPanels.rightBill.container')} <input id="pos-container" type="number" inputMode="numeric" min={0} value={containerCharge} onChange={e => setContainerCharge(Math.max(0, parseFloat(e.target.value) || 0))} className="ml-auto w-16 h-11 min-h-[44px] rounded border border-zinc-400 px-1 text-right focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)]" /></label>
           )}
           {cfg.charges?.tip_enabled !== false && billRows.find((b) => b.key === 'tip') && (
-            <label htmlFor="pos-tip" className="flex items-center gap-1 text-xs">{billRows.find((b) => b.key === 'tip')?.label || 'Tip'} <input id="pos-tip" type="number" inputMode="numeric" min={0} value={tip} onChange={e => setTip(Math.max(0, parseFloat(e.target.value) || 0))} className="ml-auto w-16 h-11 min-h-[44px] rounded border border-zinc-400 px-1 text-right focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)]" /></label>
+            <label htmlFor="pos-tip" className="flex items-center gap-1 text-xs">{billRows.find((b) => b.key === 'tip')?.label || t('posPanels.rightBill.tip')} <input id="pos-tip" type="number" inputMode="numeric" min={0} value={tip} onChange={e => setTip(Math.max(0, parseFloat(e.target.value) || 0))} className="ml-auto w-16 h-11 min-h-[44px] rounded border border-zinc-400 px-1 text-right focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)]" /></label>
           )}
         </div>
       </div>
@@ -441,56 +445,56 @@ export default function RightBill(props: RightBillProps) {
       <div className="border-t bg-white shrink-0">
         <div className="px-2 pt-2 shrink-0">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-1 flex-wrap items-center gap-1" role="group" aria-label="Offer actions">
+            <div className="flex flex-1 flex-wrap items-center gap-1" role="group" aria-label={t('posPanels.rightBill.offerActions')}>
               <button
                 type="button"
                 onClick={handleBogo}
-                title={bogoEnabled ? 'Apply a discount' : 'Offer discounts at the register (Admin → POS Config → Features)'}
+                title={bogoEnabled ? t('posPanels.rightBill.applyDiscountTitle') : t('posPanels.rightBill.offerDiscountsTitle')}
                 className={`h-11 min-h-[44px] px-2.5 rounded-lg border text-xs font-bold shrink-0 ${bogoEnabled ? 'bg-amber-100 border-amber-300 text-amber-900' : 'bg-zinc-100 border-zinc-500 text-zinc-600'}`}
               >
-                Discount
+                {t('posPanels.rightBill.discount')}
               </button>
               <button
                 type="button"
                 disabled
                 aria-disabled={true}
-                title="Splitting one bill across guests is not supported yet. Record one bill per guest."
+                title={t('posPanels.rightBill.splitTitle')}
                 className="h-11 min-h-[44px] px-2.5 rounded-lg border text-xs font-bold shrink-0 bg-zinc-100 border-zinc-500 text-zinc-500 disabled:opacity-70"
               >
-                Split
+                {t('posPanels.rightBill.split')}
               </button>
               {orderId == null && cfg.features?.advance_order !== false && (
-                <button type="button" onClick={() => setIsAdvance((v: boolean) => !v)} aria-pressed={isAdvance} aria-expanded={isAdvance} aria-controls="advance-at" className={`h-11 min-h-[44px] px-2.5 rounded-lg border text-xs font-bold shrink-0 ${isAdvance ? 'bg-blue-100 border-blue-300 text-blue-900' : 'bg-zinc-100 border-zinc-500 text-zinc-700'}`}>Advance Order</button>
+                <button type="button" onClick={() => setIsAdvance((v: boolean) => !v)} aria-pressed={isAdvance} aria-expanded={isAdvance} aria-controls="advance-at" className={`h-11 min-h-[44px] px-2.5 rounded-lg border text-xs font-bold shrink-0 ${isAdvance ? 'bg-blue-100 border-blue-300 text-blue-900' : 'bg-zinc-100 border-zinc-500 text-zinc-700'}`}>{t('posPanels.rightBill.advanceOrder')}</button>
               )}
               {orderId == null && cfg.features?.complimentary !== false && (
-                <label className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 shrink-0 px-1"><input type="checkbox" checked={isComplimentary} onChange={e => setIsComplimentary(e.target.checked)} className="h-4 w-4 accent-[var(--pos-accent,#b91c1c)]" />Complimentary</label>
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-zinc-700 shrink-0 px-1"><input type="checkbox" checked={isComplimentary} onChange={e => setIsComplimentary(e.target.checked)} className="h-4 w-4 accent-[var(--pos-accent,#b91c1c)]" />{t('posPanels.rightBill.complimentary')}</label>
               )}
             </div>
-            <span className="ml-auto whitespace-nowrap text-sm font-black tabular-nums shrink-0">Total {order ? formatCurrency(order.total, currency) : `${currency}${displaySubtotal.toFixed(2)}`}</span>
+            <span className="ml-auto whitespace-nowrap text-sm font-black tabular-nums shrink-0">{t('posPanels.rightBill.total', { amount: order ? formatCurrency(order.total, currency) : `${currency}${displaySubtotal.toFixed(2)}` })}</span>
           </div>
           {isAdvance && cfg.features?.advance_order !== false && (
-            <Input id="advance-at" label="Advance time" type="datetime-local" value={advanceAt} min={nowLocal} onChange={e => setAdvanceAt(e.target.value)} aria-label="Advance order time" className="h-11 min-h-[44px] text-xs border border-zinc-400 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)]" />
+            <Input id="advance-at" label={t('posPanels.rightBill.advanceTime')} type="datetime-local" value={advanceAt} min={nowLocal} onChange={e => setAdvanceAt(e.target.value)} aria-label={t('posPanels.rightBill.advanceOrderTime')} className="h-11 min-h-[44px] text-xs border border-zinc-400 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--pos-accent,#b91c1c)]" />
           )}
-          {fatal && <div role="alert" aria-live="assertive" aria-atomic="true" className="mt-1.5 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700">{fatal} <button type="button" onClick={() => setFatal(null)} className="underline">Dismiss</button></div>}
+          {fatal && <div role="alert" aria-live="assertive" aria-atomic="true" className="mt-1.5 rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700">{fatal} <button type="button" onClick={() => setFatal(null)} className="underline">{t('posPanels.rightBill.dismiss')}</button></div>}
           {notice && <div role="status" aria-live="polite" aria-atomic="true" className="mt-1.5 rounded border border-amber-200 bg-amber-50 p-2 text-xs">{notice}</div>}
         </div>
 
         {hasOrder && (
-        <div className="grid grid-cols-3 @[380px]:grid-cols-5 border-t border-l border-zinc-500 shrink-0" role="group" aria-label="Payment methods">
-          <button type="button" onClick={() => requestPay('cash')} aria-disabled={!canPay} disabled={!canPay} title={!canPay ? 'Pay needs a manager key' : 'Pay with cash'} className="min-h-[44px] px-1 py-1 text-[11px] font-bold inline-flex flex-col items-center justify-center gap-0.5 bg-emerald-50 text-emerald-900 border-b border-r border-zinc-500 disabled:opacity-40">
-            <Banknote size={16} aria-hidden /><span>Cash</span>
+        <div className="grid grid-cols-3 @[380px]:grid-cols-5 border-t border-l border-zinc-500 shrink-0" role="group" aria-label={t('posPanels.rightBill.paymentMethods')}>
+          <button type="button" onClick={() => requestPay('cash')} aria-disabled={!canPay} disabled={!canPay} title={!canPay ? t('posPanels.rightBill.payTitleNeedsManager') : t('posPanels.rightBill.payWithCash')} className="min-h-[44px] px-1 py-1 text-[11px] font-bold inline-flex flex-col items-center justify-center gap-0.5 bg-emerald-50 text-emerald-900 border-b border-r border-zinc-500 disabled:opacity-40">
+            <Banknote size={16} aria-hidden /><span>{t('posPanels.rightBill.cash')}</span>
           </button>
-          <button type="button" onClick={() => requestPay('card')} aria-disabled={!canPay} disabled={!canPay} title={!canPay ? 'Pay needs a manager key' : 'Pay with card'} className="min-h-[44px] px-1 py-1 text-[11px] font-bold inline-flex flex-col items-center justify-center gap-0.5 bg-white text-zinc-700 border-b border-r border-zinc-500 disabled:opacity-40">
-            <CreditCard size={16} aria-hidden /><span>Card</span>
+          <button type="button" onClick={() => requestPay('card')} aria-disabled={!canPay} disabled={!canPay} title={!canPay ? t('posPanels.rightBill.payTitleNeedsManager') : t('posPanels.rightBill.payWithCard')} className="min-h-[44px] px-1 py-1 text-[11px] font-bold inline-flex flex-col items-center justify-center gap-0.5 bg-white text-zinc-700 border-b border-r border-zinc-500 disabled:opacity-40">
+            <CreditCard size={16} aria-hidden /><span>{t('posPanels.rightBill.card')}</span>
           </button>
-          <button type="button" disabled aria-disabled={true} title="Due is a status, not a payment method" className="min-h-[44px] px-1 py-1 text-[11px] font-bold inline-flex flex-col items-center justify-center gap-0.5 bg-white text-zinc-400 border-b border-r border-zinc-500 disabled:opacity-60">
-            <ReceiptText size={16} aria-hidden /><span>Due</span>
+          <button type="button" disabled aria-disabled={true} title={t('posPanels.rightBill.dueIsStatusTitle')} className="min-h-[44px] px-1 py-1 text-[11px] font-bold inline-flex flex-col items-center justify-center gap-0.5 bg-white text-zinc-400 border-b border-r border-zinc-500 disabled:opacity-60">
+            <ReceiptText size={16} aria-hidden /><span>{t('posPanels.rightBill.due')}</span>
           </button>
-          <button type="button" onClick={() => requestPay('other')} aria-disabled={!canPay} disabled={!canPay} title={!canPay ? 'Pay needs a manager key' : 'Pay with another method'} className="min-h-[44px] px-1 py-1 text-[11px] font-bold inline-flex flex-col items-center justify-center gap-0.5 bg-white text-zinc-700 border-b border-r border-zinc-500 disabled:opacity-40">
-            <Wallet size={16} aria-hidden /><span>Other</span>
+          <button type="button" onClick={() => requestPay('other')} aria-disabled={!canPay} disabled={!canPay} title={!canPay ? t('posPanels.rightBill.payTitleNeedsManager') : t('posPanels.rightBill.payWithOther')} className="min-h-[44px] px-1 py-1 text-[11px] font-bold inline-flex flex-col items-center justify-center gap-0.5 bg-white text-zinc-700 border-b border-r border-zinc-500 disabled:opacity-40">
+            <Wallet size={16} aria-hidden /><span>{t('posPanels.rightBill.other')}</span>
           </button>
-          <button type="button" onClick={() => requestPay()} aria-disabled={!canPay} disabled={!canPay} title={!canPay ? 'Pay needs a manager key' : 'More payment methods'} className="min-h-[44px] px-1 py-1 text-[11px] font-bold inline-flex flex-col items-center justify-center gap-0.5 bg-white text-zinc-700 border-b border-r border-zinc-500 disabled:opacity-40">
-            <ChevronUp size={16} aria-hidden /><span>More</span>
+          <button type="button" onClick={() => requestPay()} aria-disabled={!canPay} disabled={!canPay} title={!canPay ? t('posPanels.rightBill.payTitleNeedsManager') : t('posPanels.rightBill.morePaymentMethods')} className="min-h-[44px] px-1 py-1 text-[11px] font-bold inline-flex flex-col items-center justify-center gap-0.5 bg-white text-zinc-700 border-b border-r border-zinc-500 disabled:opacity-40">
+            <ChevronUp size={16} aria-hidden /><span>{t('posPanels.rightBill.more')}</span>
           </button>
         </div>
         )}
@@ -498,14 +502,14 @@ export default function RightBill(props: RightBillProps) {
         {hasOrder && (
         <div className="flex items-center justify-center gap-2 border-t px-2 py-1.5 shrink-0">
           {!ledgerReady ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 border border-zinc-500 text-zinc-500 text-xs font-bold px-3 py-1">Syncing payment status…</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 border border-zinc-500 text-zinc-500 text-xs font-bold px-3 py-1">{t('posPanels.rightBill.syncingPayment')}</span>
           ) : overpaidPaise > 0 ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 border border-amber-300 text-amber-800 text-xs font-bold px-3 py-1">Overpaid {formatCurrency(toRupees(overpaidPaise), currency)}</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 border border-amber-300 text-amber-800 text-xs font-bold px-3 py-1">{t('posPanels.rightBill.overpaid', { amount: formatCurrency(toRupees(overpaidPaise), currency) })}</span>
           ) : isPaid ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 text-xs font-bold px-3 py-1">Paid</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800 text-xs font-bold px-3 py-1">{t('posPanels.rightBill.paid')}</span>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 border border-zinc-500 text-zinc-600 text-xs font-bold px-3 py-1">
-              Due{dueRupeesValue != null ? ` ${formatCurrency(dueRupeesValue, currency)}` : ''}
+              {t('posPanels.rightBill.dueAmount', { amount: dueRupeesValue != null ? ` ${formatCurrency(dueRupeesValue, currency)}` : '' })}
             </span>
           )}
         </div>
@@ -514,28 +518,28 @@ export default function RightBill(props: RightBillProps) {
         {orderId == null ? (
         <div className="p-2 border-t shrink-0">
           <button type="button" aria-disabled={!canCreate || creating} disabled={!canCreate || creating} onClick={onCreate} aria-busy={creating} title="Save this sale as an order" className="w-full h-12 min-h-[48px] rounded-xl bg-[var(--pos-accent,#b91c1c)] text-white text-sm font-black disabled:opacity-50">
-            {creating ? 'Creating order…' : 'Save'}
+            {creating ? t('posPanels.rightBill.creatingOrder') : t('posPanels.rightBill.save')}
           </button>
         </div>
         ) : (
         <div className="relative border-t shrink-0">
-        <div className="flex items-center gap-1 overflow-x-auto p-2" role="group" aria-label="Bill actions">
-          <button type="button" disabled aria-disabled={true} title="Order already saved" className="h-11 min-h-[44px] px-3 rounded-lg bg-zinc-100 border border-zinc-500 text-zinc-500 text-xs font-bold shrink-0 disabled:opacity-60">
-            Save
+        <div className="flex items-center gap-1 overflow-x-auto p-2" role="group" aria-label={t('posPanels.rightBill.billActions')}>
+          <button type="button" disabled aria-disabled={true} title={t('posPanels.rightBill.orderSavedTitle')} className="h-11 min-h-[44px] px-3 rounded-lg bg-zinc-100 border border-zinc-500 text-zinc-500 text-xs font-bold shrink-0 disabled:opacity-60">
+            {t('posPanels.rightBill.save')}
           </button>
-          <button type="button" onClick={onSavePrint} title="Open the receipt and print it" className="h-11 min-h-[44px] px-3 rounded-lg bg-[var(--pos-accent,#b91c1c)] text-white text-xs font-bold shrink-0 disabled:opacity-50">
-            Save &amp; Print
+          <button type="button" onClick={onSavePrint} title={t('posPanels.rightBill.savePrintTitle')} className="h-11 min-h-[44px] px-3 rounded-lg bg-[var(--pos-accent,#b91c1c)] text-white text-xs font-bold shrink-0 disabled:opacity-50">
+            {t('posPanels.rightBill.savePrint')}
           </button>
-          <button type="button" onClick={onReceipt} title="Open the receipt" className="h-11 min-h-[44px] px-3 rounded-lg bg-white border-2 border-zinc-500 text-zinc-700 text-xs font-bold shrink-0 disabled:opacity-50">
-            Receipt
+          <button type="button" onClick={onReceipt} title={t('posPanels.rightBill.receiptTitle')} className="h-11 min-h-[44px] px-3 rounded-lg bg-white border-2 border-zinc-500 text-zinc-700 text-xs font-bold shrink-0 disabled:opacity-50">
+            {t('posPanels.rightBill.receipt')}
           </button>
-          <button type="button" disabled aria-disabled={true} onClick={handleKot} title={kotEnabled ? 'KOT printing is not wired yet' : 'Enable KOT in Admin → POS Config → Features'} className="h-11 min-h-[44px] px-3 rounded-lg bg-zinc-100 border border-zinc-500 text-zinc-500 text-xs font-bold shrink-0 disabled:opacity-70 inline-flex flex-col items-center justify-center leading-none">
-            <span>KOT</span>
-            <span className="text-[10px] font-semibold">Not available</span>
+          <button type="button" disabled aria-disabled={true} onClick={handleKot} title={kotEnabled ? t('posPanels.rightBill.kotNotWiredTitle') : t('posPanels.rightBill.enableKotTitle')} className="h-11 min-h-[44px] px-3 rounded-lg bg-zinc-100 border border-zinc-500 text-zinc-500 text-xs font-bold shrink-0 disabled:opacity-70 inline-flex flex-col items-center justify-center leading-none">
+            <span>{t('posPanels.rightBill.kot')}</span>
+            <span className="text-[10px] font-semibold">{t('posPanels.rightBill.notAvailable')}</span>
           </button>
           {cfg.features?.hold !== false && (
-          <button type="button" aria-disabled={!holdable} onClick={onHold} disabled={!holdable} title={!hasOrder ? 'Save the order first' : (!holdable ? 'Only draft or confirmed orders can be held' : 'Hold this order')} className="h-11 min-h-[44px] px-3 rounded-lg bg-amber-600 text-white text-xs font-bold shrink-0 disabled:opacity-50">
-            Hold
+          <button type="button" aria-disabled={!holdable} onClick={onHold} disabled={!holdable} title={!hasOrder ? t('posPanels.rightBill.holdSaveFirstTitle') : (!holdable ? t('posPanels.rightBill.holdNotDraftTitle') : t('posPanels.rightBill.holdTitle'))} className="h-11 min-h-[44px] px-3 rounded-lg bg-amber-600 text-white text-xs font-bold shrink-0 disabled:opacity-50">
+            {t('posPanels.rightBill.hold')}
           </button>
           )}
         </div>
@@ -543,9 +547,9 @@ export default function RightBill(props: RightBillProps) {
         </div>
         )}
 
-        <Modal open={bogoOpen} onClose={() => setBogoOpen(false)} title="Apply discount (register verifies)" size="sm">
+        <Modal open={bogoOpen} onClose={() => setBogoOpen(false)} title={t('posPanels.rightBill.bogoModalTitle')} size="sm">
           <div className="space-y-3">
-            <p className="text-xs text-zinc-500">Choose a discount. The register checks the rule.</p>
+            <p className="text-xs text-zinc-500">{t('posPanels.rightBill.bogoChooseHint')}</p>
             <DiscountList
               busy={bogoBusy}
               onPick={applyBogo}

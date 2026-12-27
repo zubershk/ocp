@@ -15,6 +15,7 @@ import {
 } from '../../services/posService';
 import type { RecordedPayment } from './types';
 import { useToast } from '../../context/ToastContext';
+import { useTranslation } from '../../context/i18n/useTranslation';
 
 export default function ReceiptModal({
   open,
@@ -38,6 +39,7 @@ export default function ReceiptModal({
   onResyncLedger?: (id: number) => Promise<unknown>;
 }) {
   const toast = useToast();
+  const { t } = useTranslation();
   const [refundId, setRefundId] = useState<number | null>(null);
   const [refundAmount, setRefundAmount] = useState('');
   const [refunding, setRefunding] = useState(false);
@@ -50,7 +52,7 @@ export default function ReceiptModal({
     if (refunding) return; // no re-entrancy
     const paise = Math.round(Number(refundAmount) * 100);
     if (!Number.isFinite(paise) || paise <= 0) {
-      setRefundMsg('Enter a positive refund amount');
+      setRefundMsg(t('posPanels.receiptModal.enterRefundAmount'));
       return;
     }
     setRefunding(true);
@@ -59,14 +61,14 @@ export default function ReceiptModal({
     const key = refundKeyRef.current;
     try {
       const r = await posApi.refundPayment(order.id, refundId, paise, 'pos-counter', key);
-      setRefundMsg(`Refund recorded (#${r.payment_id})${r.replayed ? ' — replayed' : ''}`);
+      setRefundMsg(t('posPanels.receiptModal.refundRecorded', { id: r.payment_id }) + (r.replayed ? t('posPanels.receiptModal.refundReplayedSuffix') : ''));
       setRefundId(null);
       setRefundAmount('');
       refundKeyRef.current = null; // reset only after success
       await onResyncLedger?.(order.id); // re-sync payments/due/overpaid
     } catch (e) {
       const { status, message } = posErrorMessage(e);
-      setRefundMsg(status === 403 ? 'Not permitted for your role' : message);
+      setRefundMsg(status === 403 ? t('posPanels.receiptModal.refundNotPermitted') : message);
       // keep refundKeyRef for retry of the SAME payment
     } finally {
       setRefunding(false);
@@ -74,23 +76,23 @@ export default function ReceiptModal({
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Receipt" size="sm">
+    <Modal open={open} onClose={onClose} title={t('posPanels.receiptModal.title')} size="sm">
       {order == null ? (
-        <p className="text-sm text-zinc-500">No order loaded.</p>
+        <p className="text-sm text-zinc-500">{t('posPanels.receiptModal.noOrder')}</p>
       ) : (
         <div>
           {order.status === 'completed' && (
             <div className="rounded-2xl bg-emerald-600 text-white p-4 mb-3 text-center print:hidden">
               <CheckCircle2 size={28} className="mx-auto" />
-              <div className="font-black text-xl mt-1">Order completed</div>
-              <div className="text-sm opacity-90">Order #{order.order_number} · {formatCurrency(order.total, currencySymbol)} paid</div>
+              <div className="font-black text-xl mt-1">{t('posPanels.receiptModal.completed')}</div>
+              <div className="text-sm opacity-90">{t('posPanels.receiptModal.completedSub', { number: order.order_number, amount: formatCurrency(order.total, currencySymbol) })}</div>
               {onNewSale && (
                 <button
                   type="button"
                   onClick={onNewSale}
                   className="mt-3 w-full h-12 rounded-xl bg-white text-emerald-700 font-black transition-all active:scale-[0.98]"
                 >
-                  Start next sale
+                  {t('posPanels.receiptModal.startNextSale')}
                 </button>
               )}
             </div>
@@ -134,40 +136,40 @@ export default function ReceiptModal({
             <hr className="my-2 border-dashed" />
             <dl className="space-y-0.5 tabular-nums">
               <div className="flex justify-between">
-                <dt>Subtotal</dt>
+                <dt>{t('posPanels.receiptModal.subtotal')}</dt>
                 <dd>{formatCurrency(order.subtotal, currencySymbol)}</dd>
               </div>
               {order.discount > 0 && (
                 <div className="flex justify-between">
-                  <dt>Discount</dt>
+                  <dt>{t('posPanels.receiptModal.discount')}</dt>
                   <dd>−{formatCurrency(order.discount, currencySymbol)}</dd>
                 </div>
               )}
               {(order.tax_amount ?? 0) > 0 && (
                 <div className="flex justify-between">
-                  <dt>Tax</dt>
+                  <dt>{t('posPanels.receiptModal.tax')}</dt>
                   <dd>{formatCurrency(order.tax_amount ?? 0, currencySymbol)}</dd>
                 </div>
               )}
               {(order.container_charge ?? 0) > 0 && (
                 <div className="flex justify-between">
-                  <dt>Container</dt>
+                  <dt>{t('posPanels.receiptModal.container')}</dt>
                   <dd>{formatCurrency(order.container_charge ?? 0, currencySymbol)}</dd>
                 </div>
               )}
               {(order.tip_amount ?? 0) > 0 && (
                 <div className="flex justify-between">
-                  <dt>Tip</dt>
+                  <dt>{t('posPanels.receiptModal.tip')}</dt>
                   <dd>{formatCurrency(order.tip_amount ?? 0, currencySymbol)}</dd>
                 </div>
               )}
               <div className="flex justify-between font-bold text-base">
-                <dt>Total</dt>
+                <dt>{t('posPanels.receiptModal.total')}</dt>
                 <dd>{formatCurrency(order.total, currencySymbol)}</dd>
               </div>
             </dl>
             {order.is_complimentary === true && (
-              <p className="mt-1.5 text-center text-xs font-bold text-emerald-700">Complimentary — no charge.</p>
+              <p className="mt-1.5 text-center text-xs font-bold text-emerald-700">{t('posPanels.receiptModal.complimentary')}</p>
             )}
             {payments.length > 0 && (
               <>
@@ -182,31 +184,31 @@ export default function ReceiptModal({
                 </ul>
               </>
             )}
-            <div className="text-center text-xs text-zinc-400 mt-2">Order totals are server-calculated · Thank you!</div>
+            <div className="text-center text-xs text-zinc-400 mt-2">{t('posPanels.receiptModal.totalsNote')}</div>
           </div>
 
           <div className="flex gap-1.5 mt-3 print:hidden">
             <Button variant="secondary" className="flex-1" icon={<Printer size={15} />} onClick={() => {
               const el=(window as unknown as {electron?:{printReceipt?:(html:string,options?:{silent?:boolean;printBackground?:boolean})=>Promise<{ok:boolean;error?:string}>}}).electron;
-              const html = wrapPrintDocument(extractReceiptHtml(document), 'Receipt');
-              if(el?.printReceipt){ el.printReceipt(html, { silent: true, printBackground: true }).then((r)=>{ if(r && r.ok===false) toast.push({type:'error',title:'Print failed',message:r.error||'Could not print receipt'}); }).catch((e)=>{ console.error('Print failed', e); toast.push({type:'error',title:'Print failed',message:(e as Error).message}); }); }
+              const html = wrapPrintDocument(extractReceiptHtml(document), t('posPanels.receiptModal.title'));
+              if(el?.printReceipt){ el.printReceipt(html, { silent: true, printBackground: true }).then((r)=>{ if(r && r.ok===false) toast.push({type:'error',title:t('posPanels.receiptModal.printFailed'),message:r.error||t('posPanels.receiptModal.printFailedFallback')}); }).catch((e)=>{ console.error('Print failed', e); toast.push({type:'error',title:t('posPanels.receiptModal.printFailed'),message:(e as Error).message}); }); }
               else { window.print(); }
             }}>
-              Print
+              {t('posPanels.receiptModal.print')}
             </Button>
             <Badge variant="neutral">{order.status}</Badge>
           </div>
 
           {canRefund && payments.length > 0 && (
             <div className="mt-3 rounded-2xl border border-zinc-500 p-3 print:hidden">
-              <div className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1.5">Refund a payment</div>
+              <div className="text-xs font-bold uppercase tracking-wider text-zinc-500 mb-1.5">{t('posPanels.receiptModal.refundTitle')}</div>
               {refundId == null ? (
                 <ul className="space-y-1.5">
                   {payments.map((p) => (
                     <li key={p.paymentId}>
                       <button
                         type="button"
-                        aria-label={`Refund ${p.method} ${formatCurrency(toRupees(p.amountPaise), currencySymbol)}`}
+                        aria-label={t('posPanels.receiptModal.refundAria', { method: p.method, amount: formatCurrency(toRupees(p.amountPaise), currencySymbol) })}
                         onClick={() => {
                           setRefundId(p.paymentId); refundKeyRef.current = null; setRefundAmount('');
                           setRefundAmount(toRupees(p.amountPaise).toFixed(2));
@@ -224,13 +226,13 @@ export default function ReceiptModal({
                 </ul>
               ) : (
                 <div className="space-y-2">
-                  <Input label={`Refund amount (${currencySymbol})`} inputMode="decimal" value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} />
+                  <Input label={t('posPanels.receiptModal.refundAmountLabel', { currency: currencySymbol })} inputMode="decimal" value={refundAmount} onChange={(e) => setRefundAmount(e.target.value)} />
                   <div className="flex gap-1.5">
                     <Button variant="secondary" className="flex-1" onClick={() => setRefundId(null)}>
-                      Back
+                      {t('posPanels.receiptModal.back')}
                     </Button>
                     <Button variant="destructive" className="flex-1" loading={refunding} onClick={submitRefund}>
-                      Confirm refund
+                      {t('posPanels.receiptModal.confirmRefund')}
                     </Button>
                   </div>
                 </div>
