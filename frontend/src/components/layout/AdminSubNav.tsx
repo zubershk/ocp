@@ -8,6 +8,7 @@ const items = [
   { to: '/pos', label: 'POS', icon: Monitor, group: 'Sell', roles: ['owner', 'manager', 'cashier'] },
   { to: '/admin', label: 'Orders', icon: Pizza, exact: true, group: 'Sell', badge: 'active', roles: ['owner', 'manager', 'kitchen', 'viewer'] },
   { to: '/admin/chats', label: 'Chats', icon: MessageCircle, group: 'Sell', roles: ['owner', 'manager', 'kitchen', 'viewer'] },
+  { to: '/admin/customers', label: 'Customers', icon: Users, group: 'Sell', roles: ['owner', 'manager', 'viewer'] },
   { to: '/admin/catalog', label: 'Menu', icon: LayoutGrid, group: 'Catalog', roles: ['owner', 'manager', 'viewer'] },
   { to: '/admin/offers', label: 'Offers', icon: Tag, group: 'Marketing', roles: ['owner', 'manager', 'viewer'] },
   { to: '/admin/combos', label: 'Combos', icon: Package, group: 'Marketing', roles: ['owner', 'manager', 'viewer'] },
