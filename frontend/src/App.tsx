@@ -64,6 +64,8 @@ const AdminTables = lazy(() => import('./pages/AdminTables'));
 const AdminPaymentMethods = lazy(() => import('./pages/AdminPaymentMethods'));
 const AdminCombos = lazy(() => import('./pages/AdminCombos'));
 const AdminCoupons = lazy(() => import('./pages/AdminCoupons'));
+const CustomerManagement = lazy(() => import('./pages/CustomerManagement'));
+const CustomerDetail = lazy(() => import('./pages/CustomerDetail'));
 const POS = lazy(() => import('./pages/POS'));
 const Kds = lazy(() => import('./pages/Kds'));
 // Desktop-only: web builds never fetch this module (guarded below).
@@ -267,6 +269,8 @@ function AppRoutes() {
       <Route path="/admin/payment-methods" element={<AdminSuspense><AdminPageShell><AdminPaymentMethods /></AdminPageShell></AdminSuspense>} />
       <Route path="/admin/combos" element={<AdminSuspense><AdminPageShell><AdminCombos /></AdminPageShell></AdminSuspense>} />
       <Route path="/admin/coupons" element={<AdminSuspense><AdminPageShell><AdminCoupons /></AdminPageShell></AdminSuspense>} />
+      <Route path="/admin/customers" element={<AdminSuspense><AdminPageShell><CustomerManagement /></AdminPageShell></AdminSuspense>} />
+      <Route path="/admin/customers/:id" element={<AdminSuspense><AdminPageShell><CustomerDetail /></AdminPageShell></AdminSuspense>} />
       <Route path="/pos" element={<AdminSuspense><RealtimeProvider><div><ConnBanner /><POS /></div></RealtimeProvider></AdminSuspense>} />
       <Route path="/pos/kds" element={<AdminSuspense><RealtimeProvider><div><ConnBanner /><Kds /></div></RealtimeProvider></AdminSuspense>} />
       <Route path="/admin/*" element={<AdminSuspense><AdminPageShell><div className="p-6 text-center text-sm text-zinc-500">Admin page not found. <a href="/admin" className="text-orange-600 underline">Back to dashboard</a>.</div></AdminPageShell></AdminSuspense>} />
