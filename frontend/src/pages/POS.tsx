@@ -171,19 +171,19 @@ export default function POS() {
         const rejected = results.filter((r) => r.status === 'rejected').length;
         setOfflineNotice(
           applied > 0
-            ? `Synced ${applied} offline operation${applied > 1 ? 's' : ''}.`
+            ? t('pos.syncedOffline', { count: applied })
             : rejected > 0
-              ? `${rejected} offline operation${rejected > 1 ? 's' : ''} could not be applied.`
+              ? t('pos.rejectedOffline', { count: rejected })
               : null,
         );
       } catch (e) {
-        setOfflineNotice(`Sync flush failed: ${(e as Error).message}`);
+        setOfflineNotice(t('pos.syncFlushFailed', { error: (e as Error).message }));
       }
     };
     flush();
     const interval = setInterval(flush, 10_000);
     return () => clearInterval(interval);
-  }, [online, deviceToken]);
+  }, [online, deviceToken, t]);
 
   // Pair device if no token yet (one-time setup for offline mode).
   useEffect(() => {
@@ -197,12 +197,12 @@ export default function POS() {
         setDeviceTokenState(token);
         setPaired(true);
         sessionStorage.removeItem('ocp_pos_pair_code');
-        setOfflineNotice('Device paired — offline mode enabled.');
+        setOfflineNotice(t('pos.devicePaired'));
       } catch {
         // Pairing failed — offline mode unavailable, user must pair from Admin → Devices
       }
     })();
-  }, [deviceToken, outletId]);
+  }, [deviceToken, outletId, t]);
 
   const roleQuery = useQuery({
     queryKey: ['pos-role'],
@@ -372,18 +372,18 @@ const canManageTables = ['owner', 'manager'].includes(role);
     if (creating || creatingRef.current) return; // synchronous double-submit guard
     // Basic customer validation for hardening (defer required enforcement to PR4, but warn)
     if (orderType === 'delivery' && !customer.phone.trim()) {
-      setFatal('Delivery requires phone number.');
+      setFatal(t('pos.deliveryRequiresPhone'));
       return;
     }
     if (orderType === 'dine_in' && tableId === 0) {
-      setFatal('Dine-in requires table selection.');
+      setFatal(t('pos.dineInRequiresTable'));
       return;
     }
     // Enforce server-defined required customer fields (POS customer_fields).
     const cf = (config as { customer_fields?: Record<string, { required?: boolean }> }).customer_fields ?? {};
     for (const key of ['name', 'phone', 'address', 'locality'] as const) {
       if (cf[key]?.required && !customer[key].trim()) {
-        setFatal(`Required field missing: ${key}.`);
+        setFatal(t('pos.requiredFieldMissing', { field: key }));
         return;
       }
     }
@@ -465,11 +465,11 @@ const canManageTables = ['owner', 'manager'].includes(role);
         setLedgerReady(true);
         setCart([]);
         setTableId(0);
-        setOfflineNotice(`Order queued for offline sync (op ${op.op_id.slice(0, 8)}). Will sync when back online.`);
-        setNotice(`Order queued offline — ${offlineOpCount + 1} pending sync.`);
+        setOfflineNotice(t('pos.orderQueuedOffline', { op: op.op_id.slice(0, 8) }));
+        setNotice(t('pos.orderQueuedNotice', { count: offlineOpCount + 1 }));
         return;
       }
-      setFatal(status === 403 ? 'Your role cannot create orders.' : message);
+      setFatal(status === 403 ? t('pos.roleCannotCreate') : message);
     } finally { creatingRef.current = false; setCreating(false); }
   };
 
@@ -506,16 +506,16 @@ const canManageTables = ['owner', 'manager'].includes(role);
   }, [pendingConfirm, doOutletSwitch, resetSale, doCancelOrder]);
 
   const confirmCopy: { title: string; message: string; confirmLabel: string; danger: boolean } = pendingConfirm == null
-    ? { title: '', message: '', confirmLabel: 'Confirm', danger: false }
+    ? { title: '', message: '', confirmLabel: t('pos.confirm'), danger: false }
     : pendingConfirm.kind === 'outlet'
-      ? { title: 'Switch outlet?', message: 'Current sale will be cleared.', confirmLabel: 'Switch', danger: true }
+      ? { title: t('pos.switchOutletTitle'), message: t('pos.switchOutletMessage'), confirmLabel: t('pos.switchOutletLabel'), danger: true }
       : pendingConfirm.kind === 'new-sale'
-        ? { title: 'Start new sale?', message: 'This will clear the current cart and inputs.', confirmLabel: 'New sale', danger: true }
+        ? { title: t('pos.newSaleTitle'), message: t('pos.newSaleMessage'), confirmLabel: t('pos.newSaleLabel'), danger: true }
         : pendingConfirm.kind === 'cancel'
-          ? { title: 'Cancel this order?', message: 'The order will be cancelled. This cannot be undone.', confirmLabel: 'Cancel order', danger: true }
+          ? { title: t('pos.cancelOrderTitle'), message: t('pos.cancelOrderMessage'), confirmLabel: t('pos.cancelOrderLabel'), danger: true }
           : pendingConfirm.kind === 'remove'
-            ? { title: `Remove ${pendingConfirm.name}?`, message: 'The item will be removed from the cart.', confirmLabel: 'Remove', danger: true }
-            : { title: `Clear ${pendingConfirm.count} item(s)?`, message: 'The cart will be emptied.', confirmLabel: 'Clear', danger: true };
+            ? { title: t('pos.removeItemTitle', { name: pendingConfirm.name }), message: t('pos.removeItemMessage'), confirmLabel: t('pos.removeLabel'), danger: true }
+            : { title: t('pos.clearCartTitle', { count: pendingConfirm.count }), message: t('pos.clearCartMessage'), confirmLabel: t('pos.clearLabel'), danger: true };
 
   const header = useMemo(() => (
     <PosHeader
@@ -602,7 +602,7 @@ const canManageTables = ['owner', 'manager'].includes(role);
   return (
     <div className="pos min-h-screen bg-[var(--pos-panel)] flex flex-col">
       <a href="#pos-main" className="sr-only focus:not-sr-only focus:absolute focus:z-[70] focus:px-4 focus:py-2 focus:bg-zinc-900 focus:text-white focus:rounded-xl focus:m-2">
-        Skip to menu
+        {t('pos.skipToMenu')}
       </a>
       {header}
       <OfflineQueueIndicator />
@@ -616,14 +616,14 @@ const canManageTables = ['owner', 'manager'].includes(role);
       {isFallback && (
         <div role="alert" className="mx-auto w-full max-w-[1600px] px-2 pt-2">
           <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
-            POS configuration unavailable — showing development defaults. {configError ?? 'Complete setup to configure this register.'}
+            {t('pos.configUnavailable')} {configError ?? t('pos.configSetupHint')}
           </div>
         </div>
       )}
       <main id="pos-main" className="mx-auto w-full max-w-[1600px] flex-1 p-2 gap-2 grid grid-cols-1 md:grid-cols-[200px_1fr] lg:grid-cols-[220px_minmax(0,1fr)_340px] xl:grid-cols-[220px_minmax(0,1fr)_400px] items-start">
         {/* LEFT - Categories vertical (md+; tabs below md/lg breakpoint) */}
         <div className="hidden md:flex md:flex-col rounded-xl border border-[var(--pos-border)] bg-white overflow-hidden md:max-h-[calc(100dvh-72px)] md:sticky md:top-[66px]">
-          <div className="h-9 px-3 flex items-center bg-zinc-900 text-white text-xs font-bold tracking-wider">CATEGORIES</div>
+          <div className="h-9 px-3 flex items-center bg-zinc-900 text-white text-xs font-bold tracking-wider">{t('pos.categories')}</div>
           <div className="flex-1 overflow-y-auto min-h-0">
             <CategoryColumn selected={selectedCategory} onSelect={setSelectedCategory} />
           </div>
@@ -634,7 +634,7 @@ const canManageTables = ['owner', 'manager'].includes(role);
         </div>
         {/* Bill anchor — navigation only, no pricing (visible below lg where bill sits under menu) */}
         <a href="#pos-bill" className="md:col-span-2 lg:hidden rounded-xl border border-[var(--pos-border)] bg-zinc-900 text-white text-sm font-bold text-center py-3 min-h-[44px] flex items-center justify-center gap-2">
-          Go to bill ↓
+          {t('pos.goToBill')}
         </a>
         {/* RIGHT - Bill (below on <lg, sticky third column at lg+) */}
         <div id="pos-bill" className="@container rounded-xl border border-[var(--pos-border)] bg-white overflow-hidden flex flex-col min-h-0 md:col-span-2 lg:col-span-1 lg:h-[calc(100dvh-72px)] lg:sticky lg:top-[66px] scroll-mt-[72px]">
@@ -656,11 +656,11 @@ const canManageTables = ['owner', 'manager'].includes(role);
             onPaid={(p: RecordedPayment,due: number,overpaid: number)=>{setPayments((prev: RecordedPayment[])=>[...prev.filter(x=>x.paymentId!==p.paymentId),p]); setDuePaise(due); setOverpaidPaise(overpaid);}}
             onCompleted={()=>{queryClient.invalidateQueries({queryKey:['pos-order',orderId]}); setReceiptOpen(true);}}
             overpaidPaise={overpaidPaise} ledgerReady={ledgerReady} onResyncLedger={resyncLedger}
-            onHold={async()=>{ if(holding||orderId==null) return; setHolding(true); try{await posApi.holdOrder(orderId); const d=await posApi.getOrder(orderId); setHeld((prev: HeldOrder[])=>[{id:d.id,orderNumber:d.order_number,total:d.total,at:new Date().toISOString()},...prev].slice(0,20)); resetSale(); setNotice(`Order #${d.order_number} held.`);}catch(e){setNotice(posErrorMessage(e as Error).message);}finally{setHolding(false);}}}
+            onHold={async()=>{ if(holding||orderId==null) return; setHolding(true); try{await posApi.holdOrder(orderId); const d=await posApi.getOrder(orderId); setHeld((prev: HeldOrder[])=>[{id:d.id,orderNumber:d.order_number,total:d.total,at:new Date().toISOString()},...prev].slice(0,20)); resetSale(); setNotice(t('pos.orderHeld', { number: d.order_number }));}catch(e){setNotice(posErrorMessage(e as Error).message);}finally{setHolding(false);}}}
             onCancel={async()=>{ if(orderId==null||cancelling) return; setPendingConfirm({ kind: 'cancel' }); }}
-            onModify={()=>{ setNotice('To change items, cancel this order and start a new sale.'); }}
+            onModify={()=>{ setNotice(t('pos.modifyItemsNotice')); }}
             onReceipt={()=>setReceiptOpen(true)}
-            onSavePrint={()=>{ setReceiptOpen(true); const el=(window as unknown as {electron?:{printReceipt?:(html:string,options?:{silent?:boolean;printBackground?:boolean})=>Promise<{ok:boolean;error?:string}>}}).electron; if(el?.printReceipt){ setTimeout(()=>{ const orderHtml = wrapPrintDocument(extractReceiptHtml(document), 'Receipt'); el.printReceipt!(orderHtml, { silent: true, printBackground: true }).then((r)=>{ if(r && r.ok===false) toast.push({type:'error',title:'Print failed',message:r.error||'Could not print receipt'}); }).catch((e)=>toast.push({type:'error',title:'Print failed',message:(e as Error).message})); }, 250); } else { setTimeout(()=>window.print(), 450); } }}
+            onSavePrint={()=>{ setReceiptOpen(true); const el=(window as unknown as {electron?:{printReceipt?:(html:string,options?:{silent?:boolean;printBackground?:boolean})=>Promise<{ok:boolean;error?:string}>}}).electron; if(el?.printReceipt){ setTimeout(()=>{ const orderHtml = wrapPrintDocument(extractReceiptHtml(document), t('pos.receipt')); el.printReceipt!(orderHtml, { silent: true, printBackground: true }).then((r)=>{ if(r && r.ok===false) toast.push({type:'error',title:t('pos.printFailed'),message:r.error||t('pos.printFailedFallback')}); }).catch((e)=>toast.push({type:'error',title:t('pos.printFailed'),message:(e as Error).message})); }, 250); } else { setTimeout(()=>window.print(), 450); } }}
             onRequestRemove={(key: string, name: string)=> setPendingConfirm({ kind: 'remove', key, name })}
             onRequestClear={(count: number)=> setPendingConfirm({ kind: 'clear', count })}
             canPay={canPay} canDiscount={canDiscount} canCancel={canCancel && !cancelling} canManageTables={canManageTables}
@@ -669,8 +669,8 @@ const canManageTables = ['owner', 'manager'].includes(role);
           />
         </div>
       </main>
-      <HoldDrawer open={holdOpen} onClose={()=>setHoldOpen(false)} held={[...serverHeld.map(s => ({ id: s.id, orderNumber: s.order_number, total: s.total, at: s.created_at })), ...held.filter(l => !serverHeld.some(s => s.id === l.id))].slice(0,20)} orderTypes={{}} onResume={async(h: HeldOrder)=>{ setResumingId(h.id); try{await posApi.resumeOrder(h.id); setHeld((prev: HeldOrder[])=>prev.filter(x=>x.id!==h.id)); setHoldOpen(false); const r=await posApi.getOrder(h.id); openOrder(r.id,r.total); setNotice(`Order #${r.order_number} resumed.`);}catch(e){setNotice(posErrorMessage(e as Error).message); void serverHeldQuery.refetch();}finally{setResumingId(null);}}} resumingId={resumingId} currencySymbol={posCurrencySymbol} />
-      <ReceiptModal open={receiptOpen} onClose={()=>setReceiptOpen(false)} order={order ?? null} payments={payments} canRefund={role==='owner'||role==='manager'} outletName={outletName ?? 'Outlet'} onNewSale={resetSale} currencySymbol={posCurrencySymbol} onResyncLedger={resyncLedger} />
+      <HoldDrawer open={holdOpen} onClose={()=>setHoldOpen(false)} held={[...serverHeld.map(s => ({ id: s.id, orderNumber: s.order_number, total: s.total, at: s.created_at })), ...held.filter(l => !serverHeld.some(s => s.id === l.id))].slice(0,20)} orderTypes={{}} onResume={async(h: HeldOrder)=>{ setResumingId(h.id); try{await posApi.resumeOrder(h.id); setHeld((prev: HeldOrder[])=>prev.filter(x=>x.id!==h.id)); setHoldOpen(false); const r=await posApi.getOrder(h.id); openOrder(r.id,r.total); setNotice(t('pos.orderResumed', { number: r.order_number }));}catch(e){setNotice(posErrorMessage(e as Error).message); void serverHeldQuery.refetch();}finally{setResumingId(null);}}} resumingId={resumingId} currencySymbol={posCurrencySymbol} />
+      <ReceiptModal open={receiptOpen} onClose={()=>setReceiptOpen(false)} order={order ?? null} payments={payments} canRefund={role==='owner'||role==='manager'} outletName={outletName ?? t('pos.outlet')} onNewSale={resetSale} currencySymbol={posCurrencySymbol} onResyncLedger={resyncLedger} />
       <ConfirmDialog open={pendingConfirm != null} title={confirmCopy.title} message={confirmCopy.message} confirmLabel={confirmCopy.confirmLabel} danger={confirmCopy.danger} onConfirm={() => { void executePendingConfirm(); }} onCancel={() => setPendingConfirm(null)} />
     </div>
   );
