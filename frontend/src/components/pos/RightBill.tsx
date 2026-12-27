@@ -517,7 +517,7 @@ export default function RightBill(props: RightBillProps) {
 
         {orderId == null ? (
         <div className="p-2 border-t shrink-0">
-          <button type="button" aria-disabled={!canCreate || creating} disabled={!canCreate || creating} onClick={onCreate} aria-busy={creating} title="Save this sale as an order" className="w-full h-12 min-h-[48px] rounded-xl bg-[var(--pos-accent,#b91c1c)] text-white text-sm font-black disabled:opacity-50">
+          <button type="button" aria-disabled={!canCreate || creating} disabled={!canCreate || creating} onClick={onCreate} aria-busy={creating} title={t('posPanels.rightBill.saveOrderTitle')} className="w-full h-12 min-h-[48px] rounded-xl bg-[var(--pos-accent,#b91c1c)] text-white text-sm font-black disabled:opacity-50">
             {creating ? t('posPanels.rightBill.creatingOrder') : t('posPanels.rightBill.save')}
           </button>
         </div>
