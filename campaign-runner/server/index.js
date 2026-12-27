@@ -63,8 +63,18 @@ const SCHEDULER_LOCK_KEY = 765432109876543;
 const BOT_API_URL = (process.env.BOT_API_URL || 'http://localhost:8090').replace(/\/$/, '');
 const BOT_ADMIN_KEY = process.env.BOT_ADMIN_KEY || process.env.CAMPAIGN_ADMIN_KEY || '';
 if (!BOT_ADMIN_KEY) console.warn('WARN: BOT_ADMIN_KEY is not set — all /api/* (except /api/bot-health) will return 500. Set it in campaign-runner/.env, root .env, or bot/.env.');
-  if (today !== smsDailyDate) {
-    smsDailyDate = today;
+function getBotConfig() {
+  return { url: BOT_API_URL, key: BOT_ADMIN_KEY };
+}
+function clog(campaignId, op, details = {}) {
+  // structured log without secrets
+  try {
+    console.log(JSON.stringify({ ts: new Date().toISOString(), campaignId: campaignId || null, op, ...details }));
+  } catch { console.log(`[${campaignId || '-'}] ${op}`); }
+}
+
+const app = express();
+// Behind a reverse proxy set TRUST_PROXY (e.g. "1", "loopback" or an IP list)
 // so req.ip is the client and the rate limiter buckets per client. Leave unset
 // when directly exposed - trusting X-Forwarded-For blindly is spoofable.
 const TRUST_PROXY = (process.env.TRUST_PROXY || '').trim();
@@ -1122,6 +1132,85 @@ async function botApi(path, opts = {}) {
   }
 }
 
+async function botApiWithRetry(path, opts = {}, retries = 3) {
+  let attempt = 0;
+  let delayMs = 1000;
+  while (true) {
+    try {
+      return await botApi(path, opts);
+    } catch (e) {
+      const status = e.status || 0;
+      // 504 = our own abort (unknown outcome on non-idempotent sends) — never
+      // auto-retry; surface it so the caller records `unknown`, not `failed`.
+      const retryable = status === 429 || status === 502 || status === 503;
+      if (!retryable || attempt >= retries) throw e;
+      let wait = delayMs;
+      if (status === 429 && e.retryAfter) {
+        const ra = parseInt(String(e.retryAfter), 10);
+        if (!Number.isNaN(ra) && ra >= 0 && ra <= 60) wait = ra * 1000;
+      }
+      await new Promise(r => setTimeout(r, wait));
+      attempt++;
+      delayMs = Math.min(delayMs * 2, 30000);
+    }
+  }
+}
+
+// The bot may accept a broadcast asynchronously (202 + job_id). Poll the job
+// until it settles, then return a normalised { results, success, failed }.
+// BROADCAST_POLL_TIMEOUT_MS and BROADCAST_POLL_INTERVAL_MS are configurable.
+async function resolveBroadcastResult(result) {
+  if (!result || !result.job_id) return result;
+  const timeoutMs = parseInt(process.env.BROADCAST_POLL_TIMEOUT_MS || '600000', 10); // 10 min
+  const intervalMs = parseInt(process.env.BROADCAST_POLL_INTERVAL_MS || '1000', 10);
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, intervalMs));
+    const job = await botApiWithRetry('/admin/broadcast/jobs/' + encodeURIComponent(result.job_id), {}, 2);
+    if (job.status === 'done' || job.status === 'failed') {
+      return { results: job.results || [], success: job.success || 0, failed: job.failed || 0, error: job.error };
+    }
+  }
+  return { results: [], success: 0, failed: result.total || 0, error: 'broadcast job timed out' };
+}
+
+// ═══════════════════════════════════════════
+// CUSTOMERS
+// ═══════════════════════════════════════════
+function clampInt(v, def, min, max) {
+  const n = parseInt(String(v ?? ''), 10);
+  if (Number.isNaN(n)) return def;
+  return Math.min(max, Math.max(min, n));
+}
+// ── Customer list filters (shared by GET /, /all, /export) ──
+// Query: search, tag (repeat/comma) + tagMode=any|all, source=all|bot|local,
+// dateBy=added|active, from/to (YYYY-MM-DD), year, yearTo, month,
+// sort=name|phone|createdAt, order=asc|desc. Dates are UTC day boundaries.
+function addedDateMs(c) {
+  if (!c || !c.createdAt) return null;
+  const t = Date.parse(c.createdAt);
+  return Number.isNaN(t) ? null : t;
+}
+function activeDateMs(c) {
+  if (!c) return null;
+  const t = Date.parse(c.last_seen_at || c.createdAt);
+  return Number.isNaN(t) ? null : t;
+}
+function parseCustomerFilters(q) {
+  const tags = [];
+  const rawTags = q.tag === undefined ? [] : (Array.isArray(q.tag) ? q.tag : [q.tag]);
+  for (const t of rawTags) {
+    for (const s of String(t).split(',')) {
+      const v = s.trim().slice(0, 50);
+      if (v && v !== 'all' && !tags.includes(v)) tags.push(v);
+    }
+  }
+  if (tags.length > 20) tags.length = 20;
+  const tagMode = q.tagMode === 'all' ? 'all' : 'any';
+  const source = (q.source === 'bot' || q.source === 'local') ? q.source : 'all';
+  const dateBy = q.dateBy === 'active' ? 'active' : 'added';
+  const sort = (q.sort === 'name' || q.sort === 'phone' || q.sort === 'createdAt') ? q.sort : 'createdAt';
+  const order = q.order === 'asc' ? 'asc' : 'desc';
   let fromMs = null, toMs = null;
   const day = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? String(s) : null);
   const fromD = day(q.from), toD = day(q.to);
@@ -2026,7 +2115,422 @@ app.post('/api/campaigns/:id/send', rateLimit({ windowMs: 60 * 1000, max: 5 }), 
   res.json({ ok: true, total: r.total, skipped: r.skipped, deferred: r.deferred || 0, deferredNote: r.deferredNote || null, alreadyDelivered: r.alreadyDelivered || 0 });
 });
 
-// Send a single SMS via the configured SMS provider (Twilio-compatible)
+app.post('/api/campaigns/:id/cancel', (req, res) => {
+  const campaigns = load('campaigns');
+  const c = campaigns.find(c => c.id === req.params.id);
+  if (!c) return res.status(404).json({ error: 'not found' });
+  if (c.status !== 'sending' && c.status !== 'scheduled') return res.status(400).json({ error: `cannot cancel from status ${c.status}` });
+  c.status = 'cancelled';
+  c.cancelledAt = new Date().toISOString();
+  save('campaigns', campaigns);
+  clog(c.id, 'cancel', { status: c.status });
+  res.json({ ok: true });
+});
+
+// Resume a cancelled/failed campaign WITHOUT resending delivered contacts.
+// mode 'pending' (default): send only unsent+failed (delivered skipped, history kept).
+// mode 'all': restart on the same ID (prior results archived, counters reset).
+app.post('/api/campaigns/:id/resume', rateLimit({ windowMs: 60 * 1000, max: 5 }), async (req, res) => {
+  const mode = req.body?.mode === 'all' ? 'all' : 'pending';
+  if (activeSenders.has(req.params.id)) return res.status(409).json({ error: 'already sending' });
+  let campaigns = load('campaigns');
+  if (!Array.isArray(campaigns)) return res.status(500).json({ error: 'store corrupted' });
+  const c = campaigns.find(x => x.id === req.params.id);
+  if (!c) return res.status(404).json({ error: 'not found' });
+  if (c.status !== 'cancelled' && c.status !== 'failed') {
+    return res.status(400).json({ error: `cannot resume from status ${c.status}` });
+  }
+  if (sendSlotBusy(c.id)) return res.status(409).json({ error: 'another campaign is already sending — wait for it to finish' });
+  activeSenders.add(c.id);
+  try {
+    const { phones: resolved, skipped: freshSkipped } = await resolvePhonesAsync(c);
+    if (mode === 'all') {
+      // Delivered contacts WILL get the message again — require explicit ack.
+      if (req.body?.acknowledgeResend !== true) {
+        activeSenders.delete(c.id);
+        return res.status(400).json({ error: 'resending delivered contacts requires acknowledgeResend' });
+      }
+      const allClamped = clampToCap(resolved);
+      if (allClamped.rejected) {
+        activeSenders.delete(c.id);
+        return res.status(429).json({ error: allClamped.error });
+      }
+      if (resolved.length === 0) {
+        activeSenders.delete(c.id);
+        return res.status(400).json({ error: freshSkipped > 0 ? `no sendable recipients (${freshSkipped} invalid skipped)` : 'no recipients' });
+      }
+      // archive forensics, then restart counts on the same ID
+      const archive = [...(c.resultsArchive || []), ...(Array.isArray(c.results) ? c.results : [])].slice(-10000);
+      const fresh = load('campaigns');
+      const cur = fresh.find(x => x.id === c.id);
+      if (!cur) { activeSenders.delete(c.id); return res.status(404).json({ error: 'not found' }); }
+      Object.assign(cur, {
+        status: 'sending', total: allClamped.keep.length, sent: 0, failed: 0, skipped: freshSkipped,
+        results: [], resultsArchive: archive, startedAt: new Date().toISOString(),
+      });
+      delete cur.completedAt; delete cur.error; delete cur.cancelledAt;
+      if (allClamped.deferred > 0) cur.deferredNote = allClamped.note; else delete cur.deferredNote;
+      save('campaigns', fresh);
+      clog(c.id, 'resume-all', { total: allClamped.keep.length, deferred: allClamped.deferred });
+      sendCampaignViaBot(c.id, allClamped.keep).catch(() => clog(c.id, 'send-error', {})).finally(() => activeSenders.delete(c.id));
+      return res.json({ ok: true, mode, total: allClamped.keep.length, alreadySent: 0, pending: allClamped.keep.length, skipped: freshSkipped, deferred: allClamped.deferred, deferredNote: allClamped.note });
+    }
+    // pending: delivered (ok) are skipped — across live results AND the
+    // archive (resume-all parks history there); failed + never-attempted
+    // are sent. History kept.
+    const okPhones = deliveredPhones(c);
+    const pending = resolved.filter(p => !okPhones.has(normPhone(p)));
+    if (pending.length === 0) {
+      activeSenders.delete(c.id);
+      return res.status(400).json({ error: `nothing pending — all ${okPhones.size} delivered` });
+    }
+    const pendClamped = clampToCap(pending);
+    if (pendClamped.rejected) {
+      activeSenders.delete(c.id);
+      return res.status(429).json({ error: pendClamped.error });
+    }
+    const fresh = load('campaigns');
+    const cur = fresh.find(x => x.id === c.id);
+    if (!cur) { activeSenders.delete(c.id); return res.status(404).json({ error: 'not found' }); }
+    if (cur.status === 'sending') { activeSenders.delete(c.id); return res.status(409).json({ error: 'already sending' }); }
+    const sentOk = (Array.isArray(cur.results) ? cur.results : []).filter(r => r.ok).length;
+    const alreadyDelivered = deliveredPhones(cur).size;
+    cur.status = 'sending';
+    cur.total = Math.max(cur.total || 0, sentOk + (cur.failed || 0) + pendClamped.keep.length);
+    cur.skipped = freshSkipped;
+    cur.startedAt = cur.startedAt || new Date().toISOString();
+    delete cur.completedAt; delete cur.error; delete cur.cancelledAt;
+    if (pendClamped.deferred > 0) cur.deferredNote = pendClamped.note; else delete cur.deferredNote;
+    save('campaigns', fresh);
+    clog(c.id, 'resume-pending', { pending: pendClamped.keep.length, alreadySent: alreadyDelivered, deferred: pendClamped.deferred });
+    sendCampaignViaBot(c.id, pendClamped.keep).catch(() => clog(c.id, 'send-error', {})).finally(() => activeSenders.delete(c.id));
+    return res.json({ ok: true, mode, total: cur.total, alreadySent: alreadyDelivered, pending: pendClamped.keep.length, skipped: freshSkipped, deferred: pendClamped.deferred, deferredNote: pendClamped.note });
+  } catch (e) {
+    activeSenders.delete(c.id);
+    throw e;
+  }
+});
+
+async function sendCampaignViaBot(campaignId, phones) {
+  let stored = load('campaigns').find(c => c.id === campaignId);
+  if (!stored) return;
+  const settings = (() => { try { return load('settings', {}); } catch { return {}; } })();
+  const delay = Math.min(10000, Math.max(500, Number(settings.delayMs) || 3000));
+  let image = '';
+  try {
+    image = resolveImagePayload(stored.imageUrl);
+  } catch (err) {
+    const all = load('campaigns');
+    const idx = all.findIndex(c => c.id === campaignId);
+    if (idx !== -1) {
+      for (const phone of phones) {
+        all[idx].results.push({ phone, ok: false, error: 'invalid image', sentAt: new Date().toISOString() });
+        all[idx].failed++;
+      }
+      all[idx].status = 'failed';
+      all[idx].error = 'invalid image';
+      all[idx].completedAt = new Date().toISOString();
+      save('campaigns', all);
+    }
+    clog(campaignId, 'send-image-fail', {});
+    return;
+  }
+  const batchSize = Math.min(20, Math.max(1, getSettings().batchSize || DEFAULT_SETTINGS.batchSize));
+  const customers = await allCustomers();
+  const byPhone = new Map(customers.map(c => [normPhone(c.phone), c]));
+  const groups = new Map();
+  for (const phone of phones) {
+    const contact = byPhone.get(phone) || { phone, name: '' };
+    const s = (() => { try { return load('settings', {}); } catch { return {}; } })();
+    const text = renderMessage(stored.message, contact, s, stored.variables);
+    if (!groups.has(text)) groups.set(text, []);
+    groups.get(text).push(phone);
+  }
+  const batches = [];
+  for (const [text, list] of groups) {
+    for (let i = 0; i < list.length; i += batchSize) batches.push({ text, phones: list.slice(i, i + batchSize) });
+  }
+  for (let bi = 0; bi < batches.length; bi++) {
+    const { text, phones: batch } = batches[bi];
+    const fresh = load('campaigns').find(c => c.id === campaignId);
+    if (!fresh) return;
+    if (fresh.status === 'cancelled') {
+      clog(campaignId, 'send-cancelled', { batch: bi });
+      return;
+    }
+    if (fresh.status !== 'sending') {
+      clog(campaignId, 'send-aborted', { status: fresh.status });
+      return;
+    }
+    // Cap backstop: re-checked per batch so a long send (or a parallel
+    // sender) cannot overrun the cap that the start gate measured.
+    // Deferred recipients have no result rows, so resume-pending picks them
+    // up tomorrow. Status failed (not done) keeps resume available.
+    const { room: batchRoom, cap: batchCap } = capRoom();
+    if (batchRoom <= 0) {
+      const stop = load('campaigns');
+      const stopIdx = stop.findIndex(c => c.id === campaignId);
+      if (stopIdx !== -1) {
+        stop[stopIdx].status = 'failed';
+        stop[stopIdx].error = 'daily send cap reached mid-send — resume tomorrow to continue';
+        stop[stopIdx].capStopped = true;
+        stop[stopIdx].completedAt = new Date().toISOString();
+        save('campaigns', stop);
+      }
+      clog(campaignId, 'send-cap-stop', { batch: bi, cap: batchCap });
+      return;
+    }
+    try {
+      // 90s: the bot sends phones sequentially (~1.5-3s each with checks/uploads),
+      // so a 20-batch legitimately takes 30-60s. No 504 retries (see botApiWithRetry).
+      // idempotency_base lets the bot replay stored results instead of re-sending
+      // on duplicate delivery (retries, double-clicks, scheduler races).
+      // Retry clones carry the ORIGINAL campaign id as base so already-delivered
+      // phones replay instead of re-sending.
+      const idemBase = stored.idempotencyBase || campaignId;
+      const result = await resolveBroadcastResult(await botApiWithRetry('/admin/broadcast/send', {
+        method: 'POST',
+        body: JSON.stringify({ phones: batch, message: text, image_url: image, idempotency_base: idemBase }),
+        timeoutMs: 90000,
+      }, 3));
+      const cur = load('campaigns');
+      const idx = cur.findIndex(c => c.id === campaignId);
+      if (idx === -1) return;
+      if (result.results) {
+        const newlyDead = [];
+        for (const r of result.results) {
+          cur[idx].results.push({ phone: r.phone, name: byPhone.get(r.phone)?.name || '', ok: !!r.ok, error: r.error || null, sentAt: new Date().toISOString() });
+          // Dead numbers are expected list churn — count as skipped, not failed,
+          // so the delivery rate reflects real send health.
+          if (!r.ok && /not registered on WhatsApp/i.test(r.error || '')) {
+            cur[idx].skipped++;
+            newlyDead.push(r.phone);
+          }
+          else if (r.ok) cur[idx].sent++;
+          else cur[idx].failed++;
+        }
+        // Learn: never attempt these numbers again (auto-skipped in resolve).
+        addToBlocklist(newlyDead);
+      } else {
+        for (const phone of batch) {
+          cur[idx].results.push({ phone, name: byPhone.get(phone)?.name || '', ok: false, error: 'API error', sentAt: new Date().toISOString() });
+          cur[idx].failed++;
+        }
+      }
+      save('campaigns', cur);
+    } catch (err) {
+      const cur = load('campaigns');
+      const idx = cur.findIndex(c => c.id === campaignId);
+      if (idx === -1) return;
+      const msg = err.status === 429 ? 'rate limited' : err.status === 504 ? 'timeout (delivery unknown — verify before retry)' : 'send failed';
+      for (const phone of batch) {
+        cur[idx].results.push({ phone, name: byPhone.get(phone)?.name || '', ok: false, error: msg, sentAt: new Date().toISOString() });
+        cur[idx].failed++;
+      }
+      save('campaigns', cur);
+      clog(campaignId, 'batch-fail', { batch: bi, status: err.status || 0 });
+    }
+    if (bi + 1 < batches.length && delay > 0) {
+      await new Promise(r => setTimeout(r, delay));
+    }
+  }
+  const all = load('campaigns');
+  const idx = all.findIndex(c => c.id === campaignId);
+  if (idx !== -1) {
+    if (all[idx].status === 'cancelled') {
+      clog(campaignId, 'send-end-cancelled', {});
+    } else {
+      all[idx].status = 'done';
+      all[idx].completedAt = new Date().toISOString();
+      clog(campaignId, 'send-done', { sent: all[idx].sent, failed: all[idx].failed });
+    }
+    save('campaigns', all);
+  }
+}
+
+// ═══════════════════════════════════════════
+// DASHBOARD
+// ═══════════════════════════════════════════
+app.get('/api/dashboard', async (_req, res) => {
+  const campaigns = load('campaigns');
+  // Merged total: bot total (uncapped) + local-only contacts, deduped by phone.
+  // Uses the same merged set as /api/customers so the count matches the list.
+  const { customers: merged, botOk, botTotal } = await getMergedCustomers();
+  let totalCustomers = merged.length;
+  if (botOk && typeof botTotal === 'number' && botTotal > 0) {
+    const localOnly = merged.filter(c => c.source === 'local').length;
+    const botFetchedUnique = merged.length - localOnly;
+    if (botTotal > botFetchedUnique) {
+      // Bot has more than the 2000-row fetch window: uncapped total + locals.
+      // Upper bound if locals overlap unfetched bot rows (documented).
+      totalCustomers = botTotal + localOnly;
+    } else {
+      totalCustomers = merged.length;
+    }
+  }
+  // Totals include archived results so resume-all restarts don't erase history.
+  // Live counters already cover live rows; archive rows are counted from data.
+  let totalSent = 0, totalFailed = 0;
+  const sentByDay = new Map();
+  const countRow = (r) => {
+    if (r.ok) {
+      const day = istDay(r.sentAt);
+      if (day) sentByDay.set(day, (sentByDay.get(day) || 0) + 1);
+    }
+  };
+  for (const c of campaigns) {
+    totalSent += (c.sent || 0);
+    totalFailed += (c.failed || 0);
+    if (Array.isArray(c.results)) for (const r of c.results) countRow(r);
+    if (Array.isArray(c.resultsArchive)) for (const r of c.resultsArchive) {
+      if (r.ok) totalSent++;
+      else totalFailed++;
+      countRow(r);
+    }
+  }
+  // Activity by SEND day (IST), not campaign creation day — new sends on old
+  // campaigns move the bars. Campaigns without results fall back to startedAt.
+  const last7 = [];
+  for (let i = 6; i >= 0; i--) {
+    const key = istDay(Date.now() - i * 86400000);
+    const dayCampaigns = campaigns.filter(c => istDay(c.createdAt) === key);
+    let sent = sentByDay.get(key) || 0;
+    if (sent === 0) {
+      for (const c of campaigns) {
+        if (Array.isArray(c.results) && c.results.length > 0) continue;
+        const activeAt = c.startedAt || c.completedAt || c.createdAt;
+        if (istDay(activeAt) === key) sent += (c.sent || 0);
+      }
+    }
+    last7.push({ date: key, campaigns: dayCampaigns.length, sent });
+  }
+  // Tag counts from the merged set (single count per contact). Previously
+  // localTags + local file were summed separately, double-counting imports
+  // (import writes tags to both stores).
+  const tagCounts = {};
+  for (const c of merged) {
+    if (Array.isArray(c.tags)) for (const t of c.tags) {
+      const s = String(t || '').slice(0, 50);
+      if (s) tagCounts[s] = (tagCounts[s] || 0) + 1;
+    }
+  }
+  // Most recently ACTIVE first (completed/started/created), not file order.
+  const activeTs = (c) => Date.parse(c.completedAt || c.startedAt || c.createdAt) || 0;
+  const recentCampaigns = [...campaigns].sort((a, b) => activeTs(b) - activeTs(a)).slice(0, 5);
+  res.setHeader('Cache-Control', 'no-store, must-revalidate');
+  res.json({
+    totalCustomers,
+    totalCampaigns: campaigns.length,
+    totalSent, totalFailed,
+    deliveryRate: totalSent + totalFailed > 0 ? Math.round((totalSent / (totalSent + totalFailed)) * 100) : 0,
+    recentCampaigns, last7, tagCounts,
+  });
+});
+
+// ═══════════════════════════════════════════
+// TEST SEND
+// ═══════════════════════════════════════════
+app.post('/api/test-send', rateLimit({ windowMs: 60 * 1000, max: 10 }), async (req, res) => {
+  const { phone, message, imageUrl, variables } = req.body || {};
+  if (!phone || !message) return res.status(400).json({ error: 'phone and message required' });
+  if (typeof message !== 'string' || message.length > 4096) return res.status(400).json({ error: 'invalid message' });
+  const normed = normPhone(phone);
+  if (!isSendablePhone(normed)) return res.status(400).json({ error: 'invalid phone' });
+  const testCap = checkDailyCap(1);
+  if (!testCap.ok) return res.status(429).json({ error: testCap.error });
+  let image = '';
+  try {
+    image = resolveImagePayload(imageUrl);
+  } catch (err) {
+    return res.status(400).json({ error: 'invalid image' });
+  }
+  try {
+    const settings = (() => { try { return load('settings', {}); } catch { return {}; } })();
+    const customers = await allCustomers();
+    const contact = customers.find(c => normPhone(c.phone) === normed) || { phone: normed, name: '' };
+    const text = renderMessage(message.slice(0, 4096), contact, settings, sanitizeVariables(variables));
+    const result = await resolveBroadcastResult(await botApiWithRetry('/admin/broadcast/send', {
+      method: 'POST',
+      body: JSON.stringify({ phones: [normed], message: text, image_url: image }),
+    }, 2));
+    const r = result.results?.[0];
+    res.json({ ok: r?.ok || false, result: r || { ok: false }, rendered: text });
+  } catch (err) {
+    const status = err.status || 500;
+    if (status === 401) return res.status(502).json({ error: 'bot auth failed' });
+    if (status === 429) return res.status(429).json({ error: 'rate limited' });
+    res.status(502).json({ error: 'send failed' });
+  }
+});
+
+// Hydrate the shared store before any route, scheduler tick or boot recovery
+// runs. Top-level await is available (type: module) and keeps all existing
+// synchronous callers of load()/save() unchanged.
+await initStore();
+
+// ── Scheduled campaign checker (every 30s, DB-backed leader election) ──
+// The advisory lock lives on a dedicated connection: a session-scoped lock
+// acquired via a pooled client could be released on a different connection.
+// Exactly one replica ticks at a time, so no scheduled campaign is sent twice.
+let schedulerTimer = null;
+let schedulerLockClient = null;
+async function acquireSchedulerLock() {
+  // JSON dev mode has a single process: preserve the old local-only behaviour.
+  if (!pgClient) return { client: null, acquired: true };
+  try {
+    if (!schedulerLockClient) {
+      schedulerLockClient = new pg.Client({ connectionString: CAMPAIGN_DATABASE_URL, connectionTimeoutMillis: 5000 });
+      await schedulerLockClient.connect();
+    }
+    const r = await schedulerLockClient.query('SELECT pg_try_advisory_lock($1) AS acquired', [SCHEDULER_LOCK_KEY]);
+    return { client: schedulerLockClient, acquired: !!r.rows?.[0]?.acquired };
+  } catch (e) {
+    console.error(JSON.stringify({ ts: new Date().toISOString(), op: 'scheduler-lock-error', error: String(e.message || e) }));
+    schedulerLockClient = null; // force a fresh connection on the next tick
+    return { client: null, acquired: false };
+  }
+}
+async function releaseSchedulerLock(client) {
+  if (!client) return;
+  try {
+    await client.query('SELECT pg_advisory_unlock($1)', [SCHEDULER_LOCK_KEY]);
+  } catch (e) {
+    console.error(JSON.stringify({ ts: new Date().toISOString(), op: 'scheduler-unlock-error', error: String(e.message || e) }));
+  }
+}
+async function schedulerTick() {
+  if (schedulerRunning) return;      // local guard: never overlap in one process
+  schedulerRunning = true;
+  let lockClient = null;
+  let acquired = false;
+  try {
+    const lock = await acquireSchedulerLock();
+    lockClient = lock.client;
+    acquired = lock.acquired;
+    if (!acquired) return;            // another replica holds the lock
+    const campaigns = load('campaigns');
+    if (!Array.isArray(campaigns)) return;
+    const now = new Date();
+    for (const c of campaigns) {
+      if (c.status === 'scheduled' && c.scheduledAt && !Number.isNaN(new Date(c.scheduledAt).getTime()) && new Date(c.scheduledAt) <= now) {
+        clog(c.id, 'scheduler-fire', { name: c.name });
+        const r = await startSend(c.id);
+        if (r.error) {
+          clog(c.id, 'scheduler-skip', {});
+          // do not demote: keep scheduled for retry, unless invalid
+          if (r.status === 400) {
+            const all = load('campaigns');
+            const idx = all.findIndex(x => x.id === c.id);
+            if (idx !== -1 && all[idx].status === 'scheduled') {
+              // keep scheduled; operator must fix recipients
+            }
+          }
+        }
+      }
+    }
+  } catch (e) {
+    console.error(JSON.stringify({ ts: new Date().toISOString(), op: 'scheduler-error' }));
+  } finally {
     if (acquired) await releaseSchedulerLock(lockClient);
     schedulerRunning = false;
   }
