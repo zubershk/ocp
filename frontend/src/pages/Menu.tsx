@@ -240,7 +240,7 @@ export default function Menu() {
                     {' '}
                     <span className="line-through text-zinc-400">₹{combo.mrp_total.toFixed(2)}</span>
                     <span className="text-emerald-600 font-semibold ml-1">
-                      Save ₹{combo.savings.toFixed(2)}
+                      {t('menuPage.saveAmount', { amount: combo.savings.toFixed(2) })}
                     </span>
                   </>
                 )}
@@ -257,7 +257,7 @@ export default function Menu() {
                 to="/r/offers"
                 className="inline-flex items-center gap-1.5 mt-3 text-sm font-semibold text-brand-700 hover:text-brand-800"
               >
-                <ArrowRight size={14} /> All combo deals
+                <ArrowRight size={14} /> {t('menuPage.allComboDeals')}
               </Link>
             </div>
           </div>
@@ -269,7 +269,7 @@ export default function Menu() {
         <div>
           <h1 className="text-3xl sm:text-4xl font-heading font-bold">{hp.menuTitle}</h1>
           <p className="text-zinc-500 mt-1.5 text-sm sm:text-base">
-            {t('menu.subtitle', { hours: deliveryHours || '11 AM - 11 PM' })}
+            {t('menuPage.subtitle', { hours: deliveryHours || '11 AM - 11 PM' })}
           </p>
         </div>
         <div className="flex items-center gap-2.5 w-full lg:w-auto">
@@ -280,7 +280,7 @@ export default function Menu() {
           <button
             onClick={() => setShowFilters(!showFilters)}
             aria-expanded={showFilters}
-            aria-label="Toggle filters"
+            aria-label={t('menuPage.toggleFilters')}
             className="p-2.5 rounded-full border border-stone-200 lg:hidden cursor-pointer hover:bg-stone-50 transition-colors shrink-0 shadow-[0_2px_8px_rgba(0,0,0,0.06)] touch-target">
             <SlidersHorizontal size={16} />
           </button>
@@ -300,7 +300,7 @@ export default function Menu() {
             ${isCategoryBarSticky ? 'sticky-category-bar' : ''}
           `}
           role="tablist"
-          aria-label="Menu categories"
+          aria-label={t('menuPage.categoriesAria')}
         >
           {categories.map((c) => (
             <button
@@ -321,7 +321,7 @@ export default function Menu() {
           ))}
           {categories.length > 6 && (
             <div className="flex items-center px-2 py-2 -mx-1">
-              <span className="text-[10px] text-zinc-400 font-medium">→ Swipe for more</span>
+              <span className="text-[10px] text-zinc-400 font-medium">{t('menuPage.swipeForMore')}</span>
             </div>
           )}
         </div>
@@ -338,7 +338,7 @@ export default function Menu() {
               : 'bg-white text-zinc-600 border border-stone-200 hover:border-brand-300 hover:text-brand-600 hover:bg-brand-50/30'
             }`}
           >
-            {option.label}
+            {option.id === 'all' ? t('menuPage.dietaryAll') : option.id === 'veg' ? t('menuPage.dietaryVeg') : t('menuPage.dietaryNonVeg')}
           </button>
         ))}
       </div>
@@ -356,18 +356,18 @@ export default function Menu() {
             </button>
           </div>
         )}
-        <label className="sr-only" htmlFor="sort-menu">Sort menu</label>
+        <label className="sr-only" htmlFor="sort-menu">{t('menuPage.sortMenu')}</label>
         <select
           id="sort-menu"
           value={sort}
           onChange={(e) => setSort(e.target.value as any)}
           className="px-3 py-2 rounded-full border border-zinc-500 text-sm bg-white focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand-500 focus:border-brand-600 transition-all"
         >
-          <option value="popular">Most Popular</option>
-          <option value="price-low">Price: Low to High</option>
-          <option value="price-high">Price: High to Low</option>
+          <option value="popular">{t('menuPage.mostPopular')}</option>
+          <option value="price-low">{t('menuPage.priceLowToHigh')}</option>
+          <option value="price-high">{t('menuPage.priceHighToLow')}</option>
         </select>
-        <span className="text-sm text-zinc-500 ml-auto">{displayList.length} items</span>
+        <span className="text-sm text-zinc-500 ml-auto">{t('menuPage.itemsCount', { count: displayList.length })}</span>
       </div>
 
       {/* Loading skeleton */}
@@ -399,35 +399,35 @@ export default function Menu() {
           </div>
           <h3 className="font-heading font-bold text-xl sm:text-2xl mt-4 sm:mt-5">
             {combo
-              ? 'No items available for this combo'
+              ? t('menuPage.comboEmptyTitle')
               : q
-                ? `No results for "${q}"`
+                ? t('menuPage.searchEmptyTitle', { q })
                 : cat !== 'all'
-                  ? `No ${categories.find(c => c.id === cat)?.label || ''} items`
-                  : 'No items found'}
+                  ? t('menuPage.categoryEmptyTitle', { category: categories.find(c => c.id === cat)?.label || '' })
+                  : t('menuPage.noItemsFound')}
           </h3>
           <p className="text-sm text-zinc-500 mt-2 max-w-sm mx-auto leading-relaxed">
             {combo
-              ? 'The items in this combo are temporarily unavailable'
+              ? t('menuPage.comboEmptyBody')
               : q
-                ? 'Try a different search term or browse our full menu'
+                ? t('menuPage.searchEmptyBody')
                 : cat !== 'all'
-                ? 'Try a different category or view our full menu'
-                : 'We are updating our menu — check back soon'
+                ? t('menuPage.categoryEmptyBody')
+                : t('menuPage.updatingMenuBody')
             }
           </p>
           <div className="mt-6 sm:mt-8 flex flex-wrap justify-center gap-2 w-full">
             <button
               onClick={() => { setQ(''); setCat('all'); }}
               className="flex-1 sm:flex-none px-6 py-3 rounded-full bg-brand-600 text-white text-sm sm:text-base font-semibold hover:bg-brand-700 transition-all cursor-pointer shadow-[0_4px_6px_-1px_rgba(0,0,0,0.1),0_2px_4px_-2px_rgba(0,0,0,0.1)]">
-              Clear filters
+              {t('menuPage.clearFilters')}
             </button>
             {q && (
               <Link
                 to="/r/menu"
                 onClick={() => { setQ(''); setCat('all'); }}
                 className="flex-1 sm:flex-none px-6 py-3 rounded-full bg-white border border-stone-200 text-sm sm:text-base font-semibold hover:bg-stone-50 transition-all inline-flex items-center justify-center gap-1.5 shadow-[0_2px_8px_rgba(0,0,0,0.06)]">
-                Browse menu <ArrowRight size={14} />
+                {t('menuPage.browseMenu')} <ArrowRight size={14} />
               </Link>
             )}
           </div>
@@ -452,8 +452,8 @@ export default function Menu() {
                 reviews={item.reviewCount}
                 price={item.price}
                 originalPrice={item.originalPrice}
-                badge={item.isSpicy ? { text: "Spicy" } : item.isPopular ? { text: "Bestseller" } : undefined}
-                actionLabel={needsSize ? "Choose size" : undefined}
+                badge={item.isSpicy ? { text: t('menuPage.spicy') } : item.isPopular ? { text: t('menuPage.bestseller') } : undefined}
+                actionLabel={needsSize ? t('menuPage.chooseSize') : undefined}
                 onAddToCart={needsSize ? () => navigate(`/r/menu/item/${item.id}`) : () => quickAdd(item)}
                 className="menu-card"
                 data-product-id={item.id}
@@ -477,7 +477,7 @@ export default function Menu() {
             />
             <div className="flex-1 min-w-0">
               <div className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
-                Quick add
+                {t('menu.quickAdd')}
               </div>
               <div className="font-semibold text-sm truncate">{activeProduct.name}</div>
               <div className="text-xs text-amber-600 font-bold">₹{activeProduct.price}</div>
@@ -486,7 +486,7 @@ export default function Menu() {
               onClick={() => quickAdd(activeProduct)}
               className="bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold px-4 py-2 rounded-lg shrink-0"
             >
-              Add to Cart
+              {t('menu.addToCart')}
             </Button>
           </div>
         </div>

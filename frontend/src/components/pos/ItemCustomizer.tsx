@@ -120,7 +120,7 @@ export default function ItemCustomizer({
                     type="button"
                     onClick={() => { setSize(s); setSelectedAddons({}); }}
                     aria-pressed={isSel}
-                    aria-label={`Size ${label} ${inches} price ${currency}${unitRupees(item, s)}`}
+                    aria-label={t('itemCustomizer.sizeAria', { label, inches, price: `${currency}${unitRupees(item, s)}` })}
                     className={`h-16 rounded font-bold border-2 transition-all capitalize active:scale-[0.97] flex flex-col items-center justify-center gap-0.5 ${isSel ? 'bg-[var(--pos-accent,#b91c1c)] text-white border-[var(--pos-accent,#b91c1c)]' : 'bg-zinc-800 text-white border-zinc-800 hover:bg-zinc-700'}`}
                   >
                     <span className="text-xs font-bold">{label} [{inches}]</span>
@@ -144,7 +144,7 @@ export default function ItemCustomizer({
                   crust === '' ? 'bg-zinc-950 text-white border-zinc-950' : 'bg-white text-zinc-600 border-zinc-500 hover:border-zinc-600'
                 }`}
               >
-                Classic
+                {t('itemCustomizer.classic')}
               </button>
               {crusts.map((c) => (
                 <button
@@ -160,21 +160,21 @@ export default function ItemCustomizer({
                 </button>
               ))}
             <p className="text-xs text-zinc-500 mt-1.5">
-              Est. {formatCurrency(estPaise / 100, currencySymbol)} {addonPaise > 0 && `+ ${formatCurrency(addonPaise / 100, currencySymbol)} addons`} · register reprices on order creation
+              {t('itemCustomizer.est', { amount: formatCurrency(estPaise / 100, currencySymbol) })} {addonPaise > 0 && t('itemCustomizer.addonsExtra', { amount: formatCurrency(addonPaise / 100, currencySymbol) })} · {t('itemCustomizer.repricesNote')}
             </p>
           </div>
         </div>
         )}
 
         {groupsQuery.isLoading ? (
-          <div className="py-6 text-center text-sm text-zinc-500">Loading addons…</div>
+          <div className="py-6 text-center text-sm text-zinc-500">{t('itemCustomizer.loadingAddons')}</div>
         ) : addonGroups.length > 0 ? (
           <div className="space-y-4">
             <Input
               value={addonSearch}
               onChange={e => setAddonSearch(e.target.value)}
-              placeholder="Search addon item"
-              aria-label="Search addon item"
+              placeholder={t('itemCustomizer.searchAddon')}
+              aria-label={t('itemCustomizer.searchAddon')}
               icon={<Search size={14} aria-hidden />}
               className="h-11"
             />
@@ -185,15 +185,15 @@ export default function ItemCustomizer({
               const helperId = `addon-help-${g.id}`;
               const unmet = selected.size < g.min_select;
               const hintText = g.min_select === g.max_select
-                ? `Choose ${g.min_select}`
+                ? t('itemCustomizer.chooseExactly', { count: g.min_select })
                 : g.min_select <= 1
-                  ? 'Choose at least 1'
-                  : `Choose ${g.min_select}–${g.max_select}`;
+                  ? t('itemCustomizer.chooseAtLeast1')
+                  : t('itemCustomizer.chooseRange', { min: g.min_select, max: g.max_select });
               return (
                 <fieldset key={g.id}>
-                  <legend className="text-sm font-bold">{g.name} <span className="ml-2 text-xs font-normal text-blue-700 bg-blue-50 px-2 py-0.5 rounded">{isSingle ? 'Single Add-on Only' : 'Multiple Add-ons'} (Min: {g.min_select}, Max: {g.max_select})</span></legend>
-                  <div id={helperId} className="sr-only">Select {g.min_select} to {g.max_select} options. {selected.size} selected.</div>
-                  {unmet && <p role="status" className="text-xs font-semibold text-amber-700 mt-1">{hintText} to continue — {selected.size} selected.</p>}
+                  <legend className="text-sm font-bold">{g.name} <span className="ml-2 text-xs font-normal text-blue-700 bg-blue-50 px-2 py-0.5 rounded">{isSingle ? t('itemCustomizer.singleAddonOnly') : t('itemCustomizer.multipleAddons')} {t('itemCustomizer.minMax', { min: g.min_select, max: g.max_select })}</span></legend>
+                  <div id={helperId} className="sr-only">{t('itemCustomizer.selectionSummary', { min: g.min_select, max: g.max_select, selected: selected.size })}</div>
+                  {unmet && <p role="status" className="text-xs font-semibold text-amber-700 mt-1">{t('itemCustomizer.toContinue', { hint: hintText, selected: selected.size })}</p>}
                   <div className="grid gap-2 mt-2 grid-cols-2 sm:grid-cols-3">
                     {filtered.map(it => {
                       const isSel = selected.has(it.id);
@@ -205,7 +205,7 @@ export default function ItemCustomizer({
                           disabled={!canSelect}
                           aria-pressed={isSel}
                           aria-describedby={helperId}
-                          aria-label={`${it.name} ${currencySymbol}${it.price}${isSel ? ' selected' : ''}`}
+                          aria-label={`${it.name} ${currencySymbol}${it.price}${isSel ? t('itemCustomizer.addonSelectedSuffix') : ''}`}
                           onClick={() => {
                             setSelectedAddons(prev => {
                               const next = { ...prev };
@@ -225,7 +225,7 @@ export default function ItemCustomizer({
                         >
                           <span className="text-xs font-medium leading-tight line-clamp-2">{it.name}</span>
                           <span className="text-sm font-bold">{currencySymbol}{it.price}</span>
-                          {isSel && <span className="text-2xs">✓ Selected</span>}
+                          {isSel && <span className="text-2xs">✓ {t('itemCustomizer.selected')}</span>}
                         </button>
                       );
                     })}
@@ -237,11 +237,11 @@ export default function ItemCustomizer({
         ) : null}
 
         <div className="flex items-center justify-between">
-          <div className="text-xs font-bold uppercase tracking-wider text-zinc-600">Quantity</div>
+          <div className="text-xs font-bold uppercase tracking-wider text-zinc-600">{t('itemCustomizer.quantity')}</div>
           <div className="inline-flex items-center gap-2">
             <button
               type="button"
-              aria-label="Decrease quantity"
+              aria-label={t('itemCustomizer.decreaseQuantity')}
               onClick={() => setQty((q) => Math.max(1, q - 1))}
               disabled={qty <= 1}
               className="w-11 h-11 rounded-2xl bg-zinc-100 hover:bg-zinc-200 disabled:opacity-50 disabled:cursor-not-allowed grid place-items-center font-bold text-lg active:scale-95"
@@ -251,7 +251,7 @@ export default function ItemCustomizer({
             <span className="w-10 text-center text-xl font-black tabular-nums">{qty}</span>
             <button
               type="button"
-              aria-label="Increase quantity"
+              aria-label={t('itemCustomizer.increaseQuantity')}
               onClick={() => setQty((q) => Math.min(20, q + 1))}
               disabled={qty >= 20}
               className="w-11 h-11 rounded-2xl bg-zinc-950 text-white hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed grid place-items-center font-bold text-lg active:scale-95"
@@ -297,7 +297,7 @@ export default function ItemCustomizer({
               aria-describedby={!canAdd ? addonGroups.filter(g => (selectedAddons[g.id]?.size ?? 0) < g.min_select).map(g => `addon-help-${g.id}`).join(' ') || undefined : undefined}
               className={`w-full h-14 min-h-[56px] rounded-2xl font-bold text-lg transition-all active:scale-[0.98] sticky bottom-0 z-10 ${canAdd ? 'bg-[var(--pos-accent,#b91c1c)] hover:bg-[var(--pos-accent-hover,#991b1b)] text-white shadow-lg' : 'bg-zinc-200 text-zinc-700 cursor-not-allowed'}`}
             >
-              {canAdd ? 'Save' : 'Select required addons'} {canAdd && estPaise > 0 && `· ${formatCurrency((estPaise * qty) / 100, currencySymbol)}`}
+              {canAdd ? t('itemCustomizer.save') : t('itemCustomizer.selectRequiredAddons')} {canAdd && estPaise > 0 && `· ${formatCurrency((estPaise * qty) / 100, currencySymbol)}`}
             </button>
           );
         })()}
