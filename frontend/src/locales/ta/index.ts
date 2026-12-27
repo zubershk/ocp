@@ -128,7 +128,21 @@ export default {
     edit: 'திருத்து',
     cancel: 'ரத்து செய்யவும்',
     confirm: 'உறுதிப்படுத்தவும்',
-    confirmDelete: 'நீ நி),γαρை.dea尔无效₊ de,'
+    confirmDelete: 'நீ நி),γαρை.dea尔无效₊ de,',
+  },
+
+  analytics: {
+    cohort: 'குழு தக்க வைப்பு',
+    funnel: 'ஆர்டர் ஃனல்',
+    breakdown: 'வருவாய் விபரம்',
+    category: 'வகை',
+    payment: 'கட்டண முறை',
+    source: 'ஆர்டர் ஆதாரம்',
+    month: 'மாதம்',
+    active: 'செயலில்',
+    retained: 'தக்க வைக்கப்பட்டது',
+    newCustomers: 'புதிய வாடிக்கையாளர்கள்',
+    returningCustomers: 'மீண்டும் வரும் வாடிக்கையாளர்கள்',
   },
 
   // Common

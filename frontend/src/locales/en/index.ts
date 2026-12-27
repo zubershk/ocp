@@ -143,6 +143,20 @@ export default {
     todayCount: 'Today Count',
   },
 
+  analytics: {
+    cohort: 'Cohort Retention',
+    funnel: 'Order Funnel',
+    breakdown: 'Revenue Breakdown',
+    category: 'Category',
+    payment: 'Payment Method',
+    source: 'Order Source',
+    month: 'Month',
+    active: 'Active',
+    retained: 'Retained',
+    newCustomers: 'New Customers',
+    returningCustomers: 'Returning Customers',
+  },
+
   // Common
   common: {
     loading: 'Loading...',
