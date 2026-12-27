@@ -325,4 +325,73 @@ func LatestActiveOrder(phone string) (*models.Order, error) {
 	return nil, nil
 }
 
+// GetCustomerByID returns a single customer by primary key, tenant-scoped.
+// Scans the same columns as getCustomerFor.
+func GetCustomerByID(customerID, restaurantID int) (*Customer, error) {
+	if database.DB == nil {
+		return &Customer{ID: customerID}, nil
+	}
+	rid := ResolveRestaurant(restaurantID)
+	if rid == 0 && !IsSingleTenantMode() {
+		return nil, ErrTenantRequired
+	}
+	row := database.DB.QueryRow(`
+		SELECT id, whatsapp_number, name, email, default_address, landmark,
+		       total_orders, total_spent
+		FROM customers WHERE id = $1 AND restaurant_id = $2
+	`, customerID, rid)
+	var c Customer
+	err := row.Scan(&c.ID, &c.WhatsAppNumber, &c.Name, &c.Email,
+		&c.DefaultAddress, &c.Landmark, &c.TotalOrders, &c.TotalSpent)
+	if err != nil {
+		return nil, err
+	}
+	c.FirstName = c.displayName()
+	return &c, nil
+}
+
+// DeleteCustomer hard-deletes a customer by primary key, tenant-scoped.
+// Returns sql.ErrNoRows when no row matched (caller maps to 404).
+func DeleteCustomer(customerID, restaurantID int) error {
+	if database.DB == nil {
+		return nil
+	}
+	rid := ResolveRestaurant(restaurantID)
+	if rid == 0 && !IsSingleTenantMode() {
+		return ErrTenantRequired
+	}
+	res, err := database.DB.Exec(`DELETE FROM customers WHERE id = $1 AND restaurant_id = $2`, customerID, rid)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+// CountCustomerOrders counts orders for a customer phone within a restaurant,
+// used for pagination totals.
+func CountCustomerOrders(phone string, restaurantID int) (int, error) {
+	phone = canonicalForStorage(phone)
+	if database.DB == nil {
+		return 0, nil
+	}
+	rid := ResolveRestaurant(restaurantID)
+	if rid == 0 {
+		rid = restaurantForPhone(phone)
+		if rid == 0 && !IsSingleTenantMode() {
+			return 0, ErrTenantRequired
+		}
+	}
+	var count int
+	if err := database.DB.QueryRow(`
+		SELECT COUNT(*) FROM orders WHERE customer_phone = $1 AND restaurant_id = $2
+	`, phone, rid).Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
 func itoa(n int) string { return strconv.Itoa(n) }
