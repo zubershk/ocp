@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Store } from 'lucide-react';
 import { posApi, getPosOutletId } from '../../services/posService';
+import { useTranslation } from '../../context/i18n/useTranslation';
 
 export default function OutletSwitcher({
   outletId,
@@ -11,6 +12,7 @@ export default function OutletSwitcher({
   onChange: (id: number | null) => void;
   variant?: 'light' | 'dark';
 }) {
+  const { t } = useTranslation();
   const outletsQuery = useQuery({
     queryKey: ['pos-outlets'],
     queryFn: posApi.getOutlets,
@@ -27,9 +29,9 @@ export default function OutletSwitcher({
   return (
     <label className="inline-flex items-center gap-2 text-sm min-w-0">
       <Store size={15} aria-hidden className={variant === 'dark' ? 'text-zinc-400 shrink-0' : 'text-zinc-600 shrink-0'} />
-      <span className="sr-only">Outlet</span>
+      <span className="sr-only">{t('posPanels.outletSwitcher.outlet')}</span>
       <select
-        aria-label="Outlet"
+        aria-label={t('posPanels.outletSwitcher.outlet')}
         className={selectClass}
         value={current ?? ''}
         disabled={outletsQuery.isLoading || outlets.length === 0}
@@ -42,7 +44,7 @@ export default function OutletSwitcher({
           onChange(id);
         }}
       >
-        {outlets.length === 0 && <option value="">Outlet…</option>}
+        {outlets.length === 0 && <option value="">{t('posPanels.outletSwitcher.outletPlaceholder')}</option>}
         {outlets.map((o) => (
           <option key={o.id} value={o.id}>
             {o.name}
