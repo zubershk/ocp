@@ -61,7 +61,7 @@ func (s *MenuService) GetAllMenuItemsWithOptionsFor(restaurantID int) ([]models.
 		return nil, nil
 	}
 	rows, err := database.DB.Query(`
-		SELECT id, category_id, name, description, price, image_url, available, sort_order, active, created_at, updated_at
+		SELECT id, category_id, name, description, price, image_url, available, sort_order, active, stock_quantity, created_at, updated_at
 		FROM menu_items
 		WHERE active = true AND available = true AND restaurant_id = $1
 		ORDER BY sort_order, name
@@ -74,7 +74,7 @@ func (s *MenuService) GetAllMenuItemsWithOptionsFor(restaurantID int) ([]models.
 	var ids []int
 	for rows.Next() {
 		var item models.MenuItem
-		if err := rows.Scan(&item.ID, &item.CategoryID, &item.Name, &item.Description, &item.Price, &item.ImageURL, &item.Available, &item.SortOrder, &item.Active, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.CategoryID, &item.Name, &item.Description, &item.Price, &item.ImageURL, &item.Available, &item.SortOrder, &item.Active, &item.StockQuantity, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, item)
@@ -154,11 +154,11 @@ func (s *MenuService) GetOptionsByItemIDs(ids []int) (map[int][]models.MenuItemO
 func (s *MenuService) GetItemByID(id, restaurantID int) (*models.MenuItem, error) {
 	var item models.MenuItem
 	err := database.DB.QueryRow(`
-		SELECT id, category_id, name, slug, description, price, image_url, available, sort_order, active, created_at, updated_at,
+		SELECT id, category_id, name, slug, description, price, image_url, available, sort_order, active, stock_quantity, created_at, updated_at,
 		price_regular, price_medium, price_large, COALESCE(dietary,'veg'), COALESCE(pizza_subcategory,''), COALESCE(pizza_type,''), is_spicy, is_jain, is_new, COALESCE(no_crust,false)
 		FROM menu_items
 		WHERE id = $1 AND active = true AND restaurant_id = $2
-	`, id, ResolveRestaurant(restaurantID)).Scan(&item.ID, &item.CategoryID, &item.Name, &item.Slug, &item.Description, &item.Price, &item.ImageURL, &item.Available, &item.SortOrder, &item.Active, &item.CreatedAt, &item.UpdatedAt,
+	`, id, ResolveRestaurant(restaurantID)).Scan(&item.ID, &item.CategoryID, &item.Name, &item.Slug, &item.Description, &item.Price, &item.ImageURL, &item.Available, &item.SortOrder, &item.Active, &item.StockQuantity, &item.CreatedAt, &item.UpdatedAt,
 		&item.PriceRegular, &item.PriceMedium, &item.PriceLarge, &item.Dietary, &item.PizzaSubcategory, &item.PizzaType, &item.IsSpicy, &item.IsJain, &item.IsNew, &item.NoCrust)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -232,6 +232,60 @@ func (s *MenuService) DeleteItem(id, restaurantID int) error {
 		return sql.ErrNoRows
 	}
 	return nil
+}
+
+// GetItemStock returns the current stock_quantity for one menu item,
+// tenant-scoped. Returns sql.ErrNoRows when the item does not exist.
+func (s *MenuService) GetItemStock(itemID, restaurantID int) (int, error) {
+	var quantity int
+	err := database.DB.QueryRow(`
+		SELECT stock_quantity
+		FROM menu_items
+		WHERE id = $1 AND restaurant_id = $2
+	`, itemID, ResolveRestaurant(restaurantID)).Scan(&quantity)
+	return quantity, err
+}
+
+// SetItemStock sets stock_quantity for one menu item, tenant-scoped.
+// Returns sql.ErrNoRows when no row matches (unknown item or wrong tenant).
+func (s *MenuService) SetItemStock(itemID, restaurantID int, quantity int) error {
+	res, err := database.DB.Exec(`
+		UPDATE menu_items
+		SET stock_quantity = $1
+		WHERE id = $2 AND restaurant_id = $3
+	`, quantity, itemID, ResolveRestaurant(restaurantID))
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
+}
+
+// GetLowStockItems returns menu items at or below the given stock threshold,
+// ordered by stock ascending, tenant-scoped.
+func (s *MenuService) GetLowStockItems(restaurantID, threshold int) ([]models.MenuItem, error) {
+	rows, err := database.DB.Query(`
+		SELECT id, category_id, name, description, price, image_url, available, sort_order, active, stock_quantity, created_at, updated_at
+		FROM menu_items
+		WHERE restaurant_id = $1 AND stock_quantity <= $2
+		ORDER BY stock_quantity ASC
+	`, ResolveRestaurant(restaurantID), threshold)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var items []models.MenuItem
+	for rows.Next() {
+		var item models.MenuItem
+		if err := rows.Scan(&item.ID, &item.CategoryID, &item.Name, &item.Description, &item.Price, &item.ImageURL, &item.Available, &item.SortOrder, &item.Active, &item.StockQuantity, &item.CreatedAt, &item.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
 }
 
 type CartService struct{}

@@ -27,6 +27,7 @@ type MenuItem struct {
 	Available        bool               `json:"available"`
 	SortOrder        int                `json:"sort_order"`
 	Active           bool               `json:"active"`
+	StockQuantity    int                `json:"stock_quantity"`
 	CreatedAt        time.Time          `json:"created_at"`
 	UpdatedAt        time.Time          `json:"updated_at"`
 	Category         *MenuCategory      `json:"category,omitempty"`
