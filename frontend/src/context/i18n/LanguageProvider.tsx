@@ -40,7 +40,13 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   const t = useCallback(
     (key: string, params?: Record<string, string | number>): string => {
-      let text = translations?.[key] || key;
+      // Locale files are nested objects; resolve dot-paths ('pos.orderConfirmed').
+      // Unknown keys fall back to the key itself (also lets server-provided
+      // labels pass through unchanged when they are not keys).
+      const node = key
+        .split('.')
+        .reduce<unknown>((acc, part) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[part] : undefined), translations);
+      let text = typeof node === 'string' && node ? node : key;
 
       if (params) {
         Object.entries(params).forEach(([k, v]) => {

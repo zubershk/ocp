@@ -22,9 +22,9 @@ import { adminFetch } from '../../services/api';
 import type { RecordedPayment } from './types';
 
 const FALLBACK_METHODS: { value: PosPayMethod; label: string; icon: React.ReactNode }[] = [
-  { value: 'cash', label: 'Cash', icon: <Banknote size={22} /> },
-  { value: 'upi', label: 'UPI', icon: <QrCode size={22} /> },
-  { value: 'card', label: 'Card', icon: <CreditCard size={22} /> },
+  { value: 'cash', label: 'checkoutPanel.methodCash', icon: <Banknote size={22} /> },
+  { value: 'upi', label: 'checkoutPanel.methodUpi', icon: <QrCode size={22} /> },
+  { value: 'card', label: 'checkoutPanel.methodCard', icon: <CreditCard size={22} /> },
 ];
 
 function iconFor(key: string) {
@@ -211,10 +211,10 @@ export default function CheckoutPanel({
       const { status, message } = posErrorMessage(e);
       setPayErr(
         status === 403
-          ? 'You are not allowed to take payments with this key.'
+          ? t('checkoutPanel.payForbidden')
           : status === 409
-            ? 'This order was just updated elsewhere. Close this, refresh, and try again.'
-            : 'Payment could not be recorded. Nothing was charged. ' + message,
+            ? t('checkoutPanel.payConflict')
+            : t('checkoutPanel.payFailed', { message }),
       );
     } finally {
       setPaying(false);
@@ -295,9 +295,9 @@ export default function CheckoutPanel({
     <div className={compact ? 'flex flex-col gap-2 p-2' : 'flex flex-col min-h-0 h-full gap-3'}>
       {/* Header */}
       <div className="flex items-center gap-2 flex-wrap">
-        <h2 className="font-black text-lg">Order {order ? `#${order.order_number}` : `#${orderId}`}</h2>
+        <h2 className="font-black text-lg">{t('checkoutPanel.orderHeading')} {order ? `#${order.order_number}` : `#${orderId}`}</h2>
         {order && <Badge variant={statusVariant[order.status] ?? 'neutral'}><span className="uppercase tracking-wide">{statusLabel(order.status)}</span></Badge>}
-        {order?.is_complimentary === true && <Badge variant="neutral"><span className="uppercase tracking-wide">Complimentary</span></Badge>}
+        {order?.is_complimentary === true && <Badge variant="neutral"><span className="uppercase tracking-wide">{t('checkoutPanel.complimentary')}</span></Badge>}
         <button type="button" onClick={() => orderQuery.refetch()} className="ml-auto text-xs font-bold text-zinc-400 hover:text-zinc-700">{t('checkoutPanel.refresh')}</button>
       </div>
 
@@ -329,10 +329,10 @@ export default function CheckoutPanel({
 
           {/* Totals: server-authoritative */}
           <dl className="rounded-2xl border border-zinc-100 p-3 space-y-1 text-sm tabular-nums">
-            <div className="flex justify-between"><dt className="text-zinc-500 font-medium">Subtotal</dt><dd className="font-bold">{formatCurrency(order.subtotal, currencySymbol)}</dd></div>
-            {order.discount > 0 && <div className="flex justify-between text-emerald-700"><dt className="font-medium">Discount</dt><dd className="font-bold">−{formatCurrency(order.discount, currencySymbol)}</dd></div>}
-            {(order.tax_amount ?? 0) > 0 && <div className="flex justify-between"><dt className="text-zinc-500 font-medium">Tax</dt><dd className="font-bold">{formatCurrency(order.tax_amount ?? 0, currencySymbol)}</dd></div>}
-            <div className="flex justify-between items-baseline border-t border-zinc-100 pt-1.5 mt-1"><dt className="font-black text-base">Total</dt><dd className="font-black text-2xl">{formatCurrency(order.total, currencySymbol)}</dd></div>
+            <div className="flex justify-between"><dt className="text-zinc-500 font-medium">{t('checkoutPanel.subtotal')}</dt><dd className="font-bold">{formatCurrency(order.subtotal, currencySymbol)}</dd></div>
+            {order.discount > 0 && <div className="flex justify-between text-emerald-700"><dt className="font-medium">{t('checkoutPanel.discount')}</dt><dd className="font-bold">−{formatCurrency(order.discount, currencySymbol)}</dd></div>}
+            {(order.tax_amount ?? 0) > 0 && <div className="flex justify-between"><dt className="text-zinc-500 font-medium">{t('checkoutPanel.tax')}</dt><dd className="font-bold">{formatCurrency(order.tax_amount ?? 0, currencySymbol)}</dd></div>}
+            <div className="flex justify-between items-baseline border-t border-zinc-100 pt-1.5 mt-1"><dt className="font-black text-base">{t('checkoutPanel.total')}</dt><dd className="font-black text-2xl">{formatCurrency(order.total, currencySymbol)}</dd></div>
           </dl>
 
           {/* Payments ledger + remaining */}
@@ -352,23 +352,23 @@ export default function CheckoutPanel({
           <div className="grid grid-cols-2 gap-2">
             {canDiscount ? (
               <button type="button" onClick={() => setDiscOpen(true)} disabled={!orderOpen} className="h-11 rounded-xl border-2 border-zinc-500 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 hover:border-zinc-600 disabled:opacity-40 active:scale-[0.98]">
-                <Tag size={15} /> Discount
+                <Tag size={15} /> {t('checkoutPanel.discount')}
               </button>
             ) : (
               <button type="button" onClick={onModify} disabled={!orderOpen} className="h-11 rounded-xl border-2 border-zinc-500 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 hover:border-zinc-600 disabled:opacity-40 active:scale-[0.98]">
-                <Undo2 size={15} /> Modify items
+                <Undo2 size={15} /> {t('checkoutPanel.modifyItems')}
               </button>
             )}
-            <button type="button" onClick={onCancel} disabled={!orderOpen || !canCancel} title={!canCancel ? 'Cancelling requires a manager' : 'Cancel this order'} className="h-11 rounded-xl border-2 border-zinc-500 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 text-red-600 hover:border-red-300 hover:bg-red-50 disabled:opacity-40 active:scale-[0.98]">
-              <XCircle size={15} /> Cancel
+            <button type="button" onClick={onCancel} disabled={!orderOpen || !canCancel} title={!canCancel ? t('checkoutPanel.cancelNeedsManagerTitle') : t('checkoutPanel.cancelOrderTitle')} className="h-11 rounded-xl border-2 border-zinc-500 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 text-red-600 hover:border-red-300 hover:bg-red-50 disabled:opacity-40 active:scale-[0.98]">
+              <XCircle size={15} /> {t('checkoutPanel.cancel')}
             </button>
             {!compact && (
               <>
                 <button type="button" onClick={onHold} disabled={!orderOpen} className="h-11 rounded-xl border-2 border-zinc-500 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 hover:border-zinc-600 disabled:opacity-40 active:scale-[0.98]">
-                  <Pause size={15} /> Hold
+                  <Pause size={15} /> {t('checkoutPanel.hold')}
                 </button>
                 <button type="button" onClick={onReceipt} className="h-11 rounded-xl border-2 border-zinc-500 bg-white font-bold text-sm inline-flex items-center justify-center gap-1.5 hover:border-zinc-600 active:scale-[0.98]">
-                  <ReceiptText size={15} /> Receipt
+                  <ReceiptText size={15} /> {t('checkoutPanel.receipt')}
                 </button>
               </>
             )}
@@ -377,17 +377,17 @@ export default function CheckoutPanel({
           {/* Payment / complete */}
           <div className={compact ? `rounded-2xl p-3 text-white ${due === 0 ? 'bg-emerald-600' : 'bg-zinc-950'}` : `mt-auto rounded-3xl p-4 text-white ${due === 0 ? 'bg-emerald-600' : 'bg-zinc-950'}`}>
             <div className="flex items-center justify-between text-sm font-semibold opacity-80">
-              <span>{due === 0 ? 'Fully paid' : 'Amount due'}</span>
-              {paidPaise > 0 && <span className="tabular-nums text-xs">Paid {formatCurrency(toRupees(paidPaise), currencySymbol)}</span>}
+              <span>{due === 0 ? t('checkoutPanel.fullyPaid') : t('checkoutPanel.amountDue')}</span>
+              {paidPaise > 0 && <span className="tabular-nums text-xs">{t('checkoutPanel.paid', { amount: formatCurrency(toRupees(paidPaise), currencySymbol) })}</span>}
             </div>
             <div className={compact ? 'font-black text-3xl tabular-nums mt-0.5' : 'font-black text-4xl tabular-nums mt-0.5'}>{formatCurrency(dueRupees, currencySymbol)}</div>
             {!ledgerReady && (
-              <p role="status" className="mt-2 text-sm font-semibold opacity-80">Syncing payment status…</p>
+              <p role="status" className="mt-2 text-sm font-semibold opacity-80">{t('checkoutPanel.syncingPayment')}</p>
             )}
             {orderOpen && ledgerReady && (
               overpaidPaise > 0 ? (
                 <div role="alert" className={compact ? 'mt-2 rounded-2xl bg-white text-amber-700 font-bold text-sm px-3 py-2.5' : 'mt-3 rounded-2xl bg-white text-amber-700 font-bold px-3 py-2.5'}>
-                  Overpaid {formatCurrency(toRupees(overpaidPaise), currencySymbol)} — refund before completing.
+                  {t('checkoutPanel.overpaidNotice', { amount: formatCurrency(toRupees(overpaidPaise), currencySymbol) })}
                 </div>
               ) : due === 0 ? (
                 <button
@@ -396,7 +396,7 @@ export default function CheckoutPanel({
                   disabled={busy === 'complete'}
                   className={compact ? 'mt-2 w-full h-12 rounded-2xl bg-white text-emerald-700 font-black text-base transition-all active:scale-[0.98] disabled:opacity-60' : 'mt-3 w-full h-14 rounded-2xl bg-white text-emerald-700 font-black text-lg transition-all active:scale-[0.98] disabled:opacity-60'}
                 >
-                  {busy === 'complete' ? 'Completing…' : 'Complete order'}
+                  {busy === 'complete' ? t('checkoutPanel.completing') : t('checkoutPanel.completeOrder')}
                 </button>
               ) : (
                 <button
@@ -405,7 +405,7 @@ export default function CheckoutPanel({
                   disabled={!canPay}
                   className={compact ? 'mt-2 w-full h-12 rounded-2xl bg-[var(--pos-accent,#b91c1c)] hover:bg-[var(--pos-accent-hover,#991b1b)] font-black text-base transition-all active:scale-[0.98] disabled:opacity-40' : 'mt-3 w-full h-14 rounded-2xl bg-[var(--pos-accent,#b91c1c)] hover:bg-[var(--pos-accent-hover,#991b1b)] font-black text-lg transition-all active:scale-[0.98] disabled:opacity-40'}
                 >
-                  {canPay ? 'Pay' : 'Pay (manager key required)'}
+                  {canPay ? t('checkoutPanel.pay') : t('checkoutPanel.payNeedsKey')}
                 </button>
               )
             )}
@@ -414,9 +414,9 @@ export default function CheckoutPanel({
       )}
 
       {/* Pay dialog */}
-      <Modal open={payOpen} onClose={() => !paying && setPayOpen(false)} title={`Collect ${formatCurrency(dueRupees, currencySymbol)}`} size="sm">
+      <Modal open={payOpen} onClose={() => !paying && setPayOpen(false)} title={t('checkoutPanel.collectTitle', { amount: formatCurrency(dueRupees, currencySymbol) })} size="sm">
         <div className="space-y-4">
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Payment method">
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t('checkoutPanel.paymentMethod')}>
             {METHODS.map((m) => (
               <button
                 key={m.value}
@@ -429,7 +429,7 @@ export default function CheckoutPanel({
                 }`}
               >
                 {m.icon}
-                <span className="text-xs">{m.label}</span>
+                <span className="text-xs">{t(m.label)}</span>
               </button>
             ))}
           </div>
@@ -438,7 +438,7 @@ export default function CheckoutPanel({
             <div className="space-y-2">
               <Input
                 id="cash-received"
-                label="Cash received"
+                label={t('checkoutPanel.cashReceived')}
                 inputMode="decimal"
                 value={tendered}
                 onChange={(e) => setTendered(e.target.value)}
@@ -447,23 +447,23 @@ export default function CheckoutPanel({
               />
               <div className="flex gap-2">
                 {[...new Set([Math.ceil(dueRupees), Math.ceil(dueRupees / 100) * 100, Math.ceil(dueRupees / 500) * 500])].map((v) => (
-                  <button key={v} type="button" aria-label={`Set tendered to ${currencySymbol}${v}`} onClick={() => setTendered(String(v))} className="flex-1 h-11 min-h-[44px] rounded-xl bg-zinc-100 hover:bg-zinc-200 font-bold text-sm">{currencySymbol}{v}</button>
+                  <button key={v} type="button" aria-label={t('checkoutPanel.setTendered', { value: `${currencySymbol}${v}` })} onClick={() => setTendered(String(v))} className="flex-1 h-11 min-h-[44px] rounded-xl bg-zinc-100 hover:bg-zinc-200 font-bold text-sm">{currencySymbol}{v}</button>
                 ))}
               </div>
               <div className="flex justify-between rounded-2xl bg-zinc-50 px-3 py-2 text-sm font-bold tabular-nums">
-                <span>Change</span>
+                <span>{t('checkoutPanel.change')}</span>
                 <span className={changePaise < 0 ? 'text-red-600' : ''}>{formatCurrency(Math.max(0, toRupees(changePaise)), currencySymbol)}</span>
               </div>
             </div>
           )}
           {method === 'upi' && (
             <p className="rounded-2xl bg-zinc-50 p-3 text-sm text-zinc-600">
-              Collect {formatCurrency(dueRupees, currencySymbol)} on the counter UPI. Mark as paid only after the customer completes the transfer.
+              {t('checkoutPanel.upiInstruction', { amount: formatCurrency(dueRupees, currencySymbol) })}
             </p>
           )}
           {method === 'card' && (
             <p className="rounded-2xl bg-zinc-50 p-3 text-sm text-zinc-600">
-              Charge {formatCurrency(dueRupees, currencySymbol)} on the card terminal, then confirm here.
+              {t('checkoutPanel.cardInstruction', { amount: formatCurrency(dueRupees, currencySymbol) })}
             </p>
           )}
 
@@ -475,14 +475,14 @@ export default function CheckoutPanel({
             disabled={paying || !validTender}
             className="w-full h-14 rounded-2xl bg-[var(--pos-accent,#b91c1c)] hover:bg-[var(--pos-accent-hover,#991b1b)] disabled:bg-zinc-200 disabled:text-zinc-400 text-white font-black text-lg transition-all active:scale-[0.98]"
           >
-            {paying ? 'Processing payment…' : `Record ${method.toUpperCase()} ${formatCurrency(dueRupees, currencySymbol)}`}
+            {paying ? t('checkoutPanel.processingPayment') : t('checkoutPanel.recordPayment', { method: method.toUpperCase(), amount: formatCurrency(dueRupees, currencySymbol) })}
           </button>
-          <p className="text-xs text-zinc-400 text-center">Retries reuse the same request key — no double submission.</p>
+          <p className="text-xs text-zinc-400 text-center">{t('checkoutPanel.idempotentNote')}</p>
         </div>
       </Modal>
 
       {/* Discount dialog */}
-      <Modal open={discOpen} onClose={() => setDiscOpen(false)} title="Discount (register verifies)" size="sm">
+      <Modal open={discOpen} onClose={() => setDiscOpen(false)} title={t('checkoutPanel.discountTitle')} size="sm">
         <DiscountList
           busy={busy === 'discount'}
           onPick={applyDiscount}
