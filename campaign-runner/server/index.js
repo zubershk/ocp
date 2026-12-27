@@ -63,6 +63,10 @@ const SCHEDULER_LOCK_KEY = 765432109876543;
 const BOT_API_URL = (process.env.BOT_API_URL || 'http://localhost:8090').replace(/\/$/, '');
 const BOT_ADMIN_KEY = process.env.BOT_ADMIN_KEY || process.env.CAMPAIGN_ADMIN_KEY || '';
 if (!BOT_ADMIN_KEY) console.warn('WARN: BOT_ADMIN_KEY is not set — all /api/* (except /api/bot-health) will return 500. Set it in campaign-runner/.env, root .env, or bot/.env.');
+const SMS_API_URL = process.env.SMS_API_URL || '';
+const SMS_ACCOUNT_SID = process.env.SMS_ACCOUNT_SID || '';
+const SMS_AUTH_TOKEN = process.env.SMS_AUTH_TOKEN || '';
+const SMS_FROM_NUMBER = process.env.SMS_FROM_NUMBER || '';
 function getBotConfig() {
   return { url: BOT_API_URL, key: BOT_ADMIN_KEY };
 }
@@ -1131,6 +1135,38 @@ async function botApi(path, opts = {}) {
     clearTimeout(to);
   }
 }
+
+// ── SMS sending (Twilio-compatible) ──
+async function sendSMS({ to, message, mediaUrl } = {}) {
+  if (!SMS_API_URL || !SMS_ACCOUNT_SID || !SMS_AUTH_TOKEN || !SMS_FROM_NUMBER) {
+    throw Object.assign(new Error('SMS not configured (set SMS_API_URL, SMS_ACCOUNT_SID, SMS_AUTH_TOKEN, SMS_FROM_NUMBER)'), { status: 500 });
+  }
+  if (!phone || typeof phone !== 'string') throw Object.assign(new Error('SMS "to" is required'), { status: 400 });
+  const norm = normPhone(phone);
+  if (!isSendablePhone(norm)) throw Object.assign(new Error('invalid phone'), { status: 400 });
+  const url = SMS_API_URL.replace('{ACCOUNT_SID}', SMS_ACCOUNT_SID);
+  const form = new URLSearchParams();
+  form.append('To', norm);
+  form.append('From', SMS_FROM_NUMBER);
+  form.append('Body', message.slice(0, 1600));
+  if (mediaUrl) form.append('MediaUrl', mediaUrl);
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Authorization': 'Basic ' + Buffer.from(`${SMS_ACCOUNT_SID}:${SMS_AUTH_TOKEN}`).toString('base64'), 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form,
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) {
+    const err = new Error(data?.message || `SMS API ${res.status}`);
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
 async function botApiWithRetry(path, opts = {}, retries = 3) {
   let attempt = 0;
   let delayMs = 1000;
@@ -2112,6 +2148,22 @@ app.post('/api/campaigns/:id/send', rateLimit({ windowMs: 60 * 1000, max: 5 }), 
   const r = await startSend(req.params.id);
   if (r.error) return res.status(r.status || 400).json({ error: r.error });
   res.json({ ok: true, total: r.total, skipped: r.skipped, deferred: r.deferred || 0, deferredNote: r.deferredNote || null, alreadyDelivered: r.alreadyDelivered || 0 });
+});
+
+// Send a single SMS via the configured SMS provider (Twilio-compatible)
+app.post('/api/campaigns/:id/send-sms', rateLimit({ windowMs: 60 * 1000, max: 10 }), async (req, res) => {
+  const { phone, message } = req.body || {};
+  if (!phone || !message) return res.status(400).json({ error: 'phone and message required' });
+  if (!SMS_API_URL || !SMS_ACCOUNT_SID || !SMS_AUTH_TOKEN || !SMS_FROM_NUMBER) {
+    return res.status(500).json({ error: 'SMS not configured on server' });
+  }
+  try {
+    const result = await sendSMS({ to: phone, message: message.slice(0, 1600) });
+    res.json({ ok: true, messageId: result.sid || result.message_sid || null });
+  } catch (e) {
+    const status = e.status || 500;
+    res.status(status).json({ error: e.message || 'SMS send failed' });
+  }
 });
 
 app.post('/api/campaigns/:id/cancel', (req, res) => {
