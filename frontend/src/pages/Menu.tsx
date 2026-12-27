@@ -5,6 +5,7 @@ import { useMenuItems } from '../hooks/useMenu';
 import { useCart } from '../context/CartContext';
 import { useCrusts } from '../context/CrustContext';
 import { useToast } from '../context/ToastContext';
+import { useTranslation } from '../context/i18n/useTranslation';
 import { useGsapReveal } from '../hooks/useGsap';
 import SearchAutocomplete from '../components/ui/SearchAutocomplete';
 import { ItemThumb } from '../components/ItemThumb';
@@ -65,6 +66,7 @@ export default function Menu() {
   const [dietary, setDietary] = useState<'all' | 'veg' | 'nonveg'>('all');
   const [sort, setSort] = useState<'popular' | 'price-low' | 'price-high'>('popular');
   const [showFilters, setShowFilters] = useState(false);
+  const { t } = useTranslation();
   const { items: menuItems, loading } = useMenuItems();
   const [visibleProduct, setVisibleProduct] = useState<typeof menuItems[number] | null>(null);
   const { addItem } = useCart();
@@ -267,7 +269,7 @@ export default function Menu() {
         <div>
           <h1 className="text-3xl sm:text-4xl font-heading font-bold">{hp.menuTitle}</h1>
           <p className="text-zinc-500 mt-1.5 text-sm sm:text-base">
-            100% Real Mozzarella · All prices include tax · Free delivery {deliveryHours || '11 AM - 11 PM'}
+            {t('menu.subtitle', { hours: deliveryHours || '11 AM - 11 PM' })}
           </p>
         </div>
         <div className="flex items-center gap-2.5 w-full lg:w-auto">
