@@ -5,12 +5,13 @@ import { TrendingUp, IndianRupee, Flame, BarChart3, Trophy, Clock, Activity, Dow
 import { ComposedChart, Area, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { format } from 'date-fns';
 import { adminFetch, getAdminKey } from '../services/api';
+import { useTranslation } from '../context/i18n/useTranslation';
 import { Card, CardContent } from '@/components/shadcn/card';
 import { Skeleton } from '@/components/shadcn/skeleton';
 import { Badge } from '@/components/shadcn/badge';
 import { Button } from '@/components/shadcn/button';
 import { Input } from '@/components/shadcn/input';
-import { useAnalytics, useAnalyticsDeltas, type AnalyticsRange } from '../hooks/useAnalytics';
+import { useAnalytics, useAnalyticsBreakdown, useAnalyticsCohort, useAnalyticsDeltas, useAnalyticsFunnel, type AnalyticsRange } from '../hooks/useAnalytics';
 import { cn } from '@/lib/utils';
 
 interface Outlet { id: number; name: string; slug: string }
@@ -18,6 +19,9 @@ interface Outlet { id: number; name: string; slug: string }
 function formatINR(n: number) {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n);
 }
+
+// Canonical funnel step order used by the order-funnel widget.
+const funnelOrder = ['placed', 'confirmed', 'preparing', 'ready', 'delivered', 'cancelled'];
 
 function exportCSV(filename: string, rows: Record<string, unknown>[]) {
   if (!rows.length) return;
@@ -32,6 +36,7 @@ function exportCSV(filename: string, rows: Record<string, unknown>[]) {
 
 export default function AdminAnalytics() {
   const authed = getAdminKey().length > 0;
+  const { t } = useTranslation();
   const [range, setRange] = useState<AnalyticsRange>('7d');
   const [outletId, setOutletId] = useState('');
   const [source, setSource] = useState('all');
@@ -62,6 +67,41 @@ export default function AdminAnalytics() {
   // Timestamp of the last successful fetch, derived from react-query's
   // dataUpdatedAt (no state or effect needed).
   const lastUpdated = dataUpdatedAt ? new Date(dataUpdatedAt) : null;
+
+  // New widgets: cohort retention, order funnel (endpoint), revenue breakdown
+  const cohortQ = useAnalyticsCohort(6);
+  const funnelQ = useAnalyticsFunnel(params.from, params.to);
+  const [breakdownDim, setBreakdownDim] = useState<'category' | 'payment' | 'source'>('category');
+  const breakdownQ = useAnalyticsBreakdown(breakdownDim, params.from, params.to);
+
+  const { byCohort, activities, maxCount } = useMemo(() => {
+    const cohortRows = cohortQ.data?.cohorts ?? [];
+    const byCohort = new Map<string, { activity: string; count: number }[]>();
+    const activitySet = new Set<string>();
+    let maxCount = 0;
+    for (const c of cohortRows) {
+      const arr = byCohort.get(c.cohort) ?? [];
+      arr.push(c);
+      byCohort.set(c.cohort, arr);
+      activitySet.add(c.activity);
+      maxCount = Math.max(maxCount, c.count);
+    }
+    return { byCohort, activities: [...activitySet].sort(), maxCount: Math.max(1, maxCount) };
+  }, [cohortQ.data]);
+
+  const funnelByStatus = funnelQ.data?.by_status ?? {};
+  const funnelTotal = funnelQ.data?.total ?? 0;
+  const funnelCancelRate = funnelQ.data?.cancel_rate;
+  const funnelSteps = [...Object.keys(funnelByStatus)]
+    .sort((a, b) => {
+      const ia = funnelOrder.indexOf(a);
+      const ib = funnelOrder.indexOf(b);
+      if (ia === -1 && ib === -1) return a < b ? -1 : a > b ? 1 : 0;
+      if (ia === -1) return 1;
+      if (ib === -1) return -1;
+      return ia - ib;
+    })
+    .map(key => ({ key, label: key.charAt(0).toUpperCase() + key.slice(1) }));
 
   if (!authed) {
     return (
@@ -334,6 +374,134 @@ export default function AdminAnalytics() {
             </div>
             <div className={`mt-3 p-2 rounded text-xs ${cancelRate > 30 ? 'bg-destructive/10 text-destructive border border-destructive/20' : cancelRate > 10 ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'text-muted-foreground'}`}>
               {cancelRate > 30 ? '⚠️ Critical: Cancel rate very high — review kitchen capacity and order flow' : cancelRate > 10 ? '⚠️ Elevated cancel rate — investigate reasons' : 'Healthy cancel rate <5%'} • Current {cancelRate.toFixed(1)}%
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-6">
+        {/* Cohort retention matrix */}
+        <Card aria-labelledby="cohort-heading">
+          <CardContent className="p-5">
+            <h2 id="cohort-heading" className="font-semibold flex items-center gap-2"><Activity aria-hidden="true" className="w-4 h-4" />{t('analytics.cohort')}</h2>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="text-left pb-1 text-muted-foreground">{t('analytics.cohort')} / {t('analytics.month')}</th>
+                    {activities.map(activity => (
+                      <th key={activity} className="text-right pb-1 pr-2 text-muted-foreground">
+                        {activity.slice(5)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...byCohort.entries()].map(([cohort, rows]) => (
+                    <tr key={cohort} className="border-b border-border/50">
+                      <td className="pb-1 pr-2 font-medium truncate" title={cohort}>{cohort}</td>
+                      {activities.map(activity => {
+                        const cell = rows.find(r => r.activity === activity);
+                        const pct = maxCount ? ((cell?.count ?? 0) / maxCount) : 0;
+                        return (
+                          <td
+                            key={activity}
+                            className={cn(
+                              'text-right pr-2',
+                              pct > 0.6 ? 'text-primary-foreground' : 'text-muted-foreground',
+                            )}
+                            style={{
+                              backgroundColor: pct ? `hsl(var(--primary) / ${0.1 + 0.9 * pct})` : 'transparent',
+                            }}
+                          >
+                            {cell?.count ?? '—'}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                  {!byCohort.size && (
+                    <tr>
+                      <td colSpan={activities.length + 1} className="text-muted-foreground text-center py-4">
+                        No cohort data.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-muted-foreground mt-3">
+              Cells shaded by activity intensity. Retention typically softens in later months.
+            </p>
+          </CardContent>
+        </Card>
+
+        {/* Order funnel (endpoint) */}
+        <Card aria-labelledby="funnel-endpoint-heading">
+          <CardContent className="p-5">
+            <h2 id="funnel-endpoint-heading" className="font-semibold flex items-center gap-2"><TrendingUp aria-hidden="true" className="w-4 h-4" />{t('analytics.funnel')}</h2>
+            <div className="mt-4 space-y-2">
+              {funnelSteps.map(step => {
+                const count = funnelByStatus[step.key] ?? 0;
+                const pct = funnelTotal ? Math.round((count / funnelTotal) * 100) : 0;
+                return (
+                  <div key={step.label} className="flex items-center gap-3">
+                    <span className="w-24 shrink-0 truncate text-xs text-muted-foreground" title={step.label}>
+                      {step.label}
+                    </span>
+                    <div className="flex-1 h-6 bg-muted rounded overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${step.label} ${pct}%`}>
+                      <div className="h-full bg-primary" style={{ width: pct ? `${pct}%` : (count ? '2px' : '0') }} />
+                    </div>
+                    <span className="w-20 shrink-0 tabular-nums text-xs text-right">{count} ({pct}%)</span>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted-foreground mt-3">
+              Total {funnelTotal} orders • cancel rate {funnelCancelRate?.toFixed(1) ?? 0}%
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-6">
+        {/* Revenue breakdown */}
+        <Card aria-labelledby="breakdown-heading">
+          <CardContent className="p-5">
+            <div className="flex justify-between items-center gap-2 mb-4">
+              <h2 id="breakdown-heading" className="font-semibold"><IndianRupee aria-hidden="true" className="w-4 h-4 mr-1" />{t('analytics.breakdown')}</h2>
+              <div className="flex items-center gap-2">
+                <label htmlFor="breakdown-dim" className="sr-only text-xs">
+                  {t('analytics.source')}
+                </label>
+                <select
+                  id="breakdown-dim"
+                  value={breakdownDim}
+                  onChange={e => setBreakdownDim(e.target.value as 'category' | 'payment' | 'source')}
+                  className="h-9 min-h-[44px] rounded-md border border-input px-2 text-xs bg-background focus-visible:ring-2"
+                >
+                  <option value="category">{t('analytics.category')}</option>
+                  <option value="payment">{t('analytics.payment')}</option>
+                  <option value="source">{t('analytics.source')}</option>
+                </select>
+              </div>
+            </div>
+            <div className="space-y-2">
+              {breakdownQ.data?.map(b => {
+                const pct = maxRev ? Math.round((b.revenue / maxRev) * 100) : 0;
+                return (
+                  <div key={b.name} className="flex items-center gap-3">
+                    <span className="w-24 shrink-0 truncate text-xs text-muted-foreground" title={b.name}>
+                      {b.name}
+                    </span>
+                    <div className="flex-1 h-6 bg-muted rounded overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${b.name} ${formatINR(b.revenue)}`}>
+                      <div className="h-full bg-primary" style={{ width: pct ? `${pct}%` : (b.revenue ? '2px' : '0') }} />
+                    </div>
+                    <span className="w-24 shrink-0 tabular-nums text-xs text-right">{b.orders} • {formatINR(b.revenue)}</span>
+                  </div>
+                );
+              })}
+              {!breakdownQ.data?.length && <p className="text-sm text-muted-foreground">No breakdown data.</p>}
             </div>
           </CardContent>
         </Card>
