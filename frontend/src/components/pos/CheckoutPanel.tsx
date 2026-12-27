@@ -6,6 +6,7 @@ import Badge from '../ui/Badge';
 import Input from '../ui/Input';
 import Skeleton from '../ui/Skeleton';
 import DiscountList from './DiscountList';
+import { useTranslation } from '../../context/i18n/useTranslation';
 import {
   posApi,
   posErrorMessage,
@@ -99,6 +100,7 @@ export default function CheckoutPanel({
     staleTime: 5_000,
     retry: 1,
   });
+  const { t } = useTranslation();
   const order: PosOrder | undefined = orderQuery.data;
   const orderOpen = order != null && ['draft', 'held', 'confirmed'].includes(order.status);
   const due = duePaise ?? (order ? toPaise(order.total) : 0);
@@ -147,7 +149,7 @@ export default function CheckoutPanel({
     if (!canPay) {
       // Reaction to an incoming request, not render state: notify after the
       // commit phase instead of synchronously inside the effect.
-      queueMicrotask(() => setNotice('Pay needs a manager key.'));
+      queueMicrotask(() => setNotice(t('checkoutPanel.payNeedsManagerKey')));
       latestPayRef.current.onPayRequestConsumed?.();
       return;
     }
@@ -167,7 +169,7 @@ export default function CheckoutPanel({
         setPayErr(posErrorMessage(e).message);
       }
     })();
-  }, [payRequest, orderOpen, canPay, orderId]);
+  }, [payRequest, orderOpen, canPay, orderId, t]);
 
   const collectPaise = payDue ?? due;
   const dueRupees = toRupees(collectPaise);
@@ -223,7 +225,7 @@ export default function CheckoutPanel({
     setBusy('complete');
     setNotice(null);
     try {
-      if (!orderOpen) { setNotice('Order is not open.'); return; }
+      if (!orderOpen) { setNotice(t('checkoutPanel.orderNotOpen')); return; }
       // Completable only when confirmed. If it slipped back to draft/held, retry confirm/resume.
       if (order?.status !== 'confirmed') {
         try {
@@ -231,24 +233,24 @@ export default function CheckoutPanel({
           await posApi.confirmOrder(orderId);
           await orderQuery.refetch();
         } catch (e) {
-          setNotice('Order not confirmed: ' + posErrorMessage(e).message);
+          setNotice(t('checkoutPanel.orderNotConfirmed') + ': ' + posErrorMessage(e).message);
           return;
         }
       }
       const ledger = await onResyncLedger(orderId);
       // Don't complete blindly when the ledger couldn't be refreshed.
       if (!ledger) {
-        setNotice('Could not refresh the payment ledger. Refresh and try again.');
+        setNotice(t('checkoutPanel.ledgerRefreshFailed'));
         return;
       }
       const overpaid = ledger.overpaid_paise ?? overpaidPaise;
       if (overpaid > 0) {
-        setNotice(`Overpaid ${formatCurrency(toRupees(overpaid), currencySymbol)} — refund before completing.`);
+        setNotice(t('checkoutPanel.overpaidRefund', { amount: formatCurrency(toRupees(overpaid), currencySymbol) }));
         return;
       }
       // Ensure nothing is still due before completing.
       if ((ledger.due_paise ?? 0) > 0) {
-        setNotice('Order still has a balance due. Take payment before completing.');
+        setNotice(t('checkoutPanel.balanceDue'));
         return;
       }
       await posApi.completeOrder(orderId);
@@ -296,7 +298,7 @@ export default function CheckoutPanel({
         <h2 className="font-black text-lg">Order {order ? `#${order.order_number}` : `#${orderId}`}</h2>
         {order && <Badge variant={statusVariant[order.status] ?? 'neutral'}><span className="uppercase tracking-wide">{statusLabel(order.status)}</span></Badge>}
         {order?.is_complimentary === true && <Badge variant="neutral"><span className="uppercase tracking-wide">Complimentary</span></Badge>}
-        <button type="button" onClick={() => orderQuery.refetch()} className="ml-auto text-xs font-bold text-zinc-400 hover:text-zinc-700">Refresh</button>
+        <button type="button" onClick={() => orderQuery.refetch()} className="ml-auto text-xs font-bold text-zinc-400 hover:text-zinc-700">{t('checkoutPanel.refresh')}</button>
       </div>
 
       {order == null ? (
@@ -304,8 +306,8 @@ export default function CheckoutPanel({
           <div className="space-y-2" role="status" aria-live="polite" aria-busy="true">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-14 rounded-2xl" />)}</div>
         ) : (
           <div className="rounded-2xl border-2 border-red-200 bg-red-50 p-4 text-red-700 font-medium">
-            Couldn't load this order.{' '}
-            <button className="font-bold underline" onClick={() => orderQuery.refetch()}>Retry</button>
+            {t('checkoutPanel.orderNotLoaded')}
+            <button className="font-bold underline" onClick={() => orderQuery.refetch()}>{t('checkoutPanel.retry')}</button>
           </div>
         )
       ) : (

@@ -5,6 +5,7 @@ import Input from '../ui/Input';
 import { Modal } from '../ui/Modal';
 import { posApi, formatCurrency, type PosMenuItem } from '../../services/posService';
 import { useCrusts } from '../../context/CrustContext';
+import { useTranslation } from '../../context/i18n/useTranslation';
 import type { CartLine } from './types';
 import { sizesOf, unitRupees } from './menuItemHelpers';
 import { usePosConfig } from '../../hooks/usePosConfig';
@@ -40,6 +41,7 @@ export default function ItemCustomizer({
   const [selectedAddons, setSelectedAddons] = useState<Record<number, Set<number>>>({});
   const { crusts } = useCrusts();
   const { config: posConfig } = usePosConfig();
+  const { t } = useTranslation();
   const currencySymbol = posConfig.ui?.currency_symbol ?? '₹';
   const optionsNest = !item.no_crust && crusts.length > 0;
   const selectedCrust = crusts.find((c) => c.slug === crust);
@@ -104,7 +106,7 @@ export default function ItemCustomizer({
 
         {sizes.length > 1 && (
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-zinc-600 mb-2">Variation</div>
+            <div className="text-xs font-bold uppercase tracking-wider text-zinc-600 mb-2">{t('itemCustomizer.variation')}</div>
             <div className="grid grid-cols-3 gap-2">
               {sizes.map((s) => {
                 const isSel = size === s;
@@ -132,7 +134,7 @@ export default function ItemCustomizer({
 
         {optionsNest && (
           <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-zinc-600 mb-2">Crust</div>
+            <div className="text-xs font-bold uppercase tracking-wider text-zinc-600 mb-2">{t('itemCustomizer.crust')}</div>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"

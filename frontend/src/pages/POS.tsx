@@ -24,6 +24,8 @@ import ReceiptModal from '../components/pos/ReceiptModal';
 import { extractReceiptHtml, wrapPrintDocument } from '../components/pos/printDocument';
 import type { CartLine, CustomerInfo, HeldOrder, RecordedPayment } from '../components/pos/types';
 import { enqueueOp, flushOutbox, getDeviceToken, pairDevice, pendingOps } from '../services/posSync';
+import { useTranslation } from '../context/i18n/useTranslation';
+import { OfflineQueueIndicator } from '../components/pos/OfflineQueueIndicator';
 
 type PendingConfirm =
   | { kind: 'outlet'; id: number | null }
@@ -108,6 +110,7 @@ export default function POS() {
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null);
   const toast = useToast();
+  const { t } = useTranslation();
   // Last-added cart line: drives toast-adjacent highlight + scroll-into-view.
   const [lastAddedKey, setLastAddedKey] = useState<string | null>(null);
   const [pulseKey, setPulseKey] = useState<string | null>(null);
@@ -426,7 +429,7 @@ const canManageTables = ['owner', 'manager'].includes(role);
       }
       if (gen !== saleGenRef.current) return;
       setCart([]); setTableId(0); openOrder(created.id, created.total);
-      setNotice(`Order #${created.order_number} created and confirmed.`);
+    setNotice(t('pos.orderConfirmed', { number: created.order_number }));
     } catch (e) {
       const { status, message } = posErrorMessage(e);
       // Network error (bot unreachable): queue order for offline sync
@@ -479,10 +482,10 @@ const canManageTables = ['owner', 'manager'].includes(role);
   const doCancelOrder = useCallback(async () => {
     if (orderId == null) return;
     setCancelling(true);
-    try { await posApi.cancelOrder(orderId); resetSale(); setNotice('Order cancelled.'); }
+    try { await posApi.cancelOrder(orderId); resetSale(); setNotice(t('pos.orderCancelled')); }
     catch (e) { setNotice(posErrorMessage(e as Error).message); }
     finally { setCancelling(false); }
-  }, [orderId, resetSale]);
+  }, [orderId, resetSale, t]);
 
   const confirmingRef = useRef(false);
   const executePendingConfirm = useCallback(async () => {
@@ -577,7 +580,7 @@ const canManageTables = ['owner', 'manager'].includes(role);
   if (staleOrderId != null && droppedOrderId !== staleOrderId) {
     setDroppedOrderId(staleOrderId);
     setOrderId(null);
-    setNotice('The saved order no longer exists — started a new sale.');
+    setNotice(t('pos.orderNoLongerExists'));
   }
   useEffect(() => {
     if (droppedOrderId == null) return;
@@ -602,6 +605,7 @@ const canManageTables = ['owner', 'manager'].includes(role);
         Skip to menu
       </a>
       {header}
+      <OfflineQueueIndicator />
       {offlineNotice && (
         <div role="alert" className="mx-auto w-full max-w-[1600px] px-2 pt-2">
           <div className="rounded-xl border border-orange-300 bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-800">
