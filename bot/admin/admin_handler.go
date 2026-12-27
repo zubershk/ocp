@@ -1279,6 +1279,80 @@ func (h *AdminHandler) DeleteMenuItem(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "deleted"})
 }
 
+// GetItemStock returns the current stock for one menu item.
+// GET /admin/menu/:id/stock
+func (h *AdminHandler) GetItemStock(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid item id"})
+		return
+	}
+	rid := services.ResolveRestaurant(c.GetInt("restaurantID"))
+	quantity, err := h.menuService.GetItemStock(id, rid)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "item not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": safeError(err)})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"item_id": id, "stock_quantity": quantity})
+}
+
+// SetItemStock sets the absolute stock quantity for one menu item.
+// PUT /admin/menu/:id/stock  body: { "stock_quantity": 100 }
+func (h *AdminHandler) SetItemStock(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid item id"})
+		return
+	}
+	var req struct {
+		StockQuantity int `json:"stock_quantity"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+		return
+	}
+	if req.StockQuantity < 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "stock_quantity must be non-negative"})
+		return
+	}
+	rid := services.ResolveRestaurant(c.GetInt("restaurantID"))
+	if err := h.menuService.SetItemStock(id, rid, req.StockQuantity); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "item not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": safeError(err)})
+		return
+	}
+	auditLog(c, "update_item_stock", strconv.Itoa(id), map[string]interface{}{"stock_quantity": req.StockQuantity})
+	c.JSON(http.StatusOK, gin.H{"ok": true, "item_id": id, "stock_quantity": req.StockQuantity})
+}
+
+// GetLowStockItems returns menu items at or below the stock threshold.
+// GET /admin/menu/low-stock?threshold=5
+func (h *AdminHandler) GetLowStockItems(c *gin.Context) {
+	threshold := 5
+	if t := c.Query("threshold"); t != "" {
+		if v, err := strconv.Atoi(t); err == nil && v >= 0 {
+			threshold = v
+		}
+	}
+	rid := services.ResolveRestaurant(c.GetInt("restaurantID"))
+	items, err := h.menuService.GetLowStockItems(rid, threshold)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": safeError(err)})
+		return
+	}
+	if items == nil {
+		items = []models.MenuItem{}
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "threshold": threshold})
+}
+
 func (h *AdminHandler) CreateCategory(c *gin.Context) {
 	var req struct {
 		Name        string `json:"name" binding:"required"`
