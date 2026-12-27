@@ -142,6 +142,20 @@ export default {
     todayCount: 'आज की गिनती',
   },
 
+  analytics: {
+    cohort: 'कॉहॉर्ट प्रतिधारण',
+    funnel: 'ऑर्डर फ़नल',
+    breakdown: 'राजस्व विवरण',
+    category: 'श्रेणी',
+    payment: 'भुगतान विधि',
+    source: 'ऑर्डर स्रोत',
+    month: 'महीना',
+    active: 'सक्रिय',
+    retained: 'ग्राहक बनाए रखा',
+    newCustomers: 'नए ग्राहक',
+    returningCustomers: 'वापस आने वाले ग्राहक',
+  },
+
   // Common
   common: {
     loading: 'लोड हो रहा है...',

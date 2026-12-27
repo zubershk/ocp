@@ -82,6 +82,17 @@ export function useAnalyticsFunnel(from?: string, to?: string) {
   });
 }
 
+export function useAnalyticsBreakdown(dim: string, from?: string, to?: string) {
+  const qs = new URLSearchParams();
+  if (from) qs.set('from', from);
+  if (to) qs.set('to', to);
+  const s = qs.toString();
+  return useQuery({
+    queryKey: ['admin-analytics-breakdown', dim, from, to],
+    queryFn: () => adminFetch<{ name: string; orders: number; revenue: number }[]>(`/admin/analytics/breakdown?dim=${dim}${s ? `&${s}` : ''}`),
+  });
+}
+
 // Derived deltas for super-advanced insight overlay
 export function useAnalyticsDeltas(byDay: { day: string; revenue: number; orders: number }[] | undefined) {
   return useMemo(() => {
