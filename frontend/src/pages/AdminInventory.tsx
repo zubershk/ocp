@@ -107,7 +107,7 @@ export default function AdminInventory() {
     const current = adjusting.stock_quantity ?? 0;
     const delta = Number(adjustValue);
     if (Number.isNaN(delta)) return current;
-    if (adjustMode === 'increase') return current + delta;
+    if (adjustMode === 'increase') return Math.max(0, current + delta);
     if (adjustMode === 'decrease') return Math.max(0, current - delta);
     return Math.max(0, delta);
   }, [adjusting, adjustValue, adjustMode]);
@@ -116,7 +116,7 @@ export default function AdminInventory() {
     if (!adjusting) return false;
     const v = Number(adjustValue);
     if (adjustValue === '' || Number.isNaN(v)) return false;
-    if (adjustMode === 'set' && v < 0) return false;
+    if (v < 0) return false;
     return true;
   };
 
@@ -245,7 +245,7 @@ export default function AdminInventory() {
                       <div className="text-xs text-muted-foreground font-mono">#{it.id}</div>
                     </TableCell>
                     <TableCell className="px-4 py-3 hidden sm:table-cell text-sm text-muted-foreground">
-                      {it.category_id ?? '—'}
+                      {it.category_id ?? 'â€”'}
                     </TableCell>
                     <TableCell className="px-4 py-3 text-right font-mono font-medium">
                       {it.stock_quantity ?? 0}
@@ -254,7 +254,7 @@ export default function AdminInventory() {
                       <StockBadge stock={it.stock_quantity} threshold={threshold} />
                     </TableCell>
                     <TableCell className="px-4 py-3 text-right text-sm">
-                      {it.price != null ? `₹${it.price}` : '—'}
+                      {it.price != null ? `â‚¹${it.price}` : 'â€”'}
                     </TableCell>
                     <TableCell className="px-4 py-3 text-right">
                       <Button
@@ -282,7 +282,7 @@ export default function AdminInventory() {
       <Dialog open={adjusting !== null} onOpenChange={open => { if (!open) setAdjusting(null); }}>
         <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
           <DialogHeader>
-            <DialogTitle>{adjusting ? `${t('inventory.adjustStock')} — ${adjusting.name}` : ''}</DialogTitle>
+            <DialogTitle>{adjusting ? `${t('inventory.adjustStock')} â€” ${adjusting.name}` : ''}</DialogTitle>
           </DialogHeader>
           <div className="py-4 space-y-4">
             <div className="grid sm:grid-cols-2 gap-4">
