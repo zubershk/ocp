@@ -111,12 +111,16 @@ export class ApiError extends Error {
 }
 
 export async function adminFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const key = getAdminKey();
+  if (!key) {
+    throw new ApiError(401, 'No admin key configured');
+  }
   const response = await fetch(`${API_BASE_URL}${withTenant(path)}`, {
     ...options,
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
-      'X-Admin-Key': getAdminKey(),
+      'X-Admin-Key': key,
       ...tenantHeaders(),
       ...(options.headers ?? {}),
     },

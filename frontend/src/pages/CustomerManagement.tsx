@@ -141,6 +141,14 @@ export default function CustomerManagement() {
   };
 
   const openDelete = (id: number) => {
+    const customer = customers.find((c) => c.id === id);
+    if (customer && customer.total_orders > 0) {
+      toast.push({
+        type: 'error',
+        title: t('admin.customers.cannotDeleteWithOrders'),
+      });
+      return;
+    }
     setDeletingId(id);
     setDeleteOpen(true);
   };
