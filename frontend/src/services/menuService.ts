@@ -1,4 +1,4 @@
-import { apiGet } from './api';
+import { apiGet, adminFetch } from './api';
 import { menuItems as fallbackItems, crusts, getPopularItems as localPopular } from '../data/menu';
 import { categories as localCategories } from '../data/categories';
 import {
@@ -43,6 +43,21 @@ interface ApiMenuItem {
 interface ApiMenuResponse {
   categories: ApiCategory[];
   items: ApiMenuItem[];
+}
+
+// Stock tracking payload types (mirrors backend admin stock endpoints).
+export interface StockItem {
+  id: number;
+  name: string;
+  stock_quantity: number;
+  category_id?: number;
+  price?: number;
+  available?: boolean;
+  image_url?: string;
+}
+
+export interface StockUpdate {
+  stock_quantity: number;
 }
 
 export interface MenuSnapshot {
@@ -246,6 +261,32 @@ export const menuService = {
     return (await loadMenu()).categories;
   },
 };
+
+/** Default low-stock threshold, matching the backend default. */
+export const DEFAULT_STOCK_THRESHOLD = 5;
+
+/** GET /admin/menu/:id/stock -> { item_id, stock_quantity } */
+export async function getItemStock(itemId: number): Promise<{ item_id: number; stock_quantity: number }> {
+  return adminFetch<{ item_id: number; stock_quantity: number }>(`/admin/menu/${itemId}/stock`);
+}
+
+/** PUT /admin/menu/:id/stock -> { ok, item_id, stock_quantity } */
+export async function updateItemStock(
+  itemId: number,
+  stockQuantity: number,
+): Promise<{ ok: boolean; item_id: number; stock_quantity: number }> {
+  return adminFetch<{ ok: boolean; item_id: number; stock_quantity: number }>(
+    `/admin/menu/${itemId}/stock`,
+    { method: 'PUT', body: JSON.stringify({ stock_quantity: stockQuantity }) },
+  );
+}
+
+/** GET /admin/menu/low-stock?threshold=N -> { items, threshold } */
+export async function getLowStockItems(threshold?: number): Promise<{ items: StockItem[]; threshold: number }> {
+  return adminFetch<{ items: StockItem[]; threshold: number }>(
+    `/admin/menu/low-stock?threshold=${threshold ?? DEFAULT_STOCK_THRESHOLD}`,
+  );
+}
 
 /** Deterministic featured list for the homepage. */
 export function pickPopular(items: MenuItem[]): MenuItem[] {

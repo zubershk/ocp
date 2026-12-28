@@ -42,6 +42,7 @@ import { LanguageProvider } from './context/i18n/LanguageProvider';
 
 const Admin = lazy(() => import('./pages/Admin'));
 const AdminCatalog = lazy(() => import('./pages/AdminCatalog'));
+const AdminInventory = lazy(() => import('./pages/AdminInventory'));
 const AdminLiveChat = lazy(() => import('./pages/AdminLiveChat'));
 const AdminSettings = lazy(() => import('./pages/AdminSettings'));
 const AdminAnalytics = lazy(() => import('./pages/AdminAnalytics'));
@@ -249,6 +250,7 @@ function AppRoutes() {
       <Route path="/admin/locations" element={<Navigate to="/admin/settings" replace />} />
       <Route path="/admin/contact" element={<Navigate to="/admin/footer" replace />} />
       <Route path="/admin/catalog" element={<AdminSuspense><AdminPageShell><AdminCatalog /></AdminPageShell></AdminSuspense>} />
+      <Route path="/admin/inventory" element={<AdminSuspense><AdminPageShell><AdminInventory /></AdminPageShell></AdminSuspense>} />
       <Route path="/admin/chats" element={<AdminSuspense><AdminPageShell><AdminLiveChat /></AdminPageShell></AdminSuspense>} />
       <Route path="/admin/settings" element={<AdminSuspense><AdminPageShell><AdminSettings /></AdminPageShell></AdminSuspense>} />
       <Route path="/admin/analytics" element={<AdminSuspense><AdminPageShell><AdminAnalytics /></AdminPageShell></AdminSuspense>} />
