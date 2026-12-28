@@ -94,13 +94,15 @@ func GetOrCreateCustomerFor(phone string, restaurantID int) (*Customer, error) {
 	`, phone, rid)
 	if err != nil {
 		// fallback for DBs still on old global unique (pre-027) during transition
-		_, _ = database.DB.Exec(`
+		if _, fallbackErr := database.DB.Exec(`
 			INSERT INTO customers (whatsapp_number, last_seen_at, restaurant_id)
 			VALUES ($1, CURRENT_TIMESTAMP, $2)
 			ON CONFLICT (whatsapp_number) DO UPDATE SET
 				last_seen_at = CURRENT_TIMESTAMP,
 				updated_at = CURRENT_TIMESTAMP
-		`, phone, rid)
+		`, phone, rid); fallbackErr != nil {
+			return nil, fallbackErr
+		}
 	}
 	return getCustomerFor(phone, rid)
 }
