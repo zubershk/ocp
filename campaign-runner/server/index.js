@@ -272,7 +272,13 @@ function decodeStoreValue(raw) {
 }
 function encodeStoreValue(name, data) {
   // Encrypt PII at rest in Postgres just as the JSON files were encrypted.
-  return (ENCRYPTED_STORES.has(name) && ENC_KEY) ? { enc: encryptJson(data) } : { data };
+  // Fail closed: never write PII stores in plaintext just because the key
+  // is missing.
+  if (ENCRYPTED_STORES.has(name)) {
+    if (!ENC_KEY) throw new Error('refusing to write ${name} unencrypted: CAMPAIGN_ENCRYPTION_KEY is not set');
+    return { enc: encryptJson(data) };
+  }
+  return { data };
 }
 function decodeFileValue(name, raw) {
   let value;
