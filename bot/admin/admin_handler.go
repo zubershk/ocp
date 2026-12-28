@@ -55,6 +55,7 @@ type failedAuthLimiter struct {
 	windows map[string]*struct{ count int; start time.Time }
 	limit   int
 	window  time.Duration
+	maxIPs  int // maximum number of tracked IPs to prevent unbounded growth
 }
 
 func newFailedAuthLimiter() *failedAuthLimiter {
@@ -66,10 +67,15 @@ func newFailedAuthLimiter() *failedAuthLimiter {
 	if secs <= 0 {
 		secs = 60
 	}
+	maxIPs, _ := strconv.Atoi(os.Getenv("ADMIN_FAILED_AUTH_MAX_IPS"))
+	if maxIPs <= 0 {
+		maxIPs = 10000
+	}
 	l := &failedAuthLimiter{
 		windows: make(map[string]*struct{ count int; start time.Time }),
 		limit:   limit,
 		window:  time.Duration(secs) * time.Second,
+		maxIPs:  maxIPs,
 	}
 	go func() {
 		for range time.Tick(10 * time.Minute) {
@@ -92,8 +98,25 @@ func (l *failedAuthLimiter) record(ip string) bool {
 	defer l.mu.Unlock()
 	now := time.Now()
 	w, ok := l.windows[ip]
-	if !ok || now.Sub(w.start) >= l.window {
+	if !ok {
+		// Evict oldest entry if map is full to prevent unbounded growth
+		if len(l.windows) >= l.maxIPs {
+			var oldestIP string
+			var oldestTime time.Time
+			for ip2, w2 := range l.windows {
+				if oldestIP == "" || w2.start.Before(oldestTime) {
+					oldestIP = ip2
+					oldestTime = w2.start
+				}
+			}
+			delete(l.windows, oldestIP)
+		}
 		l.windows[ip] = &struct{ count int; start time.Time }{count: 1, start: now}
+		return true
+	}
+	if now.Sub(w.start) >= l.window {
+		w.count = 1
+		w.start = now
 		return true
 	}
 	if w.count >= l.limit {
