@@ -273,8 +273,11 @@ function decodeStoreValue(raw) {
 function encodeStoreValue(name, data) {
   // Encrypt PII at rest in Postgres just as the JSON files were encrypted.
   return (ENCRYPTED_STORES.has(name) && ENC_KEY) ? { enc: encryptJson(data) } : { data };
-}
-function decodeFileValue(name, raw) {
+ÿþ        i f   ( ! E N C _ K E Y )   t h r o w   n e w   E r r o r ( " r e f u s i n g   t o   w r i t e   $ { n a m e }   u n e n c r y p t e d :   C A M P A I G N _ E N C R Y P T I O N _ K E Y   i s   n o t   s e t " ) ;  
+         r e t u r n   {   e n c :   e n c r y p t J s o n ( d a t a )   } ;  
+     }  
+     r e t u r n   {   d a t a   } ;  
+ function decodeFileValue(name, raw) {
   let value;
   if (ENCRYPTED_STORES.has(name) && ENC_KEY) {
     try {
