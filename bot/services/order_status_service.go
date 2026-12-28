@@ -192,7 +192,9 @@ func ApplyStatusChange(orderID int, newStatus string, evolution *EvolutionClient
 		return nil, WhatsAppOutcome{}, sql.ErrNoRows
 	}
 	if order.Status == newStatus {
-		_ = tx.Commit()
+		if err := tx.Commit(); err != nil {
+			return nil, WhatsAppOutcome{}, err
+		}
 		return order, WhatsAppOutcome{}, nil // no-op, treat as success
 	}
 	if err := ValidateTransition(order.Status, newStatus); err != nil {
