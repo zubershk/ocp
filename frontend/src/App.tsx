@@ -67,6 +67,7 @@ const AdminCombos = lazy(() => import('./pages/AdminCombos'));
 const AdminCoupons = lazy(() => import('./pages/AdminCoupons'));
 const AdminOrders = lazy(() => import('./pages/AdminOrders'));
 const AdminOrderDetail = lazy(() => import('./pages/AdminOrderDetail'));
+const AdminReports = lazy(() => import('./pages/AdminReports'));
 const CustomerManagement = lazy(() => import('./pages/CustomerManagement'));
 const CustomerDetail = lazy(() => import('./pages/CustomerDetail'));
 const POS = lazy(() => import('./pages/POS'));
@@ -279,6 +280,7 @@ function AppRoutes() {
       <Route path="/admin/customers/:id" element={<AdminSuspense><AdminPageShell><CustomerDetail /></AdminPageShell></AdminSuspense>} />
       <Route path="/pos" element={<AdminSuspense><RealtimeProvider><div><ConnBanner /><POS /></div></RealtimeProvider></AdminSuspense>} />
       <Route path="/pos/kds" element={<AdminSuspense><RealtimeProvider><div><ConnBanner /><Kds /></div></RealtimeProvider></AdminSuspense>} />
+      <Route path="/admin/reports" element={<AdminSuspense><AdminPageShell><AdminReports /></AdminPageShell></AdminSuspense>} />
       <Route path="/admin/*" element={<AdminSuspense><AdminPageShell><div className="p-6 text-center text-sm text-zinc-500">Admin page not found. <a href="/admin" className="text-orange-600 underline">Back to dashboard</a>.</div></AdminPageShell></AdminSuspense>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

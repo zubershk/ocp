@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Pizza, MessageCircle, Settings, BarChart3, Users, ScrollText, LayoutGrid, Layout, Megaphone, Image, Tag, Bot, Store, Package, Star, Check, Menu as MenuIcon, X, ExternalLink, PanelLeftClose, PanelLeftOpen, ChevronDown, History, Monitor, Home, Footprints, Printer, LayoutList } from 'lucide-react';
+import { Pizza, MessageCircle, Settings, BarChart3, Users, ScrollText, LayoutGrid, Layout, Megaphone, Image, Tag, Bot, Store, Package, Star, Check, Menu as MenuIcon, X, ExternalLink, PanelLeftClose, PanelLeftOpen, ChevronDown, History, Monitor, Home, Footprints, Printer, LayoutList, FileText } from 'lucide-react';
 import { adminFetch, getAdminKey } from '../../services/api';
 
 const items = [
@@ -10,6 +10,7 @@ const items = [
   { to: '/admin/orders', label: 'Orders', icon: LayoutList, group: 'Sell', roles: ['owner', 'manager', 'kitchen', 'viewer'] },
   { to: '/admin/chats', label: 'Chats', icon: MessageCircle, group: 'Sell', roles: ['owner', 'manager', 'kitchen', 'viewer'] },
   { to: '/admin/customers', label: 'Customers', icon: Users, group: 'Sell', roles: ['owner', 'manager', 'viewer'] },
+  { to: '/admin/reports', label: 'Reports', icon: FileText, group: 'Sell', roles: ['owner', 'manager', 'viewer'] },
   { to: '/admin/catalog', label: 'Menu', icon: LayoutGrid, group: 'Catalog', roles: ['owner', 'manager', 'viewer'] },
   { to: '/admin/inventory', label: 'Inventory', icon: Package, group: 'Catalog', roles: ['owner', 'manager'] },
   { to: '/admin/offers', label: 'Offers', icon: Tag, group: 'Marketing', roles: ['owner', 'manager', 'viewer'] },
