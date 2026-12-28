@@ -1105,8 +1105,8 @@ func (s *POSOrderService) TakePayment(orderID, restaurantID, outletID int, metho
 		return 0, false, 0, 0, fmt.Errorf("tx begin failed: %w", err)
 	}
 	defer tx.Rollback()
-	var status string
 	var totalRupees float64
+	var status string
 	var orderRestaurantID, orderOutletID int
 	err = tx.QueryRow(
 		`SELECT status, restaurant_id, outlet_id, total FROM orders WHERE id = $1 FOR UPDATE`,
