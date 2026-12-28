@@ -11,6 +11,7 @@ const items = [
   { to: '/admin/chats', label: 'Chats', icon: MessageCircle, group: 'Sell', roles: ['owner', 'manager', 'kitchen', 'viewer'] },
   { to: '/admin/customers', label: 'Customers', icon: Users, group: 'Sell', roles: ['owner', 'manager', 'viewer'] },
   { to: '/admin/catalog', label: 'Menu', icon: LayoutGrid, group: 'Catalog', roles: ['owner', 'manager', 'viewer'] },
+  { to: '/admin/inventory', label: 'Inventory', icon: Package, group: 'Catalog', roles: ['owner', 'manager'] },
   { to: '/admin/offers', label: 'Offers', icon: Tag, group: 'Marketing', roles: ['owner', 'manager', 'viewer'] },
   { to: '/admin/combos', label: 'Combos', icon: Package, group: 'Marketing', roles: ['owner', 'manager', 'viewer'] },
   { to: '/admin/coupons', label: 'Coupons', icon: Tag, group: 'Marketing', roles: ['owner', 'manager', 'viewer'] },
