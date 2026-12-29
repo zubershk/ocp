@@ -3,8 +3,8 @@ import { getCustomerToken } from './authService';
 
 // ------------------------------------------------------------------
 // Website order API (Phase 2.2 + security fix)
-// POST /api/orders  — backend recalculates all prices from PostgreSQL
-// GET  /api/orders/:id — requires the per-order access token issued at
+// POST /api/orders  â€” backend recalculates all prices from PostgreSQL
+// GET  /api/orders/:id â€” requires the per-order access token issued at
 //                        creation (X-Order-Token header).
 // ------------------------------------------------------------------
 
@@ -35,7 +35,7 @@ export interface CreateOrderItemPayload {
   size?: string;
   crust?: string;
   quantity: number;
-  /** Set when the line is a combo — billed at the combo price. */
+  /** Set when the line is a combo â€” billed at the combo price. */
   combo_slug?: string;
   /** The items the customer picked within the combo. */
   combo_selection?: { menu_item_id: number; size?: string; quantity: number }[];
@@ -48,7 +48,7 @@ export interface CreateOrderPayload {
   landmark?: string;
   payment_method: 'cod' | 'upi' | 'online';
   items: CreateOrderItemPayload[];
-  /** Applied promo code — the backend validates and prices it server-side. */
+  /** Applied promo code â€” the backend validates and prices it server-side. */
   coupon_code?: string;
 }
 
@@ -295,6 +295,7 @@ export interface AdminOrder {
   source?: string;
   table_id?: number | null;
   guest_count?: number | null;
+  has_payments?: boolean;
 }
 
 export interface AdminOrderListResponse {

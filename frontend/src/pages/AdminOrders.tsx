@@ -76,14 +76,14 @@ function statusText(status: string, t: (key: string) => string): string {
 }
 
 function formatDate(value: string | undefined): string {
-  if (!value) return '—';
+  if (!value) return 'â€”';
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return 'â€”';
   return format(d, 'MMM d, yyyy, h:mm a');
 }
 
 function money(value: number | null | undefined): string {
-  return `₹${(value ?? 0).toFixed(2)}`;
+  return `â‚¹${(value ?? 0).toFixed(2)}`;
 }
 
 export default function AdminOrders() {
@@ -310,7 +310,7 @@ export default function AdminOrders() {
                             >
                               <Eye size={12} />
                             </Link>
-                            {!isTerminal(o.status) && (
+                            {!isTerminal(o.status) && !o.has_payments && (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -363,10 +363,10 @@ export default function AdminOrders() {
             <div className="px-4 pt-4 border-t border-stone-100 flex items-center justify-between">
               <div className="text-xs text-zinc-500">
                 {orders.length > 0
-                  ? `${Math.min(offset + 1, offset + orders.length)}–${offset + orders.length}${
+                  ? `${Math.min(offset + 1, offset + orders.length)}â€“${offset + orders.length}${
                       hasMore ? '+' : ''
                     }`
-                  : '—'}
+                  : 'â€”'}
                 {` ${t('admin.orders.of')} ${total}`}
               </div>
               <div className="flex items-center gap-2">
