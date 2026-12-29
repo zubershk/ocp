@@ -69,7 +69,7 @@ func pricingFromItemQ(q dbQuerier, item *models.MenuItem, size string, crustSlug
 	// Base price from the item (already in rupees; convert to paise).
 	basePaise := rounding(item.Price)
 
-	// Size variant — if the item has size pricing, use it; otherwise flat price.
+	// Size variant ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â if the item has size pricing, use it; otherwise flat price.
 	if item.PriceBySize != nil {
 		if v, ok := item.PriceBySize[size]; ok && v > 0 {
 			basePaise = rounding(v)
@@ -191,7 +191,7 @@ func NewPOSOrderService() *POSOrderService {
 }
 
 // NormalizePOSOrderType maps legacy values to the canonical set.
-// The only legacy value is 'pickup' → 'takeaway'.
+// The only legacy value is 'pickup' ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ 'takeaway'.
 // All other invalid inputs return an error.
 func NormalizePOSOrderType(t string) (string, error) {
 	switch NormalizeOrderType(t) {
@@ -356,13 +356,25 @@ func (s *POSOrderService) createOrderInternal(restaurantID int, outletID int, dr
 		tableNull = sql.NullInt64{Int64: int64(tableID), Valid: true}
 	}
 
+	// Resolve all lines and compute authoritative totals BEFORE inserting the
+	// order header, so no concurrent reader ever observes a zero-total order.
+	resolvedLines, err := resolveDraftLinesTx(tx, items, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	initialDiscount, initialTax, initialTotal, err := computeDraftTotalsTx(tx, resolvedLines, restaurantID,
+		draft.ContainerCharge, draft.TipAmount, draft.IsComplimentary)
+	if err != nil {
+		return nil, err
+	}
+	initialSubtotal := initialTotal - initialTax + initialDiscount
 	// Try new columns (039) first, fallback to legacy if migration not yet applied
 	var orderID int
 	err = tx.QueryRow(`
-		INSERT INTO orders (order_number, customer_name, customer_phone, order_type, address, landmark, payment_method, subtotal, delivery_fee, discount, total, status, source, restaurant_id, outlet_id, table_id, guest_count, container_charge, tip_amount, is_complimentary, advance_at, customer_snapshot, idempotency_key)
-		VALUES ($1, $2, $3, $4, $5, $6, '', 0, 0, 0, 0, 'draft', $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $17)
+		INSERT INTO orders (order_number, customer_name, customer_phone, order_type, address, landmark, payment_method, subtotal, delivery_fee, discount, tax_amount, total, status, source, restaurant_id, outlet_id, table_id, guest_count, container_charge, tip_amount, is_complimentary, advance_at, customer_snapshot, idempotency_key)
+		VALUES ($1, $2, $3, $4, $5, $6, '', $18, 0, $19, $20, $21, 'draft', $7, $8, $9, $10, $11, $12, $13, $14, $15, $16::jsonb, $17)
 		RETURNING id
-	`, orderNumber, customerName, customerPhone, normalizedType, address, locality, source, restaurantID, outletID, tableNull, guestCount, draft.ContainerCharge, draft.TipAmount, draft.IsComplimentary, advanceAt, string(customerSnapshot), idempotencyNull).Scan(&orderID)
+	`, orderNumber, customerName, customerPhone, normalizedType, address, locality, source, restaurantID, outletID, tableNull, guestCount, draft.ContainerCharge, draft.TipAmount, draft.IsComplimentary, advanceAt, string(customerSnapshot), idempotencyNull, paiseToRupees(initialSubtotal), paiseToRupees(initialDiscount), paiseToRupees(initialTax), paiseToRupees(initialTotal)).Scan(&orderID)
 	if err != nil {
 		if IsUniqueViolation(err, "uq_orders_idempotency_restaurant") && idempotencyNull.Valid {
 			// The failed INSERT aborted this transaction: look the winning
@@ -416,46 +428,21 @@ func (s *POSOrderService) createOrderInternal(restaurantID int, outletID int, dr
 		}
 	}
 
-	for _, item := range items {
-		unitPaise, size, crust, itemName, err := canonicalDraftLine(tx, item, restaurantID)
-		if err != nil {
-			return nil, err
-		}
-		addonsSnap, err := resolveAddonsSnapshot(tx, item, restaurantID)
-		if err != nil {
-			return nil, err
-		}
-		var addonPaise int64
-		for _, a := range addonsSnap {
-			if p, ok := a["price"]; ok {
-				if pf, ok := p.(float64); ok {
-					addonPaise += rounding(pf)
-				}
-			}
-		}
-		lineTotal := (unitPaise + addonPaise) * int64(item.Quantity)
-		optionsJSON, _ := json.Marshal(map[string]string{
-			"size":  size,
-			"crust": crust,
-		})
-		addonsJSON, _ := json.Marshal(addonsSnap)
-		if len(addonsJSON) == 0 {
-			addonsJSON = []byte("[]")
-		}
+	for _, item := range resolvedLines {
 		// Try addons_snapshot column (037), fallback if missing
-		_, err = tx.Exec(`
-			INSERT INTO order_items (order_id, menu_item_id, name, quantity, unit_price, options, subtotal, restaurant_id, addons_snapshot)
-			VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9::jsonb)
-		`, orderID, item.MenuItemID, itemName, item.Quantity,
-			paiseToRupees(unitPaise), string(optionsJSON),
-			paiseToRupees(lineTotal), restaurantID, string(addonsJSON))
+		_, err := tx.Exec(
+			`INSERT INTO order_items (order_id, menu_item_id, name, quantity, unit_price, options, subtotal, restaurant_id, addons_snapshot) ` +
+			`VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9::jsonb)`,
+			orderID, item.item.MenuItemID, item.itemName, item.item.Quantity,
+			paiseToRupees(item.unitPaise), string(item.optionsJSON),
+			paiseToRupees(item.lineTotal), restaurantID, string(item.addonsJSON))
 		if err != nil && strings.Contains(err.Error(), "addons_snapshot") {
-			_, err = tx.Exec(`
-				INSERT INTO order_items (order_id, menu_item_id, name, quantity, unit_price, options, subtotal, restaurant_id)
-				VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
-			`, orderID, item.MenuItemID, itemName, item.Quantity,
-				paiseToRupees(unitPaise), string(optionsJSON),
-				paiseToRupees(lineTotal), restaurantID)
+			_, err = tx.Exec(
+				`INSERT INTO order_items (order_id, menu_item_id, name, quantity, unit_price, options, subtotal, restaurant_id) ` +
+				`VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)`,
+				orderID, item.item.MenuItemID, item.itemName, item.item.Quantity,
+				paiseToRupees(item.unitPaise), string(item.optionsJSON),
+				paiseToRupees(item.lineTotal), restaurantID)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("order item insert failed: %w", err)
@@ -748,8 +735,8 @@ func ledgerDueTx(tx *sql.Tx, orderID int, totalRupees float64) (paidPaise, refun
 }
 
 // ConfirmOrder moves a draft/held order to confirmed. It is the explicit
-// transition that makes an order payable-completable: draft→completed
-// stays invalid, and confirmed→completed stays due-gated. Same-state or
+// transition that makes an order payable-completable: draftÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢completed
+// stays invalid, and confirmedÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢completed stays due-gated. Same-state or
 // terminal moves are rejected, never silently replayed.
 func (s *POSOrderService) ConfirmOrder(orderID, restaurantID, outletID int) error {
 	tx, err := database.DB.Begin()
@@ -851,7 +838,7 @@ func (s *POSOrderService) ResumeOrder(orderID, restaurantID, outletID int) error
 
 // CompleteOrder completes a confirmed order once its ledger balance is
 // fully paid (due == 0). Completed orders are terminal: no further
-// hold, payment, discount, or table change is possible. draft→completed
+// hold, payment, discount, or table change is possible. draftÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢completed
 // stays invalid; confirm first. The due is computed inside the order
 // lock so a concurrent payment cannot slip between check and update.
 func (s *POSOrderService) CompleteOrder(orderID, restaurantID, outletID int) error {
@@ -1070,9 +1057,9 @@ func (s *POSOrderService) GetPaymentLedger(orderID, restaurantID, outletID int) 
 //
 // Server-authoritative lifecycle, in strict order:
 //
-//	BEGIN → SELECT order FOR UPDATE → idempotency check → reload
-//	authoritative total+ledger → due → validate amount<=due → INSERT →
-//	recompute ledger → COMMIT.
+//	BEGIN ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ SELECT order FOR UPDATE ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ idempotency check ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ reload
+//	authoritative total+ledger ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ due ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ validate amount<=due ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ INSERT ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢
+//	recompute ledger ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ COMMIT.
 //
 // Idempotency is checked BEFORE overpay validation so a retried request
 // whose commit succeeded but whose response was lost returns the original
