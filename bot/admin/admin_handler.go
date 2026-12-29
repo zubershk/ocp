@@ -193,7 +193,7 @@ func getAdminUserByKey(key string) (*adminUserCtx, error) {
 	if err != nil {
 		return nil, err
 	}
-	// touch last_seen (throttled — see above)
+	// touch last_seen (throttled â€” see above)
 	_, _ = database.DB.Exec(`UPDATE admin_users SET last_seen_at=CURRENT_TIMESTAMP WHERE id=$1 AND (last_seen_at IS NULL OR last_seen_at < CURRENT_TIMESTAMP - INTERVAL '1 minute')`, legacy.ID)
 	return &legacy, nil
 }
@@ -229,12 +229,12 @@ func auditLog(c *gin.Context, action, target string, details interface{}) {
 		orgID = 1 // bootstrap org until every caller carries tenant context
 	}
 	if adminID != nil && *adminID > 0 {
-		// Real DB-backed admin user — admin_user_id has a FK to admin_users(id).
+		// Real DB-backed admin user â€” admin_user_id has a FK to admin_users(id).
 		_, _ = database.DB.Exec(`INSERT INTO admin_audit_log (admin_user_id, admin_name, action, target, details, ip, organization_id) VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7)`, *adminID, adminName, action, target, string(b), ip, orgID)
 	} else {
 		// Env owner (adminUserCtx.ID == 0) or no user context. Writing id=0
 		// would violate the FK to admin_users(id) and silently drop EVERY
-		// audit entry — omit the column entirely for these callers.
+		// audit entry â€” omit the column entirely for these callers.
 		_, _ = database.DB.Exec(`INSERT INTO admin_audit_log (admin_name, action, target, details, ip, organization_id) VALUES ($1,$2,$3,$4::jsonb,$5,$6)`, adminName, action, target, string(b), ip, orgID)
 	}
 }
@@ -287,10 +287,10 @@ func (h *AdminHandler) RequireAdminKey() gin.HandlerFunc {
 		}
 
 		apiKey := c.GetHeader("X-Admin-Key")
-		// Query param removed for SaaS — header only to avoid log leakage
+		// Query param removed for SaaS â€” header only to avoid log leakage
 		if apiKey == "" {
 			h.failedAuth.record(ip)
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized — X-Admin-Key header required"})
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized â€” X-Admin-Key header required"})
 			c.Abort()
 			return
 		}
@@ -301,7 +301,7 @@ func (h *AdminHandler) RequireAdminKey() gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		// Fallback to env owner (legacy single-tenant) — constant-time compare to prevent timing attacks
+		// Fallback to env owner (legacy single-tenant) â€” constant-time compare to prevent timing attacks
 		if h.config.BotAdminKey != "" && subtle.ConstantTimeCompare([]byte(apiKey), []byte(h.config.BotAdminKey)) == 1 {
 			c.Set("adminUser", &adminUserCtx{ID: 0, Name: "env_owner", Role: "owner"})
 			c.Set("adminRole", "owner")
@@ -317,7 +317,7 @@ func (h *AdminHandler) RequireAdminKey() gin.HandlerFunc {
 		}
 		if !allowed {
 			c.Header("Retry-After", strconv.Itoa(int(h.failedAuth.window.Seconds())))
-			c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many failed login attempts — please slow down"})
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": "too many failed login attempts â€” please slow down"})
 			c.Abort()
 			return
 		}
@@ -342,7 +342,7 @@ func (h *AdminHandler) RequireRole(roles ...string) gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden — requires " + strings.Join(roles, "/")})
+		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden â€” requires " + strings.Join(roles, "/")})
 		c.Abort()
 	}
 }
@@ -669,7 +669,7 @@ func (h *AdminHandler) BroadcastSend(c *gin.Context) {
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		if strings.Contains(err.Error(), "request body too large") {
-			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "request too large — image must be under ~5MB"})
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "request too large â€” image must be under ~5MB"})
 			return
 		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": safeError(err)})
@@ -774,7 +774,7 @@ func (h *AdminHandler) BroadcastSend(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"success": success, "failed": failed, "results": results})
 }
 
-// BroadcastJobStatus handles GET /admin/broadcast/jobs/:id — poll an async job.
+// BroadcastJobStatus handles GET /admin/broadcast/jobs/:id â€” poll an async job.
 func (h *AdminHandler) BroadcastJobStatus(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
@@ -951,7 +951,7 @@ func (h *AdminHandler) GetMenu(c *gin.Context) {
 		return
 	}
 
-	// One bulk query + one batched options query, then group in Go — instead
+	// One bulk query + one batched options query, then group in Go â€” instead
 	// of the old 1+2*categories query N+1 that every open admin tab polled.
 	allItems, err := h.menuService.GetAllMenuItemsWithOptionsFor(rid)
 	if err != nil {
@@ -1200,7 +1200,7 @@ func (h *AdminHandler) UpdateMenuItem(c *gin.Context) {
 	if req.NoCrust != nil {
 		noCrust = *req.NoCrust
 	}
-	// price variants — keep existing if not provided; BuildPriceBySize will handle nil vs 0
+	// price variants â€” keep existing if not provided; BuildPriceBySize will handle nil vs 0
 	var pr, pm, pl *float64
 	if req.PriceRegular != nil {
 		pr = req.PriceRegular
@@ -1273,7 +1273,7 @@ func (h *AdminHandler) DeleteMenuItem(c *gin.Context) {
 	}
 
 	rid := services.ResolveRestaurant(c.GetInt("restaurantID"))
-	// A menu item that is part of a combo cannot be deleted — the
+	// A menu item that is part of a combo cannot be deleted â€” the
 	// combo_items FK is RESTRICT on purpose so bundles are never
 	// silently emptied. Report it clearly instead of surfacing a
 	// raw foreign-key error as "internal error".
@@ -1405,7 +1405,7 @@ func (h *AdminHandler) CreateCategory(c *gin.Context) {
 	c.JSON(http.StatusCreated, cat)
 }
 
-// UploadImage handles POST /admin/upload — strict tenant-only.
+// UploadImage handles POST /admin/upload â€” strict tenant-only.
 func (h *AdminHandler) UploadImage(c *gin.Context) {
 	rid, _, errStrict := services.RequireTenant(c)
 	if errStrict != nil {
@@ -1419,7 +1419,7 @@ func (h *AdminHandler) UploadImage(c *gin.Context) {
 	}
 	defer file.Close()
 	if header.Size > 5<<20 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "image too large — max 5MB"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "image too large â€” max 5MB"})
 		return
 	}
 	// sniff type
@@ -1581,6 +1581,17 @@ func (h *AdminHandler) GetOrders(c *gin.Context) {
 		}
 	}
 
+	// Attach has_payments so the admin UI can hide Cancel on paid orders
+	// (backend CancelOrder rejects them with ErrOrderHasPayments).
+	raw := make([]map[string]interface{}, 0, len(orders))
+	orderBytes, err := json.Marshal(orders)
+	if err == nil {
+		if err := json.Unmarshal(orderBytes, &raw); err == nil {
+			decorateOrderPaymentFlags(raw)
+			c.JSON(http.StatusOK, raw)
+			return
+		}
+	}
 	c.JSON(http.StatusOK, orders)
 }
 
@@ -1696,7 +1707,7 @@ func (h *AdminHandler) CreatePOSOrder(c *gin.Context) {
 		role := c.GetString("adminRole")
 		orgID := c.GetInt("orgID")
 		if role != "owner" && !h.hasPermissions(orgID, role, []string{"pos.apply_discount"}) {
-			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden — complimentary requires pos.apply_discount"})
+			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden â€” complimentary requires pos.apply_discount"})
 			return
 		}
 		if !services.LoadPOSConfigFor(restaurantID).Features.Complimentary {
@@ -1858,7 +1869,7 @@ func (h *AdminHandler) ResumePOSOrder(c *gin.Context) {
 }
 
 // ConfirmPOSOrder moves a draft/held POS order to confirmed.
-// draft→completed stays invalid; confirm first, then complete when due==0.
+// draftâ†’completed stays invalid; confirm first, then complete when due==0.
 // Confirm and payment stay separate: TakePayment never confirms.
 func (h *AdminHandler) ConfirmPOSOrder(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
@@ -1897,7 +1908,7 @@ func (h *AdminHandler) ListHeldPOSOrders(c *gin.Context) {
 
 // CompletePOSOrder completes a fully-paid POS order.
 // Rejects terminal states and any order with outstanding due.
-// Only confirmed→completed is allowed; draft must confirm first.
+// Only confirmedâ†’completed is allowed; draft must confirm first.
 func (h *AdminHandler) CompletePOSOrder(c *gin.Context) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
@@ -2055,7 +2066,7 @@ func (h *AdminHandler) GetPOSOrderTables(c *gin.Context) {
 }
 
 // AssignTableToOrder assigns a table to a POS order.
-// Route: PATCH /pos/tables/:id — :id is the table; the order arrives
+// Route: PATCH /pos/tables/:id â€” :id is the table; the order arrives
 // in the JSON body. (The route carries no :order_id/:table_id params,
 // so reading them there always 400'd; body + :id is the contract.)
 func (h *AdminHandler) AssignTableToOrder(c *gin.Context) {
@@ -2099,7 +2110,7 @@ func (h *AdminHandler) GetPOSDiscounts(c *gin.Context) {
 }
 
 // ApplyPOSDiscount applies a discount to a POS order.
-// Route: POST /pos/discounts — both IDs arrive in the JSON body.
+// Route: POST /pos/discounts â€” both IDs arrive in the JSON body.
 func (h *AdminHandler) ApplyPOSDiscount(c *gin.Context) {
 	var req struct {
 		OrderID    int `json:"order_id"`
@@ -2118,7 +2129,7 @@ func (h *AdminHandler) ApplyPOSDiscount(c *gin.Context) {
 }
 
 // RemovePOSDiscount removes a discount from a POS order.
-// Route: DELETE /pos/discounts/:id — :id is the order ID.
+// Route: DELETE /pos/discounts/:id â€” :id is the order ID.
 func (h *AdminHandler) RemovePOSDiscount(c *gin.Context) {
 	orderID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
@@ -2138,7 +2149,7 @@ func (h *AdminHandler) RemovePOSDiscount(c *gin.Context) {
 // always recalculate server-side via RecalculateOrderTotals, so a forged
 // browser request cannot submit a cheaper total.
 func (h *AdminHandler) CalculatePOSPrice(c *gin.Context) {
-	// Route: GET /pos/price?item_id=.. — the route carries no :item_id
+	// Route: GET /pos/price?item_id=.. â€” the route carries no :item_id
 	// param, so the ID comes from the query string like every other
 	// filter on this endpoint.
 	idStr := c.Param("item_id")
@@ -2169,7 +2180,7 @@ func (h *AdminHandler) CalculatePOSPrice(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"price_breakdown": br, "advisory_only": true})
 }
 
-// POS Config — admin-configurable foundation (restaurant-level, outlet override ready via ResolvePOSConfig)
+// POS Config â€” admin-configurable foundation (restaurant-level, outlet override ready via ResolvePOSConfig)
 func (h *AdminHandler) GetPOSConfig(c *gin.Context) {
 	rid := services.ResolveRestaurant(c.GetInt("restaurantID"))
 	outletID := c.GetInt("outletID")
@@ -2196,7 +2207,7 @@ func (h *AdminHandler) UpdatePOSConfig(c *gin.Context) {
 }
 
 // ============================================================
-// Printer Configuration — per-restaurant, stored in site_settings
+// Printer Configuration â€” per-restaurant, stored in site_settings
 // key 'printer_config'. Supports none | usb | network | web | browser.
 // ============================================================
 
@@ -2554,7 +2565,7 @@ func (h *AdminHandler) DeleteCombo(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true, "message": "combo deleted"})
 }
 
-// Live chat — SaaS bot dashboard
+// Live chat â€” SaaS bot dashboard
 
 func (h *AdminHandler) ListConversations(c *gin.Context) {
 	limit := 50
@@ -2744,7 +2755,7 @@ func (h *AdminHandler) RotateAdminKey(c *gin.Context) {
 	}
 	ctx, isCtx := u.(*adminUserCtx)
 	if !isCtx || ctx.ID == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "env master key cannot be rotated via API — update BOT_ADMIN_KEY and restart"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "env master key cannot be rotated via API â€” update BOT_ADMIN_KEY and restart"})
 		return
 	}
 	newKey, err := generateAdminKey() // high-entropy hex
@@ -2762,7 +2773,7 @@ func (h *AdminHandler) RotateAdminKey(c *gin.Context) {
 		return
 	}
 	auditLog(c, "admin_key_rotated", "self", map[string]interface{}{"user_id": ctx.ID})
-	c.JSON(http.StatusOK, gin.H{"key": newKey, "warning": "save this key now — it will not be shown again"})
+	c.JSON(http.StatusOK, gin.H{"key": newKey, "warning": "save this key now â€” it will not be shown again"})
 }
 
 func (h *AdminHandler) CreateAdminUser(c *gin.Context) {
@@ -3348,7 +3359,7 @@ func (h *AdminHandler) UpdateConfigAdmin(c *gin.Context) {
 type stringSlice []string
 
 func (s *stringSlice) Scan(src interface{}) error {
-	// pq array comes as string like "{a,b}" — parse
+	// pq array comes as string like "{a,b}" â€” parse
 	if src == nil {
 		*s = []string{}
 		return nil
@@ -3440,7 +3451,7 @@ func cleanPhoneParam(phone string) string {
 // Bot Message Templates (configurable WhatsApp responses)
 // ------------------------------------------------------------------
 
-// BotMessageService is a lazy accessor — initialized once in main.go.
+// BotMessageService is a lazy accessor â€” initialized once in main.go.
 var botMsgSvc *services.BotMessageService
 
 func SetBotMessageService(svc *services.BotMessageService) {
