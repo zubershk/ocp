@@ -74,8 +74,15 @@ jobs:
             Write-Output "packaged app healthy (pid $($proc.Id))"
           } catch {
             Write-Output "SMOKE FAILURE: $_"
-            $log = Join-Path $env:APPDATA 'OCP\logs\app.log'
-            if (Test-Path $log) { Write-Output '--- app.log (tail) ---'; Get-Content $log -Tail 80 }
+            # Electron userData follows package.json name ("frontend"), but check
+            # the legacy OCP path too so older builds still surface diagnostics.
+            $logs = @(
+              (Join-Path $env:APPDATA 'frontend\logs\app.log'),
+              (Join-Path $env:APPDATA 'OCP\logs\app.log')
+            )
+            foreach ($log in $logs) {
+              if (Test-Path $log) { Write-Output "--- $log (tail) ---"; Get-Content $log -Tail 80 }
+            }
             throw
           } finally {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
