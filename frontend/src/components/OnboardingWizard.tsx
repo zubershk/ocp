@@ -16,7 +16,6 @@ const steps = [
   { id: 'welcome', label: 'Welcome' },
   { id: 'contact', label: 'Contact' },
   { id: 'hours', label: 'Hours' },
-  { id: 'whatsapp', label: 'WhatsApp' },
   { id: 'done', label: 'Done' },
 ];
 
@@ -210,49 +209,8 @@ export default function OnboardingWizard({ phone, onComplete }: Props) {
               </div>
             )}
 
-            {/* Step: WhatsApp */}
-            {step === 3 && (
-              <div className="animate-fade-up">
-                <div className="w-12 h-12 rounded-2xl bg-brand-50 border border-brand-100 flex items-center justify-center mb-5">
-                  <MessageSquare size={20} className="text-brand-600" />
-                </div>
-                <h2 className="font-heading font-bold text-2xl text-zinc-900">WhatsApp Connection</h2>
-                <p className="text-zinc-500 mt-1 text-sm">Connect WhatsApp so customers can order via message.</p>
-
-                <div className="mt-8 bg-stone-50 border border-zinc-500 rounded-2xl p-6">
-                  <h3 className="font-semibold text-zinc-900 text-sm mb-3">How it works</h3>
-                  <ol className="space-y-3 text-sm text-zinc-600">
-                    <li className="flex gap-3">
-                      <span className="w-6 h-6 rounded-lg bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center shrink-0">1</span>
-                      <span>Open Evolution GO at <code className="bg-white px-1.5 py-0.5 rounded text-xs border border-zinc-500">http://localhost:8080</code></span>
-                    </li>
-                    <li className="flex gap-3">
-                      <span className="w-6 h-6 rounded-lg bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center shrink-0">2</span>
-                      <span>Create an instance named <code className="bg-white px-1.5 py-0.5 rounded text-xs border border-zinc-500">OCP</code></span>
-                    </li>
-                    <li className="flex gap-3">
-                      <span className="w-6 h-6 rounded-lg bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center shrink-0">3</span>
-                      <span>Scan the QR code with WhatsApp on your phone</span>
-                    </li>
-                    <li className="flex gap-3">
-                      <span className="w-6 h-6 rounded-lg bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center shrink-0">4</span>
-                      <span>Set the webhook URL to <code className="bg-white px-1.5 py-0.5 rounded text-xs border border-zinc-500">http://YOUR_SERVER:8090/webhook/evolution</code></span>
-                    </li>
-                  </ol>
-                </div>
-
-                <div className="mt-4 flex items-start gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200">
-                  <Zap size={14} className="text-amber-600 mt-0.5 shrink-0" />
-                  <p className="text-xs text-amber-700">
-                    You can skip this for now and set it up later from the admin Settings page.
-                    Orders will work on the website immediately.
-                  </p>
-                </div>
-              </div>
-            )}
-
             {/* Step: Done */}
-            {step === 4 && (
+            {step === 3 && (
               <div className="text-center animate-fade-up">
                 <div className="w-16 h-16 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center mx-auto mb-6">
                   <CheckCircle2 size={28} className="text-emerald-600" />
@@ -297,7 +255,7 @@ export default function OnboardingWizard({ phone, onComplete }: Props) {
         </div>
 
         {/* Footer nav */}
-        {step > 0 && step < 4 && (
+        {step > 0 && step < 3 && (
           <div className="border-t border-stone-200 bg-white sticky bottom-0">
             <div className="max-w-2xl mx-auto px-5 py-4 flex items-center justify-between">
               <button

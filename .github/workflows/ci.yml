@@ -169,6 +169,40 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # ── Evolution GO standalone test ──
+  evolution-go-standalone:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: "1.27.5"
+      - name: Build evolution-go (CGO_ENABLED=0)
+        working-directory: evolution-go
+        run: CGO_ENABLED=0 go build -ldflags="-s -w" -o evolution-go ./cmd/evolution-go
+      - name: Test standalone startup (no PostgreSQL)
+        env:
+          OCP_DESKTOP_STANDALONE: "1"
+          OCP_EVOLUTION_DATA_DIR: /tmp/ocp-evo-test
+          GLOBAL_API_KEY: test-key-123
+          SERVER_PORT: "18080"
+          DATABASE_SAVE_MESSAGES: "true"
+        run: |
+          mkdir -p /tmp/ocp-evo-test
+          timeout 15s ./evolution-go &
+          PID=$!
+          sleep 3
+          curl -sf http://127.0.0.1:18080/health || { echo "health check failed"; kill $PID; exit 1; }
+          # Test instance creation
+          curl -sf -X POST -H "apikey: test-key-123" -H "Content-Type: application/json" \
+            -d '{"name":"OCP","token":"test-token"}' \
+            http://127.0.0.1:18080/instance/create
+          curl -sf -H "apikey: test-token" http://127.0.0.1:18080/instance/qr
+          kill $PID
+          echo "Standalone smoke test passed"
+
   # ── Campaign runner ──
   campaign:
     runs-on: ubuntu-latest
@@ -234,6 +268,9 @@ jobs:
       - name: Install frontend deps
         working-directory: frontend
         run: npm ci --ignore-scripts
+      - name: Check Electron main syntax
+        working-directory: frontend
+        run: node --check electron/main.cjs
       - name: Check Electron IPC parity
         working-directory: frontend
         run: node ../scripts/check-electron-ipc.mjs
@@ -257,6 +294,28 @@ jobs:
           if (-not (Test-Path dist/index.html)) { throw "desktop dist missing" }
           if (-not (Test-Path electron/main.cjs)) { throw "electron main missing" }
           if (-not (Test-Path electron/preload.cjs)) { throw "preload missing" }
+      # Silent CI guards for desktop WhatsApp (R7)
+      - name: Silent guard — no chai2010/webp in evolution-go
+        run: |
+          if go list -deps -m -f '{{.Path}}' ./evolution-go/... 2>/dev/null | grep -q chai2010/webp; then
+            echo "ERROR: chai2010/webp found in evolution-go dependencies"
+            exit 1
+          fi
+          echo "OK: no chai2010/webp"
+      - name: Silent guard — OCP_DESKTOP_STANDALONE only in desktop code
+        run: |
+          if grep -r "OCP_DESKTOP_STANDALONE=1" --include="*.go" --include="*.cjs" --include="*.tsx" --exclude-dir=evolution-go --exclude-dir=frontend/electron; then
+            echo "ERROR: OCP_DESKTOP_STANDALONE=1 found outside desktop code"
+            exit 1
+          fi
+          echo "OK: OCP_DESKTOP_STANDALONE=1 only in desktop code"
+      - name: Silent guard — no renderer external localhost:8080 links
+        run: |
+          if grep -r "openExternal.*8080\|window.open.*8080" --include="*.tsx" frontend/src; then
+            echo "ERROR: Renderer opens external localhost:8080"
+            exit 1
+          fi
+          echo "OK: no renderer external localhost:8080"
 
   # ── Infrastructure / deployment config ──
   infra-config:

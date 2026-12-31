@@ -22,4 +22,22 @@ contextBridge.exposeInMainWorld('electron', {
   printReceipt: (html, options) => ipcRenderer.invoke('print-receipt', html, options),
   backupData: () => ipcRenderer.invoke('backup-data'),
   restoreData: () => ipcRenderer.invoke('restore-data'),
+  // WhatsApp management (in-app, no external browser)
+  whatsapp: {
+    getStatus: () => ipcRenderer.invoke('whatsapp:getStatus'),
+    getQr: () => ipcRenderer.invoke('whatsapp:getQr'),
+    pair: (phoneNumber) => ipcRenderer.invoke('whatsapp:pair', phoneNumber),
+    connect: () => ipcRenderer.invoke('whatsapp:connect'),
+    disconnect: () => ipcRenderer.invoke('whatsapp:disconnect'),
+    reconnect: () => ipcRenderer.invoke('whatsapp:reconnect'),
+    logout: () => ipcRenderer.invoke('whatsapp:logout'),
+    forceReconnect: () => ipcRenderer.invoke('whatsapp:forceReconnect'),
+    deleteInstance: () => ipcRenderer.invoke('whatsapp:deleteInstance'),
+    restartGateway: () => ipcRenderer.invoke('whatsapp:restartGateway'),
+    onStatusChanged: (callback) => {
+      const handler = (_e, status) => callback(status);
+      ipcRenderer.on('whatsapp:status-changed', handler);
+      return () => ipcRenderer.removeListener('whatsapp:status-changed', handler);
+    },
+  },
 });

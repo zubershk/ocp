@@ -146,10 +146,22 @@ jobs:
           mkdir -p ../frontend/electron/resources/bot
           CGO_ENABLED=0 go build -ldflags="-s -w" -o ../frontend/electron/resources/bot/bot-ocp .
 
-      # Evolution GO (WhatsApp gateway) is optional and disabled by default
-      # (OCP_ENABLE_WHATSAPP). It uses chai2010/webp which needs CGO and does
-      # not cross-compile, so it is not bundled in desktop builds. Users who
-      # need WhatsApp can run Evolution GO separately.
+      # Build Evolution GO (WhatsApp gateway) for desktop — CGO_ENABLED=0 now possible
+      # with nativewebp + SQLite. Bundled for zero-external desktop WhatsApp.
+      - name: Build evolution-go (Windows)
+        if: runner.os == 'Windows'
+        working-directory: evolution-go
+        run: |
+          New-Item -ItemType Directory -Force -Path ../frontend/electron/resources/evolution-go | Out-Null
+          $env:CGO_ENABLED = "0"
+          go build -ldflags="-s -w" -o ../frontend/electron/resources/evolution-go/evolution-go.exe ./cmd/evolution-go
+
+      - name: Build evolution-go (macOS/Linux)
+        if: runner.os != 'Windows'
+        working-directory: evolution-go
+        run: |
+          mkdir -p ../frontend/electron/resources/evolution-go
+          CGO_ENABLED=0 go build -ldflags="-s -w" -o ../frontend/electron/resources/evolution-go/evolution-go ./cmd/evolution-go
 
       - name: Install frontend deps
         working-directory: frontend

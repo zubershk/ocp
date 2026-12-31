@@ -86,6 +86,10 @@
       {
         "from": "dist",
         "to": "frontend-dist"
+      },
+      {
+        "from": "electron/resources/evolution-go",
+        "to": "evolution-go"
       }
     ],
     "win": {

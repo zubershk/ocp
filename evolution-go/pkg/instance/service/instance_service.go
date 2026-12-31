@@ -589,7 +589,12 @@ func (i instances) Info(instanceId string) (*instance_model.Instance, error) {
 func (i instances) Delete(id string) error {
 	instance, err := i.instanceRepository.GetInstanceByID(id)
 	if err != nil {
-		return err
+		// Accept the human-readable name (e.g. OCP) too - the desktop IPC
+		// deletes by the stable instance name, not the UUID.
+		instance, err = i.instanceRepository.GetInstanceByName(id)
+		if err != nil {
+			return err
+		}
 	}
 
 	if i.clientPointer[instance.Id] != nil && i.clientPointer[instance.Id].IsConnected() {
@@ -612,7 +617,7 @@ func (i instances) Delete(id string) error {
 		i.loggerWrapper.GetLogger(instance.Id).LogWarn("[%s] Failed to clear instance cache: %v", instance.Id, err)
 	}
 
-	err = i.instanceRepository.Delete(id)
+	err = i.instanceRepository.Delete(instance.Id)
 	if err != nil {
 		return err
 	}
@@ -684,11 +689,15 @@ func (i instances) SetProxyFromStruct(id string, data *SetProxyStruct) error {
 func (i instances) RemoveProxy(id string) error {
 	instance, err := i.instanceRepository.GetInstanceByID(id)
 	if err != nil {
-		return err
+		// Accept the human-readable name (e.g. OCP) too - the desktop IPC
+		// deletes by the stable instance name, not the UUID.
+		instance, err = i.instanceRepository.GetInstanceByName(id)
+		if err != nil {
+			return err
+		}
 	}
 
 	instance.Proxy = ""
-
 	err = i.instanceRepository.Update(instance)
 	if err != nil {
 		return err

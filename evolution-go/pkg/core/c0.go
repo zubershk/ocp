@@ -80,6 +80,10 @@ func _gy4(c byte) byte {
 	return 0
 }
 
+func standaloneMode() bool {
+	return os.Getenv("OCP_DESKTOP_STANDALONE") == "1"
+}
+
 var _3t = &http.Client{Timeout: 10 * time.Second}
 
 func _4crw(body []byte, secret string) string {
@@ -458,6 +462,18 @@ func InitializeRuntime(_b56, _64, _pl87 string) *RuntimeContext {
 	}
 	rc._z14 = id
 
+	// OCP Desktop standalone: purely local license activation. Never consult the
+	// remote licensing server or start heartbeat/deactivation egress.
+	if standaloneMode() && rc._pl87 != "" {
+		rc._kni = rc._pl87
+		rc._s6a = sha256.Sum256([]byte(rc._kni + rc._z14))
+		rc._txz.Store(true)
+		ActivateIntegrity(rc)
+		_rs.Store(rc)
+		fmt.Println("  ✓ Standalone local license activated (OCP_DESKTOP_STANDALONE=1)")
+		return rc
+	}
+
 	rd, err := _2s()
 	if err == nil && rd.APIKey != "" {
 		rc._kni = rd.APIKey
@@ -675,6 +691,17 @@ func GateMiddleware(rc *RuntimeContext) gin.HandlerFunc {
 }
 
 func LicenseRoutes(eng *gin.Engine, rc *RuntimeContext) {
+	if standaloneMode() {
+		// No license-server routes in standalone mode: only /license/status.
+		eng.GET("/license/status", func(c *gin.Context) {
+			c.JSON(http.StatusOK, gin.H{
+				"status":      "active",
+				"standalone":  true,
+				"instance_id": rc._z14,
+			})
+		})
+		return
+	}
 	lic := eng.Group("/license")
 	{
 		lic.GET("/status", func(c *gin.Context) {
@@ -837,6 +864,9 @@ func LicenseRoutes(eng *gin.Engine, rc *RuntimeContext) {
 }
 
 func StartHeartbeat(ctx context.Context, rc *RuntimeContext, startTime time.Time) {
+	if standaloneMode() {
+		return // No remote heartbeat in standalone mode.
+	}
 	go func() {
 		ticker := time.NewTicker(hbInterval)
 		defer ticker.Stop()
@@ -859,7 +889,7 @@ func StartHeartbeat(ctx context.Context, rc *RuntimeContext, startTime time.Time
 }
 
 func Shutdown(rc *RuntimeContext) {
-	if rc == nil || rc._kni == "" {
+	if standaloneMode() || rc == nil || rc._kni == "" {
 		return
 	}
 	_wj(rc)

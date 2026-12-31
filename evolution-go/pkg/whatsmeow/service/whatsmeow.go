@@ -92,6 +92,7 @@ type whatsmeowService struct {
 	websocketProducer  producer_interfaces.Producer
 	sqliteDB           *sql.DB
 	exPath             string
+	dataDir            string
 	mediaStorage       storage_interfaces.MediaStorage
 	processedMessages  *cache.Cache
 	natsProducer       producer_interfaces.Producer
@@ -321,14 +322,14 @@ func (w whatsmeowService) StartClient(cd *ClientData) {
 		if w.config.PostgresAuthDB != "" {
 			container, err = sqlstore.New(context.Background(), "postgres", w.config.PostgresAuthDB, dbLog)
 		} else {
-			dsn := fmt.Sprintf("file:%s/dbdata/main.db?_pragma=foreign_keys(1)&_busy_timeout=5000&cache=shared&mode=rwc&_journal_mode=WAL", w.exPath)
+			dsn := fmt.Sprintf("file:%s/main.db?_pragma=foreign_keys(1)&_busy_timeout=5000&cache=shared&mode=rwc&_journal_mode=WAL", w.dataDir)
 			container, err = sqlstore.New(context.Background(), "sqlite", dsn, dbLog)
 		}
 	} else {
 		if w.config.PostgresAuthDB != "" {
 			container, err = sqlstore.New(context.Background(), "postgres", w.config.PostgresAuthDB, nil)
 		} else {
-			dsn := fmt.Sprintf("file:%s/dbdata/main.db?_pragma=foreign_keys(1)&_busy_timeout=5000&cache=shared&mode=rwc&_journal_mode=WAL", w.exPath)
+			dsn := fmt.Sprintf("file:%s/main.db?_pragma=foreign_keys(1)&_busy_timeout=5000&cache=shared&mode=rwc&_journal_mode=WAL", w.dataDir)
 			container, err = sqlstore.New(context.Background(), "sqlite", dsn, nil)
 		}
 	}
@@ -2796,6 +2797,7 @@ func NewWhatsmeowService(
 	websocketProducer producer_interfaces.Producer,
 	sqliteDB *sql.DB,
 	exPath string,
+	dataDir string,
 	mediaStorage storage_interfaces.MediaStorage,
 	natsProducer producer_interfaces.Producer,
 	loggerWrapper *logger_wrapper.LoggerManager,
@@ -2819,6 +2821,7 @@ func NewWhatsmeowService(
 		websocketProducer:  websocketProducer,
 		sqliteDB:           sqliteDB,
 		exPath:             exPath,
+		dataDir:            dataDir,
 		mediaStorage:       mediaStorage,
 		processedMessages:  cache.New(30*time.Minute, 1*time.Hour),
 		natsProducer:       natsProducer,

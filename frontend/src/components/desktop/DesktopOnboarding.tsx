@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Store, MapPin, Phone, Wallet, Printer, CheckCircle2, ArrowRight, ArrowLeft,
-  ChefHat, ShieldCheck, AlertCircle, MessageCircle,
+  ChefHat, ShieldCheck, AlertCircle,
 } from 'lucide-react';
 import { adminFetch } from '../../services/api';
 import { DEFAULT_POS_CONFIG, type POSConfig } from '../../config/posDefaults';
+import { WhatsAppStep } from './WhatsAppStep';
 
 /**
  * Desktop-only first-run setup wizard.
@@ -439,30 +440,10 @@ export default function DesktopOnboarding({ onComplete, initialStepId }: { onCom
         );
       case 5:
         return (
-          <div>
-            <div className="flex items-center gap-3 mb-1">
-              <MessageCircle size={20} className="text-brand-600" />
-              <h2 className="font-heading font-bold text-2xl text-zinc-900">WhatsApp (optional)</h2>
-            </div>
-            <p className="text-sm text-zinc-600">
-              Connect a WhatsApp number to take orders and send updates from WhatsApp.
-              You can skip this now and connect later from the WhatsApp manager.
-            </p>
-            <div className="mt-6 space-y-3">
-              <button
-                type="button"
-                className={btnPrimary}
-                onClick={() => {
-                  const el = (window as unknown as { electron?: { openExternal?: (url: string) => void } }).electron;
-                  if (el?.openExternal) el.openExternal('http://localhost:8080');
-                  else window.open('http://localhost:8080', '_blank');
-                }}
-              >
-                <MessageCircle size={16} /> Open WhatsApp manager
-              </button>
-              <p className="text-xs text-zinc-500">Scan the QR code in the manager to pair your number. If the WhatsApp gateway is running, it opens at localhost:8080.</p>
-            </div>
-          </div>
+          <WhatsAppStep
+            onComplete={() => next()}
+            onSkip={() => next()}
+          />
         );
       case 6:
         return (

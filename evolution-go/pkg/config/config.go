@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -12,9 +13,45 @@ import (
 	"github.com/gomessguii/logger"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	_ "modernc.org/sqlite"
 
 	config_env "github.com/evolution-foundation/evolution-go/pkg/config/env"
 )
+
+const (
+	// EnvStandaloneMode gates all OCP Desktop standalone-only behavior.
+	EnvStandaloneMode = "OCP_DESKTOP_STANDALONE"
+	// EnvEvolutionDataDir is the writable directory for standalone SQLite DBs.
+	EnvEvolutionDataDir = "OCP_EVOLUTION_DATA_DIR"
+	// EnvEvolutionDBPath overrides the standalone SQLite DB path directly.
+	EnvEvolutionDBPath = "OCP_EVOLUTION_DB_PATH"
+
+	sqlitePragmas = "_pragma=foreign_keys(1)&_busy_timeout=3000"
+)
+
+func StandaloneMode() bool {
+	return os.Getenv(EnvStandaloneMode) == "1"
+}
+
+// standaloneSQLiteDSN resolves the pure-Go SQLite DSN for a standalone DB file.
+// OCP_EVOLUTION_DB_PATH takes precedence when set; otherwise the DB lives inside
+// OCP_EVOLUTION_DATA_DIR (defaulting to ./dbdata only when neither is set).
+func standaloneSQLiteDSN(fileName string) string {
+	var dbPath string
+	if p := strings.TrimSpace(os.Getenv(EnvEvolutionDBPath)); p != "" {
+		dbPath = p
+	} else {
+		dir := strings.TrimSpace(os.Getenv(EnvEvolutionDataDir))
+		if dir == "" {
+			dir = "./dbdata"
+		}
+		if err := os.MkdirAll(dir, 0751); err != nil {
+			logger.LogWarn("[CONFIG] could not create standalone data dir %q: %v", dir, err)
+		}
+		dbPath = filepath.Join(dir, fileName)
+	}
+	return "file:" + dbPath + "?" + sqlitePragmas
+}
 
 type Config struct {
 	PostgresAuthDB       string
@@ -142,6 +179,24 @@ func extractDBNameAndAdminDSN(dsn string) (string, string, error) {
 }
 
 func (c *Config) CreateUsersDB() (*gorm.DB, error) {
+	if StandaloneMode() {
+		dsn := standaloneSQLiteDSN("evolution.db")
+		logger.LogInfo("[CONFIG] Standalone mode: using pure-Go SQLite for users DB: %s", dsn)
+		db, err := gorm.Open(openModerncSQLite(dsn), &gorm.Config{})
+		if err != nil {
+			return nil, fmt.Errorf("failed to open standalone SQLite users DB: %w", err)
+		}
+		sqlDB, err := db.DB()
+		if err != nil {
+			return nil, fmt.Errorf("erro ao obter sql.DB do GORM: %v", err)
+		}
+		// SQLite is single-writer; cap open connections to reduce lock contention.
+		sqlDB.SetMaxOpenConns(1)
+		sqlDB.SetMaxIdleConns(1)
+		sqlDB.SetConnMaxLifetime(30 * time.Minute)
+		return db, nil
+	}
+
 	logger.LogDebug("Connecting to database on: %s", c.postgresUsersDB)
 
 	dbDSN := c.postgresUsersDB
@@ -185,6 +240,23 @@ func (c *Config) CreateUsersDB() (*gorm.DB, error) {
 }
 
 func (c *Config) CreateAuthDB() (*sql.DB, error) {
+	if StandaloneMode() {
+		dsn := standaloneSQLiteDSN("auth.db")
+		logger.LogInfo("[CONFIG] Standalone mode: using pure-Go SQLite for auth DB: %s", dsn)
+		db, err := sql.Open("sqlite", dsn)
+		if err != nil {
+			return nil, fmt.Errorf("failed to open standalone SQLite auth DB: %w", err)
+		}
+		db.SetMaxOpenConns(1)
+		db.SetMaxIdleConns(1)
+		db.SetConnMaxLifetime(30 * time.Minute)
+		if err := db.Ping(); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("erro ao testar conexão SQLite AUTH standalone: %v", err)
+		}
+		return db, nil
+	}
+
 	dbDSN := c.postgresUsersDB
 
 	if c.postgresUsersDB == "" {
@@ -233,12 +305,15 @@ func Load() *Config {
 	postgresPassword := os.Getenv(config_env.POSTGRES_PASSWORD)
 	postgresDB := os.Getenv(config_env.POSTGRES_DB)
 
-	if postgresUsersDB == "" && (postgresHost == "" || postgresPort == "" || postgresUser == "" || postgresPassword == "" || postgresDB == "") {
+	standalone := StandaloneMode()
+	if !standalone && postgresUsersDB == "" && (postgresHost == "" || postgresPort == "" || postgresUser == "" || postgresPassword == "" || postgresDB == "") {
 		logger.LogFatal("[CONFIG] required database configuration variables are missing. Please check your environment configuration.")
 	}
 
 	databaseSaveMessages := os.Getenv(config_env.DATABASE_SAVE_MESSAGES)
-	panicIfEmpty(config_env.DATABASE_SAVE_MESSAGES, databaseSaveMessages)
+	if !standalone {
+		panicIfEmpty(config_env.DATABASE_SAVE_MESSAGES, databaseSaveMessages)
+	}
 
 	globalApiKey := os.Getenv(config_env.GLOBAL_API_KEY)
 	panicIfEmpty(config_env.GLOBAL_API_KEY, globalApiKey)

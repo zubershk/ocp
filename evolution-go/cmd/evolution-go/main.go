@@ -83,7 +83,7 @@ func init() {
 	}
 }
 
-func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.Config, conn *amqp.Connection, exPath string, runtimeCtx *core.RuntimeContext) *gin.Engine {
+func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.Config, conn *amqp.Connection, exPath string, dbDirectory string, runtimeCtx *core.RuntimeContext) *gin.Engine {
 	killChannel := make(map[string](chan bool))
 	clientPointer := make(map[string]*whatsmeow.Client)
 
@@ -176,6 +176,7 @@ func setupRouter(db *gorm.DB, authDB *sql.DB, sqliteDB *sql.DB, config *config.C
 		websocketProducer,
 		sqliteDB,
 		exPath,
+		dbDirectory,
 		mediaStorage,
 		natsProducer,
 		loggerWrapper,
@@ -302,9 +303,9 @@ func migrate(db *gorm.DB) {
 	}
 }
 
-func initAuthDB(config *config.Config) (*sql.DB, string, error) {
-	if config.PostgresAuthDB != "" {
-		return nil, "", nil
+func initAuthDB(cfg *config.Config) (*sql.DB, string, string, error) {
+	if cfg.PostgresAuthDB != "" {
+		return nil, "", "", nil
 	}
 
 	ex, err := os.Executable()
@@ -314,6 +315,11 @@ func initAuthDB(config *config.Config) (*sql.DB, string, error) {
 	exPath := filepath.Dir(ex)
 
 	dbDirectory := exPath + "/dbdata"
+	if dir := strings.TrimSpace(os.Getenv(config.EnvEvolutionDataDir)); dir != "" {
+		// Standalone desktop: binary lives in read-only resources; use the
+		// Electron-supplied writable data directory instead.
+		dbDirectory = dir
+	}
 	_, err = os.Stat(dbDirectory)
 	if os.IsNotExist(err) {
 		errDir := os.MkdirAll(dbDirectory, 0751)
@@ -322,12 +328,12 @@ func initAuthDB(config *config.Config) (*sql.DB, string, error) {
 		}
 	}
 
-	db, err := sql.Open("sqlite", exPath+"/dbdata/users.db?_pragma=foreign_keys(1)&_busy_timeout=3000")
+	db, err := sql.Open("sqlite", filepath.ToSlash(filepath.Join(dbDirectory, "users.db"))+"?_pragma=foreign_keys(1)&_busy_timeout=3000")
 	if err != nil {
-		return nil, "", err
+		return nil, "", "", err
 	}
 
-	return db, exPath, nil
+	return db, exPath, dbDirectory, nil
 }
 
 func initPostgresAuthDB(config *config.Config) (*sql.DB, error) {
@@ -389,10 +395,18 @@ func main() {
 	}
 	if authDB != nil {
 		defer authDB.Close()
+	} else if config.StandaloneMode() {
+		// Standalone mode provides a pure-Go SQLite auth DB for whatsmeow/poll
+		// tables without PostgreSQL.
+		authDB, err = cfg.CreateAuthDB()
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer authDB.Close()
 	}
 
 	// Manter inicialização do SQLite
-	sqliteDB, exPath, err := initAuthDB(cfg)
+	sqliteDB, exPath, dbDirectory, err := initAuthDB(cfg)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -438,7 +452,7 @@ func main() {
 		logger.LogInfo("RabbitMQ URL not configured, skipping RabbitMQ connection")
 	}
 
-	r := setupRouter(db, authDB, sqliteDB, cfg, conn, exPath, runtimeCtx)
+	r := setupRouter(db, authDB, sqliteDB, cfg, conn, exPath, dbDirectory, runtimeCtx)
 
 	// Graceful shutdown with heartbeat
 	heartbeatCtx, heartbeatCancel := context.WithCancel(context.Background())

@@ -10,6 +10,7 @@ const { autoUpdater } = require('electron-updater');
 let mainWindow = null;
 let botProcess = null;
 let evolutionProcess = null;
+let statusPollTimer = null;
 let tray = null;
 // True only once the app is really quitting: window close hides to the tray.
 let isQuitting = false;
@@ -95,52 +96,57 @@ function startEvolution() {
       return;
     }
 
-    // Don't spawn a second instance if one is already listening.
-    probePortFree(EVOLUTION_PORT).then((free) => {
-      if (!free) {
-        // Could be a leftover instance or an unrelated service - don't assume
-        // it is ours, just skip spawning.
-        console.warn(`Port ${EVOLUTION_PORT} already in use; not starting another Evolution GO.`);
-        resolve();
-        return;
+    const dataDir = path.join(getDataDir(), 'evolution');
+    if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+
+    const env = {
+      ...process.env,
+      SERVER_PORT: String(EVOLUTION_PORT),
+      // Do not set DATABASE_URL; evolution-go ignores it and relies on the
+      // configured data directory SQLite DB instead.
+      OCP_DESKTOP_STANDALONE: '1',
+      OCP_EVOLUTION_DATA_DIR: dataDir,
+      DATABASE_SAVE_MESSAGES: 'true',
+      GIN_MODE: 'release',
+      GLOBAL_API_KEY: getSecrets().evolutionKey,
+    };
+
+    evolutionProcess = spawn(evoPath, [], {
+      env: env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      cwd: dataDir,
+    });
+
+    evolutionProcess.stdout.on('data', (data) => console.log(`[evolution] ${data.toString().trim()}`));
+    evolutionProcess.stderr.on('data', (data) => console.error(`[evolution:err] ${data.toString().trim()}`));
+    evolutionProcess.on('error', (err) => {
+      console.warn('Evolution GO failed to start:', err.message);
+      evolutionProcess = null;
+    });
+    evolutionProcess.on('exit', (code) => {
+      console.log(`Evolution exited with code ${code}`);
+      evolutionProcess = null;
+    });
+
+    // Wait until the gateway accepts TCP as an early readiness signal.
+    // This MUST NOT gate provisioning: on first run evolution-go executes
+    // SQLite migrations and can stay silent well past this timeout. The
+    // authoritative readiness check is the retry loop inside ensureInstance,
+    // which always runs (even when this wait times out).
+    waitForPort(EVOLUTION_PORT, 30000).then((listening) => {
+      if (!listening) {
+        console.warn('Evolution GO is not accepting connections after 30s; provisioning retries continue.');
       }
-
-      const dataDir = path.join(getDataDir(), 'evolution');
-      if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
-
-      evolutionProcess = spawn(evoPath, [], {
-        env: {
-          ...process.env,
-          SERVER_PORT: String(EVOLUTION_PORT),
-          // SQLite file URLs need forward slashes, even on Windows.
-          DATABASE_URL: `file:${dataDir.replace(/\\/g, '/')}/evolution.db`,
-          // evolution-go expects GLOBAL_API_KEY; the bot sends EVOLUTION_API_KEY
-          // (getSecrets().evolutionKey). They MUST match or API calls 401.
-          GLOBAL_API_KEY: getSecrets().evolutionKey,
-        },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-
-      evolutionProcess.stdout.on('data', (data) => console.log(`[evolution] ${data.toString().trim()}`));
-      evolutionProcess.stderr.on('data', (data) => console.error(`[evolution:err] ${data.toString().trim()}`));
-      evolutionProcess.on('error', (err) => {
-        console.warn('Evolution GO failed to start:', err.message);
-        evolutionProcess = null;
-      });
-      evolutionProcess.on('exit', (code) => {
-        console.log(`Evolution exited with code ${code}`);
-        evolutionProcess = null;
-      });
-
-      // Wait until the gateway actually accepts connections instead of a
-      // fixed sleep, so the bot's webhook setup doesn't race it.
-      waitForPort(EVOLUTION_PORT, 10000).then((ok) => {
-        if (!ok) console.warn('Evolution GO is not listening yet after 10s; continuing anyway.');
-        resolve();
-      });
-    }).catch((err) => {
-      console.warn('Evolution GO port probe failed:', err.message);
+      // Always ensure the OCP instance exists — ensureInstance retries until
+      // the gateway finishes migrating and starts serving HTTP.
+      return ensureInstance();
+    }).then(() => {
       resolve();
+    }).catch((err) => {
+      // Never crash Electron over WhatsApp provisioning: the IPC handlers and
+      // status poll keep working and surface the unavailable state instead.
+      console.warn('Failed to ensure Evolution GO instance after retries:', err && err.message);
+      resolve(); // don't block startup on instance creation failure
     });
   });
 }
@@ -171,6 +177,188 @@ function waitForPort(port, timeoutMs) {
     };
     attempt();
   });
+}
+
+// ── Evolution GO instance provisioning ──
+//
+// First-run provisioning is a single sequential, retryable state machine:
+//   GET  /instance/info/OCP  -> 200 means the instance already exists
+//   POST /instance/create    -> create it when missing / gateway not ready
+//
+// On first boot evolution-go runs SQLite migrations: the TCP port can stay
+// closed for >10s, and even after it opens the HTTP layer can briefly return
+// 5xx. Every attempt is therefore retried in ONE loop with a generous total
+// budget. There is exactly one create call site, so concurrent requests can
+// never race or create duplicate instances.
+
+const EVO_PROVISION_BUDGET_MS = 90000;   // total retry window for first-run migrations
+const EVO_PROVISION_INTERVAL_MS = 1500;  // delay between attempts
+const EVO_INFO_TIMEOUT_MS = 5000;
+const EVO_CREATE_TIMEOUT_MS = 10000;
+
+const evolutionSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Minimal JSON HTTP helper that NEVER rejects: transport errors and timeouts
+// are returned as { error } so the provisioning loop can classify and retry.
+function evolutionHttpRequest(method, reqPath, { body, timeoutMs } = {}) {
+  return new Promise((resolve) => {
+    const headers = { apikey: getSecrets().evolutionKey };
+    let payload = null;
+    if (body !== undefined) {
+      payload = JSON.stringify(body);
+      headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(payload);
+    }
+
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port: EVOLUTION_PORT,
+      path: reqPath,
+      method,
+      headers,
+      timeout: timeoutMs,
+    }, (res) => {
+      let raw = '';
+      res.on('data', (chunk) => { raw += chunk; });
+      res.on('end', () => {
+        let parsed = null;
+        if (raw) {
+          try { parsed = JSON.parse(raw); } catch { parsed = null; }
+        }
+        resolve({ statusCode: res.statusCode, raw, parsed, error: null });
+      });
+    });
+
+    req.on('error', (err) => {
+      resolve({ statusCode: 0, raw: '', parsed: null, error: err });
+    });
+    req.on('timeout', () => {
+      // destroy(error) routes through the 'error' handler above; resolve is
+      // idempotent so a late 'error' after 'timeout' cannot double-settle.
+      req.destroy(new Error('Evolution request timed out'));
+    });
+
+    if (payload !== null) req.write(payload);
+    req.end();
+  });
+}
+
+// The Go server wraps responses as { message, data } and signals a missing
+// instance with HTTP 500 ("record not found"), not 404. A 200 from this exact
+// info route is authoritative; the name checks are defensive for other builds.
+function evolutionInstanceInfoLooksPresent(result, instanceName) {
+  if (!result || result.statusCode !== 200) return false;
+  const info = result.parsed && result.parsed.data !== undefined ? result.parsed.data : result.parsed;
+  if (!info || typeof info !== 'object') return true; // 200 with a non-JSON body: route still succeeded
+  const name = info.name ?? info.instanceName ?? info.Name ?? info.InstanceName;
+  return name == null ? true : String(name) === instanceName;
+}
+
+// This evolution-go build maps every Create service error to HTTP 500, so a
+// duplicate ("instance already exists") arrives as 500 rather than 409.
+function evolutionBodySaysAlreadyExists(result) {
+  const text = `${(result && result.raw) || ''} ${(result && result.parsed && result.parsed.error) || ''} ${(result && result.parsed && result.parsed.message) || ''}`.toLowerCase();
+  return /already exists|duplicate|unique constraint|record not unique/.test(text);
+}
+
+// Ensure the OCP instance exists in Evolution GO, retrying until the gateway
+// finishes first-run migrations and serves requests. Resolves once the
+// instance is confirmed (pre-existing or created); rejects only after the
+// total retry budget is exhausted. The caller (startEvolution) logs and
+// swallows the rejection so Electron startup is never blocked by a crash.
+async function ensureInstance() {
+  const instanceName = 'OCP';
+  const instanceToken = getSecrets().evolutionInstanceToken;
+  const deadline = Date.now() + EVO_PROVISION_BUDGET_MS;
+  let attempt = 0;
+  let lastDetail = 'no response from gateway';
+
+  while (Date.now() < deadline) {
+    attempt += 1;
+
+    // 1) Does the instance already exist? Connection refused / timeout /
+    //    404 / 400 / 500 all mean "not confirmable yet" -> try to create.
+    const info = await evolutionHttpRequest(
+      'GET',
+      `/instance/info/${encodeURIComponent(instanceName)}`,
+      { timeoutMs: EVO_INFO_TIMEOUT_MS },
+    );
+
+    if (evolutionInstanceInfoLooksPresent(info, instanceName)) {
+      if (attempt > 1) {
+        console.log(`Evolution GO instance ${instanceName} confirmed after ${attempt} attempts.`);
+      } else {
+        console.log('Evolution GO instance already exists:', instanceName);
+      }
+      return;
+    }
+
+    if (info.error) lastDetail = `GET info failed: ${info.error.message}`;
+    else lastDetail = `GET info -> ${info.statusCode}: ${String(info.raw || '').slice(0, 200)}`;
+
+    // 2) Create it. Exactly one in-flight create per loop iteration; the loop
+    //    is sequential (await + delay), so duplicate concurrent POSTs are
+    //    impossible.
+    const created = await evolutionHttpRequest('POST', '/instance/create', {
+      body: { name: instanceName, token: instanceToken },
+      timeoutMs: EVO_CREATE_TIMEOUT_MS,
+    });
+
+    if (!created.error && (created.statusCode === 200 || created.statusCode === 201)) {
+      // The create call itself committed the row, so 200/201 is authoritative
+      // success. Do a best-effort confirmation for the logs only; never let a
+      // verify hiccup turn a committed create into a retry loop (the next
+      // startup/status poll re-checks anyway).
+      console.log('Evolution GO instance created:', instanceName);
+      const verify = await evolutionHttpRequest(
+        'GET',
+        `/instance/info/${encodeURIComponent(instanceName)}`,
+        { timeoutMs: EVO_INFO_TIMEOUT_MS },
+      );
+      if (!evolutionInstanceInfoLooksPresent(verify, instanceName)) {
+        console.warn('Evolution GO create returned success but immediate info check was inconclusive; continuing.');
+      }
+      return;
+    } else {
+      const createDetail = created.error
+        ? `POST create failed: ${created.error.message}`
+        : `POST create -> ${created.statusCode}: ${String(created.raw || '').slice(0, 200)}`;
+      lastDetail = `${lastDetail} | ${createDetail}`;
+
+      // 409/400 on other builds, or 500 "already exists" on this build:
+      // confirm via GET and treat a confirmed instance as success.
+      const maybeDuplicate = !created.error && (
+        created.statusCode === 409 ||
+        created.statusCode === 400 ||
+        created.statusCode === 500 ||
+        evolutionBodySaysAlreadyExists(created)
+      );
+
+      if (maybeDuplicate) {
+        const verify = await evolutionHttpRequest(
+          'GET',
+          `/instance/info/${encodeURIComponent(instanceName)}`,
+          { timeoutMs: EVO_INFO_TIMEOUT_MS },
+        );
+        if (evolutionInstanceInfoLooksPresent(verify, instanceName)) {
+          console.log('Evolution GO instance already exists (confirmed after create response):', instanceName);
+          return;
+        }
+      }
+    }
+
+    if (Date.now() >= deadline) break;
+
+    // Keep the log quiet on the normal path; surface progress periodically.
+    if (attempt === 1 || attempt % 10 === 0) {
+      console.warn(`Evolution GO provisioning pending (attempt ${attempt}): ${lastDetail}`);
+    }
+    await evolutionSleep(EVO_PROVISION_INTERVAL_MS);
+  }
+
+  throw new Error(
+    `timed out after ${EVO_PROVISION_BUDGET_MS / 1000}s and ${attempt} attempt(s); last error: ${lastDetail}`,
+  );
 }
 
 // ── Per-install secrets (never ship a shared key in a released binary) ──
@@ -1016,6 +1204,182 @@ function registerIPC() {
       }
     }
   }), { ok: false, error: 'denied' });
+
+  // WhatsApp management IPC handlers (trusted only)
+  // evolution-go wraps every response as {"message":"success","data":<payload>}.
+  // Request creation lives INSIDE the Promise executor so resolve/reject are
+  // always in scope and every outcome (2xx, non-2xx, error, timeout) resolves.
+  function whatsappRequest(options, body, timeoutMs = 10000) {
+    return new Promise((resolve, reject) => {
+      const req = http.request({
+        hostname: '127.0.0.1',
+        port: EVOLUTION_PORT,
+        timeout: timeoutMs,
+        ...options,
+      }, (res) => {
+        let raw = '';
+        res.on('data', (chunk) => { raw += chunk; });
+        res.on('end', () => {
+          let parsed = null;
+          try { parsed = raw ? JSON.parse(raw) : null; } catch { parsed = null; }
+          if (res.statusCode === 200 || res.statusCode === 201) {
+            resolve({ ok: true, statusCode: res.statusCode, parsed, raw });
+          } else {
+            reject(new Error(`HTTP ${res.statusCode}: ${raw}`));
+          }
+        });
+      });
+      req.on('error', reject);
+      req.on('timeout', () => { req.destroy(new Error('timeout')); });
+      if (body !== undefined) req.write(body);
+      req.end();
+    });
+  }
+
+  function normalizeWhatsAppStatus(parsed) {
+    const info = parsed?.data ?? parsed;
+    const state = info?.state || info?.Status || info?.status
+      || (info?.connected === true ? 'connected' : 'unknown');
+    const connected = info?.connected === true || state === 'connected';
+    return {
+      gatewayReady: true,
+      instanceState: state,
+      connected,
+      paired: connected,
+      webhookUrl: `http://127.0.0.1:${BOT_PORT}/webhook/evolution`,
+    };
+  }
+
+  const whatsappUnavailableStatus = {
+    gatewayReady: false, instanceState: 'unavailable', connected: false, paired: false, webhookUrl: '',
+  };
+
+  handleTrusted('whatsapp:getStatus', async () => {
+    if (!evolutionProcess) return whatsappUnavailableStatus;
+    try {
+      // Check gateway health (fire-and-forget; errors are harmless)
+      const healthReq = http.get({ hostname: '127.0.0.1', port: EVOLUTION_PORT, path: '/health', timeout: 2000 }, (res) => {
+        res.resume();
+      });
+      healthReq.on('error', () => {});
+      healthReq.on('timeout', () => { healthReq.destroy(); });
+      const { parsed } = await whatsappRequest({
+        path: '/instance/info/OCP',
+        headers: { apikey: getSecrets().evolutionKey },
+      }, undefined, 3000);
+      return normalizeWhatsAppStatus(parsed);
+    } catch {
+      return { ...whatsappUnavailableStatus, gatewayReady: true, instanceState: 'error' };
+    }
+  }, null);
+
+  handleTrusted('whatsapp:getQr', async () => {
+    try {
+      const { parsed } = await whatsappRequest({
+        path: '/instance/qr',
+        headers: { apikey: getSecrets().evolutionInstanceToken },
+      }, undefined, 5000);
+      const result = parsed?.data ?? parsed;
+      if (result?.qrcode) {
+        return { qrcode: `data:image/png;base64,${String(result.qrcode).startsWith('data:') ? String(result.qrcode).slice(String(result.qrcode).indexOf(',')+1) : result.qrcode}`, code: result.code || '' };
+      }
+      if (result?.passkeyStage) {
+        return {
+          qrcode: null, reason: 'passkey',
+          passkeyStage: result.passkeyStage,
+          passkeyCode: result.passkeyCode,
+          passkeyOpenUrl: result.passkeyOpenUrl,
+        };
+      }
+      if (result?.code) return { qrcode: null, code: result.code };
+      return { qrcode: null, reason: 'no_qr' };
+    } catch (e) {
+      return { qrcode: null, reason: 'error', error: e.message };
+    }
+  }, null);
+
+  handleTrusted('whatsapp:pair', async (_e, phoneNumber) => {
+    if (!phoneNumber || !/^\d{8,15}$/.test(phoneNumber)) return { ok: false, error: 'Invalid phone number (digits only, 8-15 digits)' };
+    try {
+      const { parsed } = await whatsappRequest({
+        path: '/instance/pair',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: getSecrets().evolutionInstanceToken },
+      }, JSON.stringify({ phone: phoneNumber }), 10000);
+      const pairingCode = parsed?.data?.pairingCode ?? parsed?.data?.PairingCode ?? parsed?.pairingCode;
+      return { ok: true, ...(pairingCode ? { code: pairingCode } : {}) };
+    } catch (e) {
+      return { ok: false, error: e.message };
+    }
+  }, null);
+
+  function whatsappAction(waPath, method, tokenKey, body) {
+    return async () => {
+      try {
+        const headers = { apikey: getSecrets()[tokenKey] };
+        // /instance/connect requires a JSON body and Content-Type header
+        if (waPath === '/instance/connect' && method === 'POST') {
+          headers['Content-Type'] = 'application/json';
+        }
+        await whatsappRequest({
+          path: waPath,
+          method,
+          headers,
+        }, body ?? (waPath === '/instance/connect' && method === 'POST' ? '{}' : undefined));
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: e.message };
+      }
+    };
+  }
+
+  handleTrusted('whatsapp:connect', whatsappAction('/instance/connect', 'POST', 'evolutionInstanceToken'), null);
+  handleTrusted('whatsapp:disconnect', whatsappAction('/instance/disconnect', 'POST', 'evolutionInstanceToken'), null);
+  handleTrusted('whatsapp:reconnect', whatsappAction('/instance/reconnect', 'POST', 'evolutionInstanceToken'), null);
+  handleTrusted('whatsapp:logout', whatsappAction('/instance/logout', 'DELETE', 'evolutionInstanceToken'), null);
+  handleTrusted('whatsapp:forceReconnect', whatsappAction('/instance/forcereconnect/OCP', 'POST', 'evolutionKey'), null);
+  handleTrusted('whatsapp:deleteInstance', whatsappAction('/instance/delete/OCP', 'DELETE', 'evolutionKey'), null);
+
+  handleTrusted('whatsapp:restartGateway', async () => {
+    try {
+      await stopEvolution();
+      await new Promise(r => setTimeout(r, 2000));
+      await startEvolution();
+      return { ok: true };
+    } catch (e) { return { ok: false, error: e.message }; }
+  }, null);
+
+  // Status change event emitter (polling)
+  function startStatusPoll() {
+    if (statusPollTimer) return;
+    statusPollTimer = setInterval(async () => {
+      try {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        const healthReq = http.get({ hostname: '127.0.0.1', port: EVOLUTION_PORT, path: '/health', timeout: 2000 }, (res) => { res.resume(); });
+        healthReq.on('error', () => {});
+        healthReq.on('timeout', () => { healthReq.destroy(); });
+        let parsed = null;
+        try {
+          ({ parsed } = await whatsappRequest({
+            path: '/instance/info/OCP',
+            headers: { apikey: getSecrets().evolutionKey },
+          }, undefined, 3000));
+        } catch { parsed = null; }
+        mainWindow.webContents.send('whatsapp:status-changed', normalizeWhatsAppStatus(parsed));
+      } catch {}
+    }, 3000);
+  }
+  // Start/stop polling with gateway lifecycle
+  const origStartEvolution = startEvolution;
+  startEvolution = async function() {
+    await origStartEvolution();
+    startStatusPoll();
+  };
+  const origStopEvolution = stopEvolution;
+  stopEvolution = async function() {
+    await origStopEvolution();
+    stopStatusPoll();
+  };
 }
 
 function registerNativeMenu() {
@@ -1120,9 +1484,7 @@ if (!gotLock) {
       registerNativeMenu();
       installAdminKeyInjection();
       // Evolution GO (WhatsApp) is optional — only start when explicitly enabled.
-      if (process.env.OCP_ENABLE_WHATSAPP === '1') {
-        await startEvolution();
-      }
+      await startEvolution();
       await startBackend();
       createWindow();
       createTray();
@@ -1137,7 +1499,11 @@ if (!gotLock) {
   });
 }
 
-app.on('before-quit', () => { isQuitting = true; });
+function stopStatusPoll() {
+  if (statusPollTimer) { clearInterval(statusPollTimer); statusPollTimer = null; }
+}
+
+app.on('before-quit', () => { isQuitting = true; stopStatusPoll(); });
 app.on('window-all-closed', () => {
   // `will-quit` stops the backend after any renderer beforeunload guard;
   // quitting here is enough and avoids a double stop.

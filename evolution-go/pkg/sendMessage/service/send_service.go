@@ -20,7 +20,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/chai2010/webp"
+	"github.com/HugoSmits86/nativewebp"
+	xwebp "golang.org/x/image/webp"
 	config "github.com/evolution-foundation/evolution-go/pkg/config"
 	instance_model "github.com/evolution-foundation/evolution-go/pkg/instance/model"
 	logger_wrapper "github.com/evolution-foundation/evolution-go/pkg/logger"
@@ -1584,7 +1585,7 @@ func convertToWebP(imageData string) ([]byte, error) {
 	}
 
 	var webpBuffer bytes.Buffer
-	err = webp.Encode(&webpBuffer, img, &webp.Options{Lossless: false, Quality: 80})
+	err = nativewebp.Encode(&webpBuffer, img, &nativewebp.Options{CompressionLevel: nativewebp.DefaultCompression})
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode image to WebP: %v", err)
 	}
@@ -2835,7 +2836,7 @@ func (s *sendService) SendMessage(instance *instance_model.Instance, msg *waE2E.
 			data, err = s.clientPointer[instance.Id].Download(context.Background(), sticker)
 
 			webpReader := bytes.NewReader(data)
-			img, err := webp.Decode(webpReader)
+			img, err := xwebp.Decode(webpReader)
 			if err == nil {
 				var pngBuffer bytes.Buffer
 				err = png.Encode(&pngBuffer, img)
