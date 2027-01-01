@@ -331,8 +331,8 @@ jobs:
           if (-not (Test-Path electron/preload.cjs)) { throw "preload missing" }
       # Silent CI guards for desktop WhatsApp (R7)
       - name: Silent guard — no chai2010/webp in evolution-go
-        working-directory: evolution-go
         shell: pwsh
+        working-directory: evolution-go
         run: |
           $out = go list -deps -m -f '{{.Path}}' ./evolution-go/... 2>$null
           if ($out -match "chai2010/webp") {
