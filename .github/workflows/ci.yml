@@ -191,6 +191,7 @@ jobs:
           DATABASE_SAVE_MESSAGES: "true"
         run: |
           mkdir -p /tmp/ocp-evo-test
+          chmod +x evolution-go
           timeout 15s ./evolution-go &
           PID=$!
           # Wait for the server to become healthy instead of a fixed sleep:
@@ -298,17 +299,19 @@ jobs:
         # release must never ship just because the audit endpoint was down.
         # Mirrors the frontend job's audit step; real vulnerabilities still
         # block (only "audit endpoint returned an error" is retried).
+        shell: pwsh
         run: |-
-          for i in 1 2 3; do
-            out=$(npm audit --omit=dev --audit-level=high 2>&1) && { echo "$out"; exit 0; }
-            if echo "$out" | grep -q "audit endpoint returned an error"; then
+          for ($i = 1; $i -le 3; $i++) {
+            $out = npm audit --omit=dev --audit-level=high 2>&1
+            if ($LASTEXITCODE -eq 0) { echo $out; exit 0 }
+            if ($out -match "audit endpoint returned an error") {
               echo "npm audit endpoint unavailable (attempt $i/3)"
-              [ "$i" = "3" ] && { echo "$out"; echo "ERROR: audit endpoint unavailable after 3 attempts — failing closed"; exit 1; }
+              if ($i -eq 3) { echo $out; echo "ERROR: audit endpoint unavailable after 3 attempts — failing closed"; exit 1 }
               sleep 15
-            else
-              echo "$out"; exit 1
-            fi
-          done
+            } else {
+              echo $out; exit 1
+            }
+          }
       - name: Audit all deps (incl. Electron dev deps, informational)
         working-directory: frontend
         # Dev-only build-tool advisories (electron-builder chain: minimatch,
