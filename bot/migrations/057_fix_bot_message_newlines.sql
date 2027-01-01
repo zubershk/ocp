@@ -10,6 +10,6 @@
 -- ============================================================
 
 UPDATE bot_messages
-SET message_text = REPLACE(message_text, '\n', char(10)),
+SET message_text = REPLACE(message_text, chr(92) || 'n', char(10)),
     updated_at = CURRENT_TIMESTAMP
-WHERE message_text LIKE '%\n%';
+WHERE message_text LIKE '%' || chr(92) || 'n%';

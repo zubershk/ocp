@@ -191,8 +191,7 @@ jobs:
           DATABASE_SAVE_MESSAGES: "true"
         run: |
           mkdir -p /tmp/ocp-evo-test
-          chmod +x evolution-go
-          timeout 15s ./evolution-go &
+          ./evolution-go &
           PID=$!
           # Wait for the server to become healthy instead of a fixed sleep:
           # startup can take longer on busy/slow CI runners.
@@ -331,11 +330,13 @@ jobs:
           if (-not (Test-Path electron/preload.cjs)) { throw "preload missing" }
       # Silent CI guards for desktop WhatsApp (R7)
       - name: Silent guard — no chai2010/webp in evolution-go
+        shell: pwsh
         run: |
-          if go list -deps -m -f '{{.Path}}' ./evolution-go/... 2>/dev/null | grep -q chai2010/webp; then
+          $out = go list -deps -m -f '{{.Path}}' ./evolution-go/... 2>$null
+          if ($out -match "chai2010/webp") {
             echo "ERROR: chai2010/webp found in evolution-go dependencies"
             exit 1
-          fi
+          }
           echo "OK: no chai2010/webp"
       - name: Silent guard — OCP_DESKTOP_STANDALONE only in desktop code
         run: |
