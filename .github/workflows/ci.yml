@@ -193,14 +193,32 @@ jobs:
           mkdir -p /tmp/ocp-evo-test
           timeout 15s ./evolution-go &
           PID=$!
-          sleep 3
-          curl -sf http://127.0.0.1:18080/health || { echo "health check failed"; kill $PID; exit 1; }
+          # Wait for the server to become healthy instead of a fixed sleep:
+          # startup can take longer on busy/slow CI runners.
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:18080/health >/dev/null 2>&1; then
+              break
+            fi
+            if [ "$i" = "30" ]; then
+              echo "ERROR: standalone server did not become healthy"; kill $PID 2>/dev/null || true; exit 1
+            fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:18080/health || { echo "health check failed"; kill $PID 2>/dev/null || true; exit 1; }
           # Test instance creation
           curl -sf -X POST -H "apikey: test-key-123" -H "Content-Type: application/json" \
             -d '{"name":"OCP","token":"test-token"}' \
             http://127.0.0.1:18080/instance/create
-          curl -sf -H "apikey: test-token" http://127.0.0.1:18080/instance/qr
-          kill $PID
+          # /instance/qr requires a WhatsApp network connection to generate a QR
+          # code, which is unavailable in CI (no phone paired). A 400
+          # ("no QR code available") is expected there; accept 200 (QR present)
+          # or 400 (no QR yet), fail on anything else.
+          qr_status=$(curl -s -o /dev/null -w "%{http_code}" -H "apikey: test-token" http://127.0.0.1:18080/instance/qr || true)
+          case "$qr_status" in
+            200|400) echo "/instance/qr returned $qr_status (acceptable without WhatsApp network)" ;;
+            *) echo "ERROR: /instance/qr returned unexpected status $qr_status"; kill $PID 2>/dev/null || true; exit 1 ;;
+          esac
+          kill $PID 2>/dev/null || true
           echo "Standalone smoke test passed"
 
   # ── Campaign runner ──
@@ -276,7 +294,21 @@ jobs:
         run: node ../scripts/check-electron-ipc.mjs
       - name: Audit production deps (blocking)
         working-directory: frontend
-        run: npm audit --omit=dev --audit-level=high
+        # Retry transient registry outages, but FAIL CLOSED: a vulnerable
+        # release must never ship just because the audit endpoint was down.
+        # Mirrors the frontend job's audit step; real vulnerabilities still
+        # block (only "audit endpoint returned an error" is retried).
+        run: |-
+          for i in 1 2 3; do
+            out=$(npm audit --omit=dev --audit-level=high 2>&1) && { echo "$out"; exit 0; }
+            if echo "$out" | grep -q "audit endpoint returned an error"; then
+              echo "npm audit endpoint unavailable (attempt $i/3)"
+              [ "$i" = "3" ] && { echo "$out"; echo "ERROR: audit endpoint unavailable after 3 attempts — failing closed"; exit 1; }
+              sleep 15
+            else
+              echo "$out"; exit 1
+            fi
+          done
       - name: Audit all deps (incl. Electron dev deps, informational)
         working-directory: frontend
         # Dev-only build-tool advisories (electron-builder chain: minimatch,

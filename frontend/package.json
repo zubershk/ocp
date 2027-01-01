@@ -112,6 +112,7 @@
     }
   },
   "overrides": {
+    "js-yaml": "^4.3.3",
     "tar": "^8.0.5",
     "app-builder-lib": {
       "semver": "^7.8.6"
