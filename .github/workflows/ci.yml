@@ -183,6 +183,7 @@ jobs:
         working-directory: evolution-go
         run: CGO_ENABLED=0 go build -ldflags="-s -w" -o evolution-go ./cmd/evolution-go
       - name: Test standalone startup (no PostgreSQL)
+        working-directory: evolution-go
         env:
           OCP_DESKTOP_STANDALONE: "1"
           OCP_EVOLUTION_DATA_DIR: /tmp/ocp-evo-test
@@ -330,6 +331,7 @@ jobs:
           if (-not (Test-Path electron/preload.cjs)) { throw "preload missing" }
       # Silent CI guards for desktop WhatsApp (R7)
       - name: Silent guard — no chai2010/webp in evolution-go
+        working-directory: evolution-go
         shell: pwsh
         run: |
           $out = go list -deps -m -f '{{.Path}}' ./evolution-go/... 2>$null
