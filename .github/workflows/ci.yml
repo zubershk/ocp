@@ -332,10 +332,8 @@ jobs:
       # Silent CI guards for desktop WhatsApp (R7)
       - name: Silent guard — no chai2010/webp in evolution-go
         shell: pwsh
-        working-directory: evolution-go
         run: |
-          $out = go list -deps -m -f '{{.Path}}' ./... 2>$null
-          if ($out -match "chai2010/webp") {
+          if (Select-String -Path evolution-go/go.mod -Pattern "chai2010/webp") {
             echo "ERROR: chai2010/webp found in evolution-go dependencies"
             exit 1
           }
