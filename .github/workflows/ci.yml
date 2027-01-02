@@ -334,7 +334,7 @@ jobs:
         shell: pwsh
         working-directory: evolution-go
         run: |
-          $out = go list -deps -m -f '{{.Path}}' ./evolution-go/... 2>$null
+          $out = go list -deps -m -f '{{.Path}}' ./... 2>$null
           if ($out -match "chai2010/webp") {
             echo "ERROR: chai2010/webp found in evolution-go dependencies"
             exit 1
