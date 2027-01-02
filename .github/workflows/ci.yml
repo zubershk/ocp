@@ -343,7 +343,7 @@ jobs:
         run: |
           $matches = Get-ChildItem -Recurse -Include *.go,*.cjs,*.tsx | Select-String -Pattern OCP_DESKTOP_STANDALONE=1 -SimpleMatch -ErrorAction SilentlyContinue
           $outside = $matches | Where-Object { $_.Path -notmatch evolution-go -and $_.Path -notmatch frontend/electron }
-         if ($outside) {
+          if ($outside) {
            echo ERROR: OCP_DESKTOP_STANDALONE=1 found outside desktop code
            exit 1
          }
