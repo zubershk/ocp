@@ -338,6 +338,13 @@ jobs:
             exit 1
           }
           echo "OK: no chai2010/webp"
+      - name: Silent guard - OCP_DESKTOP_STANDALONE only in desktop code
+      - name: Silent guard - OCP_DESKTOP_STANDALONE only in desktop code
+        shell: pwsh
+        run: Get-ChildItem -Recurse -Include *.go,*.cjs,*.tsx | Select-String -Pattern OCP_DESKTOP_STANDALONE=1 -SimpleMatch -ErrorAction SilentlyContinue | Where-Object { $_.Path -notmatch evolution-go -and $_.Path -notmatch frontend/electron } | ForEach-Object { echo ERROR: OCP_DESKTOP_STANDALONE=1 found outside desktop code; exit 1 }; echo OK: OCP_DESKTOP_STANDALONE=1 only in desktop code
+      - name: Silent guard - no renderer external localhost:8080 links
+        shell: pwsh
+        run: Get-ChildItem -Path frontend/src -Include *.tsx | Select-String -Pattern openExternal.*8080 -SimpleMatch -ErrorAction SilentlyContinue | Where-Object { $_.Path -notmatch frontend/electron } | ForEach-Object { echo ERROR-Renderer opens external localhost:8080; exit 1 }; echo OK-no renderer external localhost:8080 links
 
   # ── Infrastructure / deployment config ──
   infra-config:
