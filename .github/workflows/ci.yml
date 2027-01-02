@@ -350,6 +350,7 @@ jobs:
          echo OK: OCP_DESKTOP_STANDALONE=1 only in desktop code
       - name: Silent guard — no renderer external localhost:8080 links
         shell: pwsh
+        run: |
           $matches = Select-String -Path frontend/src -Pattern openExternal.*8080 -Include *.tsx -SimpleMatch -ErrorAction SilentlyContinue
          $matches2 = Select-String -Path frontend/src -Pattern window.open.*8080 -Include *.tsx -SimpleMatch -ErrorAction SilentlyContinue
          if ($matches -or $matches2) {
